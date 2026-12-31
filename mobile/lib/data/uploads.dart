@@ -75,9 +75,14 @@ final class _ClipHandler extends LogicalTaskHandler {
     return _retry(context);
   }
 
+  /// The person pressed "cancel" on the notification: the clip must not start
+  /// again by itself. Our own restart also cancels, and says so first.
   @override
-  Future<LogicalTaskResponse> onCancel(LogicalTaskContext context) async =>
-      const LogicalTaskResponse(cancelAllSubTasks: true, status: TaskStatus.canceled);
+  Future<LogicalTaskResponse> onCancel(LogicalTaskContext context) async {
+    final clip = File(context.filePath(context.task));
+    if (!await _restarts(clip)) await _delete(clip);
+    return const LogicalTaskResponse(cancelAllSubTasks: true, status: TaskStatus.canceled);
+  }
 
   Future<LogicalTaskResponse> _ask(LogicalTaskContext context, {TaskStatus? status, Duration? delay}) async {
     context.state['sending'] = <String>[];
@@ -167,6 +172,14 @@ final class _ClipHandler extends LogicalTaskHandler {
   }
 }
 
+/// A note beside the clip, because the handler may run without the app.
+File _restartNote(File clip) => File('${clip.path}.again');
+
+Future<bool> _restarts(File clip) async {
+  final note = _restartNote(clip);
+  return await note.exists() && DateTime.now().difference(await note.lastModified()) < const Duration(minutes: 1);
+}
+
 Future<void> _delete(File file) async {
   if (await file.exists()) await file.delete();
 }
@@ -215,7 +228,6 @@ class BackgroundUploads extends Uploads {
   static const patience = Duration(seconds: 45);
   final Map<String, DateTime> _moved = {};
   final Map<String, Timer> _watch = {};
-  final Set<String> _restarting = {};
 
   /// The files in this folder are the list of clips that are still to be sent.
   static Future<Directory> folder() async =>
@@ -245,13 +257,20 @@ class BackgroundUploads extends Uploads {
       case TaskStatus.complete:
         finish(id);
       case TaskStatus.canceled:
-        if (!_restarting.remove(id)) set(id, null);
+        _stopped(id);
       case TaskStatus.failed || TaskStatus.notFound:
         final reason = u.exception?.description ?? '';
         set(id, reason == 'gone' ? null : UploadState(now, failure: reason));
       default:
         set(id, UploadState(now));
     }
+  }
+
+  Future<void> _stopped(String video) async {
+    final clip = File('${(await folder()).path}/$video.mp4');
+    if (await _restarts(clip)) return;
+    await _delete(clip);
+    set(video, null);
   }
 
   void _progress(TaskProgressUpdate u) {
@@ -293,6 +312,7 @@ class BackgroundUploads extends Uploads {
   Future<void> resume() async {
     final active = {for (final t in await FileDownloader().allTasks(group: _group)) t.taskId};
     await for (final file in (await folder()).list()) {
+      if (!file.path.endsWith('.mp4')) continue;
       final video = file.uri.pathSegments.last.replaceFirst('.mp4', '');
       if (active.contains(video)) {
         if (of(video) == null) set(video, const UploadState(0));
@@ -311,7 +331,7 @@ class BackgroundUploads extends Uploads {
     if (state == null || state.failure != null) return timer.cancel();
     if (moved != null && DateTime.now().difference(moved) < patience) return;
     timer.cancel();
-    _restarting.add(video);
+    await _restartNote(File('${(await folder()).path}/$video.mp4')).writeAsString('');
     await FileDownloader().cancelTaskWithId(video);
     await _enqueue(video);
   }

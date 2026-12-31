@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:light_compressor_v2/light_compressor_v2.dart' as lc;
+import 'package:path_provider/path_provider.dart';
 
 class Media {
   const Media();
@@ -27,6 +28,21 @@ class Media {
   Future<void> forget(File source) async {
     if (Platform.isAndroid && source.existsSync()) await source.delete();
   }
+
+  /// Copies that were left behind: the app was closed, or the clip was never sent.
+  Future<void> clear({Duration olderThan = Duration.zero}) async {
+    if (!Platform.isAndroid) return;
+    final before = DateTime.now().subtract(olderThan);
+    try {
+      await for (final file in (await getTemporaryDirectory()).list(recursive: true)) {
+        if (file is File && _clip.hasMatch(file.path) && file.lastModifiedSync().isBefore(before)) await file.delete();
+      }
+    } on FileSystemException {
+      // Android cleans this folder too. The next start tries again.
+    }
+  }
+
+  static final _clip = RegExp(r'\.(mp4|3gp|3gpp|mov|mkv|webm|avi|m4v|ts)$', caseSensitive: false);
 
   /// Cuts [from]..[to] out of [source] at 720p. Nobody ever watches more than
   /// that, and it is 5 to 8 times smaller than what phones record.

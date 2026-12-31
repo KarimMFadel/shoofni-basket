@@ -151,6 +151,7 @@ String day(DateTime t) => ar(DateFormat('EEEE d MMMM', 'ar_EG').format(t));
 /// The hour and its ص or م stay on one line.
 String clock(DateTime t) => ar(DateFormat('h:mm a', 'ar_EG').format(t)).replaceAll(' ', '\u00A0');
 String shortDate(DateTime t) => ar(DateFormat('d MMMM yyyy', 'ar_EG').format(t));
+String month(DateTime t) => ar(DateFormat('MMMM yyyy', 'ar_EG').format(t));
 String wireDate(DateTime t) => t.toIso8601String().substring(0, 10);
 String height(int? cm) => cm == null ? 'مش معروف' : '${ar(cm)} سم';
 
@@ -165,7 +166,9 @@ String remaining(DateTime until) {
   if (left.inHours >= 72) return 'باقي ${ar(left.inDays)} أيام للرد';
   if (left.inHours >= 48) return 'باقي يومين للرد';
   if (left.inHours >= 24) return 'باقي يوم للرد';
-  if (left.inHours >= 1) return 'باقي ${ar(left.inHours)} ساعة للرد';
+  if (left.inHours >= 11) return 'باقي ${ar(left.inHours)} ساعة للرد';
+  if (left.inHours >= 3) return 'باقي ${ar(left.inHours)} ساعات للرد';
+  if (left.inHours >= 1) return left.inHours == 2 ? 'باقي ساعتين للرد' : 'باقي ساعة للرد';
   return 'باقي أقل من ساعة للرد';
 }
 

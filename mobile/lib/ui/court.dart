@@ -108,9 +108,7 @@ class CourtPicker extends StatelessWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: Round.control,
-        child: AspectRatio(
+  Widget build(BuildContext context) => AspectRatio(
           aspectRatio: _wide / _high,
           // The five names would run into each other with very large text.
           child: MediaQuery.withClampedTextScaling(
@@ -118,8 +116,10 @@ class CourtPicker extends StatelessWidget {
             child: LayoutBuilder(builder: (context, box) {
               final w = box.maxWidth, h = box.maxHeight, small = w < 270;
               final r = small ? 20.0 : 23.0;
-              return Stack(children: [
-                Positioned.fill(child: CustomPaint(painter: _HalfCourt(context.look, numbered: true))),
+              return Stack(clipBehavior: Clip.none, children: [
+                Positioned.fill(
+                    child: ClipRRect(
+                        borderRadius: Round.control, child: CustomPaint(painter: _HalfCourt(context.look, numbered: true)))),
                 for (final MapEntry(:key, value: (at, number)) in _spots.entries)
                   Positioned(
                     left: at.dx / _wide * w - 52,
@@ -140,8 +140,7 @@ class CourtPicker extends StatelessWidget {
               ]);
             }),
           ),
-        ),
-      );
+        );
 }
 
 class _Spot extends StatelessWidget {

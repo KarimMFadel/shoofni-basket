@@ -54,8 +54,8 @@ class Api {
     final http_.Response response;
     try {
       response = await http_.Response.fromStream(await http.send(request).timeout(_timeout)).timeout(_timeout);
-    } on SocketException {
-      throw const Offline();
+    } on IOException {
+      throw const Offline(); // Also a refused certificate: a wrong clock, or a network that listens in.
     } on TimeoutException {
       throw const Offline();
     } on http_.ClientException {
@@ -63,7 +63,11 @@ class Api {
     }
     final text = utf8.decode(response.bodyBytes, allowMalformed: true);
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return text.isEmpty ? null : jsonDecode(text);
+      try {
+        return text.isEmpty ? null : jsonDecode(text);
+      } on FormatException {
+        throw const Offline(); // The sign-in page of a Wi-Fi network, not our server.
+      }
     }
     var code = 'internal';
     try {

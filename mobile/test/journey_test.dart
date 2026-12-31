@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:scouting/data/labels.dart';
 import 'package:scouting/screens/watch.dart';
 import 'package:scouting/ui/court.dart';
+import 'package:scouting/ui/parts.dart';
 
 import 'helpers.dart';
 
@@ -110,6 +111,7 @@ void main() {
     await t.choose('تسديد ٠:٠٥');
     expect(player.sought.last, const Duration(milliseconds: 5200));
     await t.choose('محتاج معلومة');
+    expect(find.textContaining('مش بتتبعت'), findsOneWidget);
     expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'احفظ')).onPressed, isNull);
     await t.enterText(find.byType(TextField), 'عايز أشوف دفاعه');
     await t.pump();
@@ -139,6 +141,7 @@ void main() {
     await t.choose('مازن');
     await shot(t, '13-club');
     await t.choose('أكد الدعوة عن النادي');
+    await t.choose('أيوه، النادي بيأكدها');
     expect(find.text('مستنية ولي الأمر'), findsOneWidget);
     await t.goBack();
     await become('ولي أمر');
@@ -147,6 +150,14 @@ void main() {
     await t.choose('مازن');
     await shot(t, '15-guardian-invitation');
     await t.choose('موافق إن مازن يروح');
+    // Nobody says yes to a place or a cost they didn't see.
+    final sheet = find.byType(BottomSheet);
+    for (final seen in ['الصالة المغطاة، بوابة ٢', 'مفيش', 'إداري السلة']) {
+      expect(find.descendant(of: sheet, matching: find.text(seen)), findsWidgets);
+    }
+    expect(t.widget<Tick>(find.byType(Tick)).on, isFalse);
+    await shot(t, '27-confirm');
+    await t.choose('أيوه، مازن هيروح');
     expect(find.text('مؤكدة'), findsOneWidget);
     await t.goBack();
 
@@ -232,7 +243,8 @@ void main() {
     await t.goBack();
     await t.choose('الدعوات');
     await t.choose('ياسين');
-    expect(find.text('السبب: الدعوة ما بقتش متاحة'), findsOneWidget);
+    expect(find.text('اتلغت'), findsWidgets);
+    expect(find.textContaining('السبب'), findsNothing);
     expect(find.textContaining('حظر'), findsNothing);
     await t.goBack();
     await t.choose('حسابي');

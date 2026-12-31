@@ -115,10 +115,10 @@ class _PlayerViewState extends State<_PlayerView> {
         yes: 'امسح الكارت');
     if (!yes || !mounted) return;
     final navigator = Navigator.of(context);
+    await context.api.deletePlayer(_player.id); // First: without it the clips must stay.
     for (final v in _player.videos) {
       await _uploads.cancel(v.id);
     }
-    if (mounted) await context.api.deletePlayer(_player.id);
     navigator.pop();
   }
 
@@ -198,7 +198,7 @@ class _PlayerViewState extends State<_PlayerView> {
 }
 
 String? measured(PlayerCard card) =>
-    card.heightMeasuredOn == null ? null : 'اتقاس ${shortDate(DateTime.parse(card.heightMeasuredOn!))}، حسب كلام ولي الأمر';
+    card.heightMeasuredOn == null ? null : 'اتقاس في ${month(DateTime.parse(card.heightMeasuredOn!))}';
 
 class CardFacts extends StatelessWidget {
   const CardFacts(this.card, {this.more = const [], super.key});
@@ -241,7 +241,7 @@ class _ClipRow extends StatelessWidget {
         _ => 'الرفع واقف. هيكمّل من مكانه أول ما تفتح التطبيق والنت شغال',
       };
     } else if (sending) {
-      note = 'الرفع بدأ من موبايل تاني أو الملف اتمسح. كمّله من هناك أو امسحه وارفع تاني.';
+      note = 'الرفع اتوقف، أو بدأ من موبايل تاني. كمّله من هناك، أو امسحه وارفع تاني.';
     } else if (video.status == 'failed') {
       note = videoFailureText(video.failure);
     } else if (video.status == 'rejected' && video.failure.isNotEmpty) {

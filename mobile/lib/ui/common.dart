@@ -64,7 +64,11 @@ class _LoaderState<T> extends State<Loader<T>> {
       }
     } catch (e) {
       if (!mounted || turn != _turn) return;
-      setState(() => _error = e);
+      setState(() {
+        _error = e;
+        // Erased, blocked or taken back meanwhile: what was on the screen isn't ours to show any more.
+        if (e is ApiError && (e.status == 403 || e.status == 404)) _data = null;
+      });
       if (_data != null) context.say(errorText(e)); // Keep showing what we have.
     }
   }
@@ -225,14 +229,15 @@ class Screen extends StatelessWidget {
                     center: const Alignment(.7, -1.15),
                     radius: 1,
                     colors: [context.look.halo, context.look.halo.withValues(alpha: 0)])),
-            child: ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
-            itemCount: children.length,
-            itemBuilder: (_, i) => children[i],
-            separatorBuilder: (_, _) => const SizedBox(height: 14),
-          ),
+            // Builds all of the page, also what is out of sight: a form has to check every field.
+            child: SizedBox.expand(
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: children),
+              ),
+            ),
           ),
         ),
         if (bottom != null)
@@ -264,17 +269,18 @@ Future<bool> sure(BuildContext context, {required String title, required String 
 
 /// Asks for a few words. Returns null when the person goes back.
 Future<String?> askText(BuildContext context,
-        {required String title, required String hint, required String yes, String start = '', bool needed = false, int max = 300}) =>
+        {required String title, required String hint, required String yes, String start = '', String? note, bool needed = false, int max = 300}) =>
     showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _TextSheet(title: title, hint: hint, yes: yes, start: start, needed: needed, max: max),
+      builder: (_) => _TextSheet(title: title, hint: hint, yes: yes, start: start, note: note, needed: needed, max: max),
     );
 
 class _TextSheet extends StatefulWidget {
-  const _TextSheet({required this.title, required this.hint, required this.yes, required this.start, required this.needed, required this.max});
+  const _TextSheet({required this.title, required this.hint, required this.yes, required this.start, this.note, required this.needed, required this.max});
   final String title, hint, yes, start;
+  final String? note;
   final bool needed;
   final int max;
 
@@ -297,6 +303,7 @@ class _TextSheetState extends State<_TextSheet> {
           padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
             Text(widget.title, style: context.text.titleLarge),
+            if (widget.note != null) Text(widget.note!, style: context.text.bodySmall),
             TextField(
                 controller: _text,
                 autofocus: true,
@@ -332,7 +339,7 @@ class Pick extends StatelessWidget {
           for (final MapEntry(:key, value: text) in options.entries)
             Choice(text, on: value == key, onChanged: (on) => onChanged(on ? key : (optional ? null : key))),
         ]),
-        if (error != null) Text(error!, style: context.text.titleSmall!.copyWith(fontSize: 16, color: context.look.bad)),
+        if (error != null) Problem(error!),
       ]);
 }
 

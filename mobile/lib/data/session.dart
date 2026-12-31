@@ -27,7 +27,7 @@ class Session extends ChangeNotifier {
   late Meta meta;
   Me? me;
 
-  static const _store = FlutterSecureStorage();
+  static const _store = FlutterSecureStorage(), _owner = 'owner';
 
   Future<void> start() async {
     _go(Stage.starting);
@@ -37,17 +37,28 @@ class Session extends ChangeNotifier {
       api.token = demo ? null : await _store.read(key: tokenKey);
       if (api.token == null) return _go(Stage.signedOut);
       me = await api.me();
+      await _own(me!);
       _go(Stage.signedIn);
       await uploads.resume();
     } on ApiError catch (e) {
       if (e.status != 401) _go(Stage.offline); // 401 already went through _signedOut.
-    } on Offline {
-      _go(Stage.offline);
+    } catch (_) {
+      // No connection, or this phone's storage failed. Never leave the person on a turning wheel.
+      if (stage == Stage.starting) _go(Stage.offline);
     }
+  }
+
+  /// Clips on this phone wait for the person who chose them. When someone else
+  /// signs in, they go: that person may not see or send them.
+  Future<void> _own(Me person) async {
+    if (demo) return;
+    if (await _store.read(key: _owner) case final before? when before != person.id) await uploads.cancelAll();
+    await _store.write(key: _owner, value: person.id);
   }
 
   Future<void> signIn(String phone, String code) async {
     final (token, person) = await api.login(phone, code);
+    await _own(person); // Before the token: a waiting upload must not use it for someone else's clip.
     if (!demo) await _store.write(key: tokenKey, value: token);
     api.token = token;
     me = person;
@@ -65,16 +76,26 @@ class Session extends ChangeNotifier {
   Future<void> signOut({bool everywhere = false}) async {
     try {
       await api.logout(everywhere: everywhere);
-    } on Offline {
-      if (everywhere) rethrow; // The other devices would stay signed in.
+    } catch (e) {
+      // The other devices would stay signed in. A 401 means this session had ended already.
+      if (everywhere && !(e is ApiError && e.status == 401)) rethrow;
     }
-    await uploads.cancelAll();
-    await _signedOut();
+    await _leave();
   }
 
   Future<void> deleteAccount() async {
-    await api.deleteMe();
+    try {
+      await api.deleteMe();
+    } on ApiError catch (e) {
+      if (e.status != 401) rethrow; // Deleted before, and the answer got lost.
+    }
+    await _leave();
+  }
+
+  /// Nothing of the family stays on this phone.
+  Future<void> _leave() async {
     await uploads.cancelAll();
+    await media.clear();
     await _signedOut();
   }
 

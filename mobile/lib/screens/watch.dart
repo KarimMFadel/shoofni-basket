@@ -23,6 +23,7 @@ class _WatchState extends State<Watch> {
   Object? _error;
   bool _sharper = false;
   int _breaks = 0;
+  Duration _at = Duration.zero;
 
   @override
   void initState() {
@@ -69,10 +70,12 @@ class _WatchState extends State<Watch> {
     if (p == null) return;
     if (p.value.hasError) {
       if (_breaks++ < 3) {
-        _open(p.value.position, play: true);
+        _open(_at, play: true); // The player has forgotten where it was.
       } else {
         setState(() => _error = p.value.errorDescription ?? '');
       }
+    } else {
+      _at = p.value.position;
     }
   }
 

@@ -73,7 +73,10 @@ class _ReportScreenState extends State<ReportScreen> {
   Future<void> _send() async {
     setState(() => _tried = true);
     final problem = _aboutError ?? _reasonError ?? _noteError;
-    if (problem != null) return context.say(problem);
+    if (problem != null) {
+      context.say(problem);
+      return showProblem(context);
+    }
     await context.api.report({
       ...widget.target,
       'about': _about,
@@ -97,7 +100,7 @@ class _ReportScreenState extends State<ReportScreen> {
         ]),
       );
     }
-    return Scaffold(
+    return KeepTyped(typed: () => _note.text.trim().isNotEmpty || _reason != null, child: Scaffold(
       appBar: AppBar(title: const Text('بلّغ عن مشكلة')),
       body: Screen(
         bottom: ActionButton('ابعت البلاغ', _send),
@@ -140,7 +143,7 @@ class _ReportScreenState extends State<ReportScreen> {
             ]),
         ],
       ),
-    );
+    ));
   }
 }
 

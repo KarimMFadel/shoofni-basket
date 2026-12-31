@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
@@ -27,6 +29,7 @@ Future<void> main() async {
     final base = Uri.parse(apiUrl), uploads = BackgroundUploads(base);
     await uploads.open();
     session = Session(api: Api(http.Client(), base), uploads: uploads);
+    unawaited(session.media.clear(olderThan: const Duration(days: 1))); // A clip lost with the camera is still picked up.
   }
   runApp(ScoutingApp(session));
   session.start();

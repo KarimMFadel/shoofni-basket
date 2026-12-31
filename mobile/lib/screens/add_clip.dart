@@ -29,6 +29,12 @@ class _AddClipState extends State<AddClip> {
   String? _setting;
   DateTime? _recordedOn;
   double? _shrinking;
+  bool _tried = false;
+  late final _media = context.session.media;
+
+  /// Only the moments inside the part that will be sent.
+  List<Moment> get _kept =>
+      [for (final m in _moments) if (m.at.inMilliseconds >= _part.start && m.at.inMilliseconds <= _part.end) m];
 
   /// What is left of the player's time.
   late final int _room = context.session.meta.maxSeconds * 1000 -
@@ -37,6 +43,7 @@ class _AddClipState extends State<AddClip> {
   @override
   void initState() {
     super.initState();
+    _media;
     _findLost();
   }
 
@@ -49,6 +56,7 @@ class _AddClipState extends State<AddClip> {
   void dispose() {
     _jersey.dispose();
     _preview?.dispose();
+    if (_file case final file?) unawaited(_media.forget(file));
     super.dispose();
   }
 
@@ -66,7 +74,7 @@ class _AddClipState extends State<AddClip> {
       if (mounted) context.say('الموبايل مش قادر يقرا الفيديو ده. جرّب واحد تاني.');
       return;
     }
-    final old = _preview;
+    final old = _preview, before = _file;
     if (!mounted) return next.dispose();
     setState(() {
       _file = file;
@@ -75,6 +83,7 @@ class _AddClipState extends State<AddClip> {
       _part = RangeValues(0, next.value.duration.inMilliseconds.clamp(0, _room).toDouble());
     });
     await old?.dispose();
+    if (before != null && before.path != file.path) await _media.forget(before);
   }
 
   void _move(RangeValues next) {
@@ -99,6 +108,10 @@ class _AddClipState extends State<AddClip> {
   Future<void> _send() async {
     final session = context.session, navigator = Navigator.of(context);
     final from = Duration(milliseconds: _part.start.round()), to = Duration(milliseconds: _part.end.round());
+    if (_setting == null) {
+      setState(() => _tried = true);
+      return showProblem(context);
+    }
     await _preview!.pause();
     setState(() => _shrinking = 0);
     File? small;
@@ -115,7 +128,7 @@ class _AddClipState extends State<AddClip> {
         'setting': _setting,
         if (_recordedOn != null) 'recorded_on': wireDate(_recordedOn!),
         'jersey': _jersey.text.trim(),
-        'moments': [for (final m in _moments) Moment(m.kind, m.at - from).write()],
+        'moments': [for (final m in _kept) Moment(m.kind, m.at - from).write()],
       });
       taken = true;
       await session.uploads.start(id, small);
@@ -169,7 +182,7 @@ class _AddClipState extends State<AddClip> {
                 action: LinearProgressIndicator(value: _shrinking! > 0 ? _shrinking : null, minHeight: 6, borderRadius: Round.bar),
               )
             : Screen(
-                bottom: ActionButton('ارفع ${minutes(length)} دقيقة', _setting == null ? null : _send),
+                bottom: ActionButton('ارفع ${minutes(length)} دقيقة', _send),
                 children: [
                   PlayerFrame(player: p),
                   Box(title: 'الجزء اللي هيترفع', trailing: Tag(minutes(length)), children: [
@@ -194,9 +207,9 @@ class _AddClipState extends State<AddClip> {
                       for (final MapEntry(:key, :value) in moments.entries)
                         ActionChip(avatar: const Icon(Icons.add, size: 18), label: Text(value), onPressed: _moments.length < 20 ? () => _mark(key) : null),
                     ]),
-                    if (_moments.isNotEmpty)
+                    if (_kept.isNotEmpty)
                       Wrap(spacing: 10, runSpacing: 10, children: [
-                        for (final m in _moments)
+                        for (final m in _kept)
                           InputChip(
                               label: Text('${moments[m.kind]} ${minutes(m.at)}'),
                               backgroundColor: context.look.tint,
@@ -205,7 +218,7 @@ class _AddClipState extends State<AddClip> {
                       ]),
                   ]),
                   Box(title: 'عن الفيديو', children: [
-                    Pick(label: 'ماتش ولا تمرين؟', options: settings, value: _setting, onChanged: (v) => setState(() => _setting = v)),
+                    Pick(label: 'ماتش ولا تمرين؟', options: settings, value: _setting, onChanged: (v) => setState(() => _setting = v), error: _tried && _setting == null ? 'اختار ماتش ولا تمرين' : null),
                     Labeled('رقم القميص ولونه',
                         child: TextField(
                             controller: _jersey,
@@ -224,6 +237,7 @@ class _AddClipState extends State<AddClip> {
                       },
                     ),
                   ]),
+                  Text('الرفع بيكمّل والتطبيق مقفول. لو الموبايل سألك عن الإشعارات، وافق عشان تشوف وصل لفين.', style: context.text.bodySmall),
                   TextButton(onPressed: () => _pick(camera: false), child: const Text('اختار فيديو تاني')),
                 ],
               ),

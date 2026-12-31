@@ -33,6 +33,14 @@ class _CandidateScreenState extends State<CandidateScreen> {
   Future<void> _answer(String decision) async {
     final c = widget.candidate;
     if (decision == 'trial') {
+      try {
+        final open = await _openInvitation();
+        if (!mounted) return;
+        if (open != null) return await context.open<void>(InvitationScreen(open.id));
+      } catch (e) {
+        if (mounted) context.say(errorText(e));
+        return;
+      }
       final sent = await context.open<Invitation>(InviteForm(needId: widget.need.id, playerId: c.id, playerName: c.firstName));
       if (sent != null && mounted) {
         context.say('الدعوة راحت لإداري النادي يأكدها');
@@ -43,7 +51,8 @@ class _CandidateScreenState extends State<CandidateScreen> {
     final String? note;
     if (decision == 'question') {
       note = await askText(context,
-          title: 'محتاج تعرف إيه؟', hint: 'مثال: عايز أشوف دفاعه', yes: 'احفظ', start: _note, needed: true, max: 500);
+          title: 'محتاج تعرف إيه؟', hint: 'مثال: عايز أشوف دفاعه', yes: 'احفظ', note: 'ملاحظة ليك إنت بس. مش بتتبعت لولي الأمر.',
+          start: _note, needed: true, max: 500);
     } else if (decision == 'decline') {
       note = await askText(context,
           title: 'ليه مش مناسب؟ (اختياري)', hint: 'إنت بس اللي هتقرا ده', yes: 'مش مناسب', start: _note, max: 500);
@@ -59,10 +68,21 @@ class _CandidateScreenState extends State<CandidateScreen> {
         _decision = decision;
         _note = kept;
       });
+      if (decision != 'decline') return;
+      final open = await _openInvitation();
+      if (open == null || !mounted) return;
+      final cancel = await sure(context,
+          title: 'تلغي دعوته كمان؟',
+          body: 'فيه دعوة مفتوحة لـ${c.firstName}. لو سبتها، ولي الأمر ممكن يوافق عليها.',
+          yes: 'الغي الدعوة');
+      if (cancel && mounted) await context.api.cancelInvitation(open.id, '');
     } catch (e) {
       if (mounted) context.say(errorText(e));
     }
   }
+
+  Future<Invitation?> _openInvitation() async =>
+      (await context.api.invitations()).where((i) => i.playerId == widget.candidate.id && i.live && i.as == 'coach').firstOrNull;
 
   /// Takes the place of this page, so going back leads to the list.
   void _go(Candidate next) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
@@ -92,7 +112,10 @@ class _CandidateScreenState extends State<CandidateScreen> {
               lines: ['${years(c.age)}، ${c.governorate}', 'القيد: ${registrations[c.registration] ?? c.registration}'],
               tag: _decision == null ? null : decisionTag(_decision!)),
           if (_note.isNotEmpty) Text('ملاحظتك: $_note'),
-          if (c.heightCm != null) HeightRuler(height: c.heightCm!, least: widget.need.minHeightCm, note: measured(c)),
+          if (c.heightCm == null)
+            Text('الطول مش معروف', style: head(34, context.look.ink))
+          else
+            HeightRuler(height: c.heightCm!, least: widget.need.minHeightCm, note: measured(c)),
           if (c.videos.isEmpty)
             const Note('لو محتاج تشوفه، اختار «محتاج معلومة».', title: 'مفيش فيديو للاعب ده', icon: Icons.videocam_off_outlined)
           else ...[
@@ -104,6 +127,7 @@ class _CandidateScreenState extends State<CandidateScreen> {
               ]),
           ],
           Box(title: 'عن ${c.firstName}', children: [
+            Text('المعلومات دي احنا ما راجعناش أرقامها.', style: context.text.bodySmall),
             CardFacts(c, more: [
               ('ناديه السابق', c.mayAskPreviousClub ? 'ولي الأمر موافق إنك تسأل عنه' : 'ولي الأمر لسه ما وافقش إنك تسأل عنه'),
             ]),

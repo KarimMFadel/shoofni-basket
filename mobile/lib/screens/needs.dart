@@ -34,9 +34,7 @@ class NeedsScreen extends StatelessWidget {
                 alignment: AlignmentDirectional.centerStart,
                 child: OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('احتياج جديد'))),
             for (final n in needs)
-              Opacity(
-                opacity: n.open ? 1 : .6,
-                child: Box(
+              Box(
                   onTap: n.open
                       ? () async {
                           await context.open<void>(CandidatesScreen(n));
@@ -61,7 +59,6 @@ class NeedsScreen extends StatelessWidget {
                     ]),
                   ],
                 ),
-              ),
           ]);
         },
       );
@@ -80,6 +77,7 @@ class _NeedFormState extends State<NeedForm> {
   String? _position, _category;
   RangeValues _ages = const RangeValues(14, 16);
   String? _heightProblem;
+  bool _tried = false;
 
   @override
   void dispose() {
@@ -90,9 +88,11 @@ class _NeedFormState extends State<NeedForm> {
 
   Future<void> _save() async {
     final typed = latinDigits(_height.text.trim()), least = int.tryParse(typed);
-    if (typed.isNotEmpty && (least == null || least < 100 || least > 240)) {
-      return setState(() => _heightProblem = 'اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠');
-    }
+    setState(() {
+      _tried = true;
+      _heightProblem = typed.isNotEmpty && (least == null || least < 100 || least > 240) ? 'اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠' : null;
+    });
+    if (_position == null || _category == null || _heightProblem != null) return showProblem(context);
     final navigator = Navigator.of(context);
     navigator.pop(await context.api.createNeed({
       'club_id': _club,
@@ -111,13 +111,14 @@ class _NeedFormState extends State<NeedForm> {
     return Scaffold(
       appBar: AppBar(title: const Text('احتياج جديد')),
       body: Screen(
-        bottom: ActionButton('شوف اللاعيبة المناسبين', _position == null || _category == null ? null : _save),
+        bottom: ActionButton('شوف اللاعيبة المناسبين', _save),
         children: [
           if (clubs.length > 1)
             Box(children: [Pick(label: 'النادي', options: clubs, value: _club, onChanged: (v) => setState(() => _club = v!))]),
           Box(title: 'المركز', children: [
             Text('دوس على مكانه في الملعب', style: context.text.bodySmall),
             CourtPicker(value: _position, onChanged: (v) => setState(() => _position = v)),
+            if (_tried && _position == null) const Problem('اختار المركز على الملعب'),
           ]),
           Box(title: 'السن: من ${ar(_ages.start.round())} لـ ${ar(_ages.end.round())} سنة', children: [
             RangeSlider(
@@ -127,7 +128,7 @@ class _NeedFormState extends State<NeedForm> {
                 divisions: 11,
                 labels: RangeLabels(ar(_ages.start.round()), ar(_ages.end.round())),
                 onChanged: (v) => setState(() => _ages = v)),
-            Pick(label: 'الفئة', options: categories, value: _category, onChanged: (v) => setState(() => _category = v)),
+            Pick(label: 'الفئة', options: categories, value: _category, onChanged: (v) => setState(() => _category = v), error: _tried && _category == null ? 'اختار بنين ولا بنات' : null),
           ]),
           Box(title: 'اختياري', children: [
             Labeled('أقل طول بالسنتي',
@@ -135,7 +136,8 @@ class _NeedFormState extends State<NeedForm> {
                     controller: _height,
                     keyboardType: TextInputType.number,
                     style: head(24, context.look.ink),
-                    decoration: InputDecoration(errorText: _heightProblem, helperText: 'اللي طوله مش معروف هيظهر برضه'))),
+                    decoration: const InputDecoration(helperText: 'اللي طوله مش معروف هيظهر برضه'))),
+            if (_heightProblem != null) Problem(_heightProblem!),
             Labeled('ملاحظة ليك',
                 child: TextField(
                     controller: _note,
@@ -232,14 +234,9 @@ class _CandidateRow extends StatelessWidget {
         );
     Widget line(String name, String value) => Text.rich(TextSpan(
         text: '$name: ', style: quiet, children: [TextSpan(text: value, style: TextStyle(color: context.look.ink, fontWeight: FontWeight.w600))]));
-    return Card(
-      child: InkWell(
-        onTap: open,
-        child: IntrinsicHeight(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(
-              width: 134,
-              child: Stack(fit: StackFit.expand, children: [
+    // With very large text the facts need the whole width.
+    final big = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final picture = Stack(fit: StackFit.expand, children: [
                 PlayerPicture(c.category),
                 const DecoratedBox(
                     decoration: BoxDecoration(
@@ -253,10 +250,8 @@ class _CandidateRow extends StatelessWidget {
                     child: Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: FittedBox(child: Text(c.firstName, style: head(29, const Color(0xFFFAF7F4)))))),
-              ]),
-            ),
-            Expanded(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ]);
+    final facts = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 IntrinsicHeight(
                   child: Row(children: [
                     cell('السن', ar(c.age)),
@@ -282,10 +277,18 @@ class _CandidateRow extends StatelessWidget {
                               decorationColor: context.look.accent)),
                   ]),
                 ),
-              ]),
-            ),
-          ]),
-        ),
+              ]);
+    return Card(
+      child: InkWell(
+        onTap: open,
+        child: big
+            ? Column(children: [SizedBox(height: 180, width: double.infinity, child: picture), facts])
+            : IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  SizedBox(width: 134, child: picture),
+                  Expanded(child: facts),
+                ]),
+              ),
       ),
     );
   }

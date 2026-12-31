@@ -41,7 +41,7 @@ class _PlayerFormState extends State<PlayerForm> {
   late DateTime? _birth = _old?.birthDate;
   late bool _heightUnknown = _old != null && _old.heightCm == null;
   late final Set<String> _days = {...?_old?.trainingDays};
-  String? _missing;
+  bool _tried = false, _typed = false;
 
   @override
   void dispose() {
@@ -67,18 +67,12 @@ class _PlayerFormState extends State<PlayerForm> {
   }
 
   Future<void> _save() async {
-    final missing = _position == null
-        ? 'اختار المركز على الملعب'
-        : _birth == null
-            ? 'اختار تاريخ الميلاد'
-            : _category == null
-                ? 'اختار بنين ولا بنات'
-                : _registration == null
-                    ? 'اختار حالة القيد'
-                    : null;
     final ok = _form.currentState!.validate();
-    setState(() => _missing = missing);
-    if (!ok || missing != null) return context.say(missing ?? 'فيه خانات محتاجة تتملي');
+    setState(() => _tried = true);
+    if (!ok || [_position, _birth, _category, _registration].contains(null)) {
+      context.say('فيه خانات محتاجة تتملي');
+      return showProblem(context);
+    }
     final api = context.api, navigator = Navigator.of(context);
     final tall = _heightUnknown ? null : int.parse(latinDigits(_value('height')));
     final card = {
@@ -117,10 +111,17 @@ class _PlayerFormState extends State<PlayerForm> {
           ));
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  void setState(VoidCallback fn) {
+    _typed = true;
+    super.setState(fn);
+  }
+
+  @override
+  Widget build(BuildContext context) => KeepTyped(typed: () => _typed, child: Scaffold(
         appBar: AppBar(title: Text(_old == null ? 'كارت لاعب جديد' : 'تعديل الكارت')),
         body: Form(
           key: _form,
+          onChanged: () => _typed = true,
           child: Screen(
             bottom: ActionButton('احفظ الكارت', _save),
             children: [
@@ -128,15 +129,18 @@ class _PlayerFormState extends State<PlayerForm> {
                 const Note('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.'),
               Box(title: 'اللاعب', children: [
                 const Text('الاسم الأول بس. اسم العيلة ما بيتكتبش.'),
+                Text('اللي بتكتبه بيتحفظ عندنا، ومفيش مدرب بيشوفه غير لما توافق على العرض والمراجع يراجعه. تقدر تمسحه في أي وقت.',
+                    style: context.text.bodySmall),
                 _field('first_name', 'الاسم الأول', max: 40, needed: true),
                 PickField(
                     label: 'تاريخ الميلاد',
                     value: _birth == null ? null : shortDate(_birth!),
                     empty: 'اختار التاريخ',
                     icon: Icons.calendar_today_outlined,
-                    onTap: _pickBirth),
+                    onTap: _pickBirth,
+                    error: _tried && _birth == null ? 'اختار تاريخ الميلاد' : null),
                 Text('المدرب بيشوف السن بس، مش تاريخ الميلاد.', style: context.text.bodySmall),
-                Pick(label: 'الفئة', options: categories, value: _category, onChanged: (v) => setState(() => _category = v)),
+                Pick(label: 'الفئة', options: categories, value: _category, onChanged: (v) => setState(() => _category = v), error: _tried && _category == null ? 'اختار بنين ولا بنات' : null),
               ]),
               Box(title: 'المركز', children: [
                 Text('دوس على مكانه في الملعب', style: context.text.bodySmall),
@@ -144,9 +148,8 @@ class _PlayerFormState extends State<PlayerForm> {
                     value: _position,
                     onChanged: (v) => setState(() {
                           _position = v;
-                          _missing = null;
                         })),
-                if (_missing != null) Text(_missing!, style: context.text.titleSmall!.copyWith(color: context.look.bad)),
+                if (_tried && _position == null) const Problem('اختار المركز على الملعب'),
                 Pick(
                     label: 'مركز تاني',
                     optional: true,
@@ -176,7 +179,8 @@ class _PlayerFormState extends State<PlayerForm> {
                     label: 'القيد في الاتحاد',
                     options: registrations,
                     value: _registration,
-                    onChanged: (v) => setState(() => _registration = v)),
+                    onChanged: (v) => setState(() => _registration = v),
+                    error: _tried && _registration == null ? 'اختار حالة القيد' : null),
                 _field('strength1', 'أقوى حاجة عنده'),
                 _field('strength2', 'تاني أقوى حاجة'),
                 _field('improving', 'حاجة بيشتغل على تحسينها', max: 200),
@@ -205,5 +209,5 @@ class _PlayerFormState extends State<PlayerForm> {
             ],
           ),
         ),
-      );
+      ));
 }

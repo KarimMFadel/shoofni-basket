@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/labels.dart';
+import 'common.dart' show sure;
 import 'theme.dart';
 
 /// The name of the app beside its ball. The second word takes the heat.
@@ -37,7 +38,7 @@ class HotText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ShaderMask(
-      blendMode: BlendMode.srcIn, shaderCallback: context.look.wordHeat.createShader, child: Text(text, style: head(size, Colors.white)));
+      blendMode: BlendMode.srcIn, shaderCallback: context.look.wordHeat.createShader, child: Text(text, style: head(size, Colors.white).copyWith(height: 1.35)));
 }
 
 /// A square with an icon, before a line in a list.
@@ -246,26 +247,80 @@ class Labeled extends StatelessWidget {
       );
 }
 
+/// What is wrong with an answer, right under it.
+class Problem extends StatelessWidget {
+  const Problem(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text, style: tagText.copyWith(fontSize: 16, color: context.look.bad));
+}
+
+/// Brings the first [Problem] or wrong field under [context] into view. False when there is none.
+bool showFirstProblem(BuildContext context) {
+  BuildContext? found;
+  void look(Element e) {
+    if (found != null) return;
+    if (e.widget is Problem || e is StatefulElement && e.state is FormFieldState && (e.state as FormFieldState).hasError) {
+      found = e;
+    } else {
+      e.visitChildren(look);
+    }
+  }
+
+  context.visitChildElements(look);
+  if (found == null) return false;
+  Scrollable.ensureVisible(found!, alignment: .4, duration: const Duration(milliseconds: 250));
+  return true;
+}
+
+/// After the problems were drawn: shows the first one.
+void showProblem(BuildContext context) => WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) showFirstProblem(context);
+    });
+
+/// Asks before throwing away what was typed.
+class KeepTyped extends StatelessWidget {
+  const KeepTyped({required this.typed, required this.child, super.key});
+  final bool Function() typed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) async {
+          if (popped) return;
+          final navigator = Navigator.of(context);
+          if (!typed() || await sure(context, title: 'تخرج من غير حفظ؟', body: 'اللي كتبته هنا هيضيع.', yes: 'اخرج')) navigator.pop();
+        },
+        child: child,
+      );
+}
+
 /// Looks like a field, and opens something to choose from.
 class PickField extends StatelessWidget {
-  const PickField({required this.label, required this.value, required this.empty, required this.icon, required this.onTap, super.key});
+  const PickField({required this.label, required this.value, required this.empty, required this.icon, required this.onTap, this.error, super.key});
   final String label, empty;
-  final String? value;
+  final String? value, error;
   final IconData icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Labeled(label,
-      child: OutlinedButton(
-        onPressed: onTap,
-        child: Row(children: [
-          Expanded(
-            child: Text(value ?? empty,
-                style: TextStyle(fontWeight: FontWeight.w400, color: value == null ? context.look.quiet : context.look.ink)),
-          ),
-          Icon(icon),
-        ]),
-      ));
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 7, children: [
+        OutlinedButton(
+          onPressed: onTap,
+          style: error == null ? null : OutlinedButton.styleFrom(side: BorderSide(color: context.look.bad, width: 2)),
+          child: Row(children: [
+            Expanded(
+              child: Text(value ?? empty,
+                  style: TextStyle(fontWeight: FontWeight.w400, color: value == null ? context.look.quiet : context.look.ink)),
+            ),
+            Icon(icon),
+          ]),
+        ),
+        if (error != null) Problem(error!),
+      ]));
 }
 
 /// One choice out of a few.
@@ -363,7 +418,7 @@ class HeightRuler extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final need = least ?? height, look = context.look;
-    final low = ((need < height ? need : height) - 13) ~/ 5 * 5, high = ((need > height ? need : height) + 17) ~/ 5 * 5;
+    final low = need - 15 < height - 5 ? need - 15 : height - 5, high = need + 20 > height + 5 ? need + 20 : height + 5;
     double at(int cm) => (cm - low) / (high - low);
     final small = tagText.copyWith(fontWeight: FontWeight.w400, color: look.quiet);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

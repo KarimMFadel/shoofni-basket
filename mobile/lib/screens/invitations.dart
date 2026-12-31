@@ -37,7 +37,7 @@ class InvitationsScreen extends StatelessWidget {
                     facts: [i.clubName],
                     tag: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
                       if (i.details != null) Text('${day(i.details!.startsAt)}، ${clock(i.details!.startsAt)}'),
-                      Tag(invitationStates[i.state] ?? i.state, tone: invitationTone(i.state)),
+                      Tag(invitationStates[i.state] ?? 'حدّث التطبيق', tone: invitationTone(i.state)),
                     ]),
                   ),
                 ],
@@ -72,8 +72,6 @@ class _InvitationView extends StatefulWidget {
 }
 
 class _InvitationViewState extends State<_InvitationView> {
-  bool _sharePhone = false;
-
   /// Runs a step. If the invitation changed meanwhile, shows the new details
   /// first, so nobody answers a time or place they didn't see.
   Future<void> _step(Future<Invitation> Function(Api api) step) async {
@@ -89,65 +87,74 @@ class _InvitationViewState extends State<_InvitationView> {
     if (reason != null && mounted) await _step((api) => step(api, reason));
   }
 
+  /// The details once more, right before the yes. The page may not have been scrolled.
+  void _yes(Invitation i, InvitationDetails d) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (_) => _Confirm(i, d,
+          yes: (share) => _step((api) => i.as == 'guardian'
+              ? api.guardianDecision(i, accept: true, sharePhone: share)
+              : api.clubDecision(i, approve: true))));
+
   @override
   Widget build(BuildContext context) {
-    final i = widget.invitation, d = i.details;
-    final guardian = i.as == 'guardian';
+    final i = widget.invitation, guardian = i.as == 'guardian';
+    // The club stands behind the details. Without its yes, a guardian must not see them.
+    final confirmed = i.confirmedBy != null || i.state == 'awaiting_guardian' || i.state == 'accepted';
+    final d = guardian && !confirmed ? null : i.details;
     return Screen(
-      bottom: !i.waitsForMe
+      bottom: !i.waitsForMe || d == null
           ? null
-          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
-              if (guardian)
-                Tick('إداري النادي يشوف رقمي عشان ينسّق معايا (اختياري)',
-                    on: _sharePhone, onChanged: (v) => setState(() => _sharePhone = v)),
-              ActionButton(
-                  guardian ? 'موافق إن ${i.playerName} يروح' : 'أكد الدعوة عن النادي',
-                  () => _step((api) => guardian
-                      ? api.guardianDecision(i, accept: true, sharePhone: _sharePhone)
-                      : api.clubDecision(i, approve: true))),
-              ActionButton(guardian ? 'مش موافق' : 'النادي مش هيأكدها',
-                  () => _no(guardian ? 'تعتذر عن الدعوة؟' : 'ترفض الدعوة؟',
-                      (api, why) => guardian ? api.guardianDecision(i, accept: false, reason: why) : api.clubDecision(i, approve: false, reason: why)),
-                  main: false),
-            ]),
+          : IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+                Expanded(flex: 5, child: MainButton(onPressed: () => _yes(i, d), child: Text(guardian ? 'موافق إن ${i.playerName} يروح' : 'أكد الدعوة عن النادي', textAlign: TextAlign.center))),
+                Expanded(
+                    flex: 3,
+                    child: ActionButton(guardian ? 'مش موافق' : 'مش هنأكدها',
+                        () => _no(guardian ? 'تعتذر عن الدعوة؟' : 'ترفض الدعوة؟',
+                            (api, why) => guardian ? api.guardianDecision(i, accept: false, reason: why) : api.clubDecision(i, approve: false, reason: why)),
+                        main: false)),
+              ]),
+            ),
       children: [
         Box(children: [
           PlayerLine(
               name: i.playerName,
               position: i.playerPosition,
               facts: [years(i.playerAge), height(i.playerHeightCm)],
-              tag: Tag(invitationStates[i.state] ?? i.state, tone: invitationTone(i.state))),
+              tag: Tag(invitationStates[i.state] ?? 'حدّث التطبيق', tone: invitationTone(i.state))),
           const Divider(),
           _steps(i),
-          if (i.endReason.isNotEmpty) Text('السبب: ${endReasonText(i.endReason)}'),
+          if (i.endReason == 'no_longer_allowed') ...[
+            // Only to the guardian. To the others the bare reason would hint at a block.
+            if (guardian) Text('السبب: ${endReasonText(i.endReason)}'),
+          ] else if (i.endReason.isNotEmpty)
+            Text('السبب زي ما اتكتب، والنادي ما راجعهوش: ${endReasonText(i.endReason)}'),
         ]),
-        // Before the details: a wrong place or a request for money comes by phone.
-        if (guardian && i.live)
-          Note('لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.',
-              title: 'اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق.',
-              action: Link('كلّم النادي ${ltr(ar(i.clubPhone))}', () => call(context, i.clubPhone), icon: Icons.call_outlined)),
-        if (i.as == 'officer' && i.waitsForMe)
-          const Note('راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم اللاعب ويفضل معاه لحد ما يرجع لأهله.',
-              title: 'تأكيدك معناه إن النادي عارف بالتمرينة.', icon: Icons.verified_user_outlined),
         if (d == null)
-          i.state == 'awaiting_club'
-              ? const Note('الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.',
-                  title: 'فيه تفاصيل جديدة والنادي لسه بيأكدها.')
-              : const Note('مفيش تمرينة.', title: 'النادي ما أكدش الدعوة دي.', tone: Tone.bad)
+          switch (i.state) {
+            'awaiting_club' => const Note('الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.',
+                title: 'فيه تفاصيل جديدة والنادي لسه بيأكدها.'),
+            _ => const Note('ما تروحش غير لما تكلّم النادي.', title: 'مفيش تمرينة متأكدة من النادي.', tone: Tone.bad),
+          }
         else
           Box(children: [
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(guardian ? '${i.clubName} عايز يشوف ${i.playerName}' : i.clubName, style: head(23, context.look.quiet)),
               Text('${day(d.startsAt)}، ${clock(d.startsAt)}', style: head(29, context.look.ink)),
             ]),
-            Facts([
-              ('المكان', d.venue),
-              ('هيستلم ${i.playerName}', d.handover),
-              ('تكلفة التمرينة', d.costNote),
-              ('المدرب', i.coachName),
-              ('أكدها عن النادي', i.confirmedBy),
-            ]),
+            _details(i, d),
           ]),
+        // Right under the details: a wrong place or a request for money comes by phone.
+        if (guardian)
+          Note('لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.',
+              title: 'اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق.',
+              action: Link('كلّم النادي ${ltr(ar(i.clubPhone))}', () => call(context, i.clubPhone), icon: Icons.call_outlined)),
+        if (i.as == 'officer' && i.waitsForMe)
+          const Note('راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم اللاعب ويفضل معاه لحد ما يرجع لأهله.',
+              title: 'تأكيدك معناه إن النادي عارف بالتمرينة.', icon: Icons.verified_user_outlined),
         if (i.needsReleaseCheck && !guardian)
           const Note('اسأل إذا كان محتاج إذن ناديه.', title: 'اللاعب مقيّد أو مش متأكد من قيده.'),
         if (!guardian)
@@ -190,9 +197,57 @@ class _InvitationViewState extends State<_InvitationView> {
   }
 }
 
+Facts _details(Invitation i, InvitationDetails d) => Facts([
+      ('المكان', d.venue),
+      ('هيستلم ${i.playerName}', d.handover),
+      ('تكلفة التمرينة', d.costNote),
+      ('المدرب', i.coachName),
+      ('أكدها عن النادي', i.confirmedBy),
+    ]);
+
+class _Confirm extends StatefulWidget {
+  const _Confirm(this.invitation, this.details, {required this.yes});
+  final Future<void> Function(bool sharePhone) yes;
+  final Invitation invitation;
+  final InvitationDetails details;
+
+  @override
+  State<_Confirm> createState() => _ConfirmState();
+}
+
+class _ConfirmState extends State<_Confirm> {
+  bool _sharePhone = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = widget.invitation, d = widget.details, guardian = i.as == 'guardian';
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+        Text(guardian ? 'راجع قبل ما توافق' : 'راجع قبل ما تأكد', style: context.text.titleLarge),
+        Text('${day(d.startsAt)}، ${clock(d.startsAt)}', style: head(29, context.look.ink)),
+        _details(i, d),
+        if (guardian) ...[
+          Link('كلّم النادي ${ltr(ar(i.clubPhone))}', () => call(context, i.clubPhone), icon: Icons.call_outlined),
+          Tick('إداري النادي يشوف رقمي عشان ينسّق معايا (اختياري)',
+              on: _sharePhone, onChanged: (v) => setState(() => _sharePhone = v)),
+        ],
+        ActionButton(guardian ? 'أيوه، ${i.playerName} هيروح' : 'أيوه، النادي بيأكدها', () async {
+          final navigator = Navigator.of(context);
+          try {
+            await widget.yes(_sharePhone);
+          } finally {
+            navigator.pop(); // Also when it was refused: the page behind shows what changed.
+          }
+        }),
+      ]),
+    );
+  }
+}
+
 Steps _steps(Invitation i) {
   const club = 'النادي', guardian = 'ولي الأمر';
-  const later = (guardian, 'لسه', Tone.quiet), yes = (club, 'أكد', Tone.good), off = 'اتلغت';
+  const later = (guardian, 'لسه', Tone.quiet), yes = (club, 'أكد', Tone.good), off = 'اتلغت', new_ = 'حدّث التطبيق';
   return Steps([
     ('المدرب', 'دعا', Tone.good),
     ...switch (i.state) {
@@ -201,7 +256,8 @@ Steps _steps(Invitation i) {
       'accepted' => const [yes, (guardian, 'وافق', Tone.good)],
       'club_declined' => const [(club, 'ما أكدش', Tone.bad), later],
       'guardian_declined' => const [yes, (guardian, 'اعتذر', Tone.bad)],
-      _ => const [(club, off, Tone.quiet), (guardian, off, Tone.quiet)],
+      'cancelled' => const [(club, off, Tone.quiet), (guardian, off, Tone.quiet)],
+      _ => const [(club, new_, Tone.quiet), (guardian, new_, Tone.quiet)],
     },
   ]);
 }
@@ -246,8 +302,11 @@ class _InviteFormState extends State<InviteForm> {
     if (time != null) setState(() => _at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
   }
 
+  bool _tried = false;
+
   Future<void> _send() async {
-    if (!_form.currentState!.validate()) return;
+    setState(() => _tried = true);
+    if (!_form.currentState!.validate() || _at == null) return showProblem(context);
     final navigator = Navigator.of(context), api = context.api;
     final details = {
       'starts_at': _at!.toUtc().toIso8601String(),
@@ -270,12 +329,12 @@ class _InviteFormState extends State<InviteForm> {
           validator: (v) => v!.trim().isEmpty ? 'اكتب $label' : null));
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => KeepTyped(typed: () => _venue.text != (_old?.venue ?? '') || _handover.text != (_old?.handover ?? '') || _at != _old?.startsAt, child: Scaffold(
         appBar: AppBar(title: Text(widget.change == null ? 'دعوة ${widget.playerName}' : 'تغيير الدعوة')),
         body: Form(
           key: _form,
           child: Screen(
-            bottom: ActionButton(widget.change == null ? 'ابعت الدعوة للنادي' : 'ابعت التغيير للنادي', _at == null ? null : _send),
+            bottom: ActionButton(widget.change == null ? 'ابعت الدعوة للنادي' : 'ابعت التغيير للنادي', _send),
             children: [
               if (widget.change != null)
                 const Note('النادي وولي الأمر لازم يوافقوا من تاني.', title: 'أي تغيير بيلغي التأكيد القديم.'),
@@ -285,7 +344,8 @@ class _InviteFormState extends State<InviteForm> {
                     value: _at == null ? null : '${day(_at!)}، ${clock(_at!)}',
                     empty: 'اختار اليوم والساعة',
                     icon: Icons.event_outlined,
-                    onTap: _when),
+                    onTap: _when,
+                    error: _tried && _at == null ? 'اختار اليوم والساعة' : null),
                 _field(_venue, 'المكان بالتفصيل', 'مثال: الصالة المغطاة، بوابة ٢'),
                 _field(_handover, 'مين يستلم اللاعب ويسلّمه', 'مثال: إداري السلة عند البوابة'),
                 _field(_cost, 'أي تكلفة على الأسرة', 'مثال: مفيش'),
@@ -298,5 +358,5 @@ class _InviteFormState extends State<InviteForm> {
             ],
           ),
         ),
-      );
+      ));
 }
