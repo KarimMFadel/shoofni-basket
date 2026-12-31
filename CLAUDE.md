@@ -17,6 +17,9 @@
 - Call `jobs.RecheckInvitations` after anything that takes a right away.
 - After changing SQL or the API: `make generate`, then `make test`. Commit `openapi.yaml`.
 - Never edit a migration that is saved in the shared copy: people already run it. Add a new one.
+- Two languages: the API answers with codes (errors, notifications, states) and the clients hold
+  the words. Texts the server owns, such as consents, carry both `ar` and `en` in one version, and a
+  consent records the language that was on the screen. Governorates are stored by their Arabic name.
 - Test the reviewer with `actsAsReviewer`, never `me.IsReviewer`: before the passkey they are an ordinary account.
 
 ## Mobile

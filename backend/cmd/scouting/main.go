@@ -139,8 +139,8 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 // logSender stands in for SMS during development.
 type logSender struct{ log *slog.Logger }
 
-func (l logSender) SendCode(_ context.Context, phone, code string) error {
-	l.log.Info("login code", "phone", phone, "code", code)
+func (l logSender) SendCode(_ context.Context, phone, language, code string) error {
+	l.log.Info("login code", "phone", phone, "language", language, "code", code)
 	return nil
 }
 

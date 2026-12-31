@@ -58,6 +58,7 @@ type Me struct {
 	Name       string    `json:"name"`
 	Phone      string    `json:"phone"`
 	IsReviewer bool      `json:"is_reviewer"`
+	Language   *string   `json:"language,omitempty" enum:"ar,en" doc:"Left out until the person chooses one"`
 	// Left out for everyone else, so older apps see the same answer as before.
 	ReviewerStep string    `json:"reviewer_step,omitempty" enum:"enrol,verify,done" doc:"Only for reviewers: what is left before the review pages open"`
 	Verified     bool      `json:"verified" doc:"A reviewer checked this person's identity"`
@@ -72,6 +73,12 @@ type Mandate struct {
 	Title      string    `json:"title"`
 	ValidUntil time.Time `json:"valid_until"`
 	Active     bool      `json:"active" doc:"False until the person's identity is verified"`
+}
+
+type LanguageRequest struct {
+	Body struct {
+		Language string `json:"language" enum:"ar,en"`
+	}
 }
 
 type LogoutRequest struct {
@@ -108,6 +115,12 @@ func (s *Server) authRoutes() {
 		func(ctx context.Context, me db.User, _ *Empty) (*Out[Me], error) {
 			m, err := s.showMe(ctx, me)
 			return out(m), err
+		})
+	handle(s, signedIn, "account", "set-language", "PUT", "/me/language", "Remember the person's language on every device",
+		func(ctx context.Context, me db.User, in *LanguageRequest) (*Empty, error) {
+			return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+				return q.SetLanguage(ctx, db.SetLanguageParams{ID: me.ID, Language: in.Body.Language})
+			})
 		})
 	handle(s, signedIn, "account", "delete-me", "DELETE", "/me", "Erase the account, its players and their videos", s.deleteMe)
 	handle(s, signedIn, "account", "list-notifications", "GET", "/notifications", "Latest notifications", s.listNotifications)
@@ -149,13 +162,18 @@ func (s *Server) requestCode(ctx context.Context, _ db.User, in *CodeRequest) (*
 	if s.cfg.Dev {
 		sent.DevCode = code
 	}
-	switch _, err := s.q.UserByPhone(ctx, phone); {
+	u, err := s.q.UserByPhone(ctx, phone)
+	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return out(sent), nil
 	case err != nil:
 		return nil, err
 	}
-	return out(sent), s.sender.SendCode(ctx, phone, code)
+	language := "ar"
+	if u.Language != nil {
+		language = *u.Language
+	}
+	return out(sent), s.sender.SendCode(ctx, phone, language, code)
 }
 
 func (s *Server) login(ctx context.Context, _ db.User, in *LoginRequest) (*LoginResult, error) {
@@ -231,7 +249,7 @@ func (s *Server) showMe(ctx context.Context, u db.User) (Me, error) {
 	if err != nil {
 		return Me{}, err
 	}
-	m := Me{ID: u.ID, Name: u.Name, IsReviewer: u.IsReviewer, Verified: u.VerifiedAt != nil, Mandates: each(rows, showMandate)}
+	m := Me{ID: u.ID, Name: u.Name, IsReviewer: u.IsReviewer, Language: u.Language, Verified: u.VerifiedAt != nil, Mandates: each(rows, showMandate)}
 	if u.Phone != nil {
 		m.Phone = *u.Phone
 	}

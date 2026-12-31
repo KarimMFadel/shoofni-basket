@@ -36,9 +36,9 @@ type Config struct {
 	WebOrigins       []string // the website's addresses, on one host. Passkeys belong to that host
 }
 
-// CodeSender delivers a login code. SMS or WhatsApp goes behind this.
+// CodeSender delivers a login code in Arabic (ar) or English (en). SMS or WhatsApp goes behind this.
 type CodeSender interface {
-	SendCode(ctx context.Context, phone, code string) error
+	SendCode(ctx context.Context, phone, language, code string) error
 }
 
 type Server struct {

@@ -393,6 +393,12 @@ components:
           type: string
         kind:
           type: string
+        language:
+          description: The text the guardian read
+          enum:
+            - ar
+            - en
+          type: string
         version:
           format: int32
           type: integer
@@ -404,6 +410,7 @@ components:
       required:
         - kind
         - version
+        - language
         - granted_at
         - expires_at
         - withdrawn_at
@@ -412,6 +419,10 @@ components:
       additionalProperties: false
       properties:
         body:
+          description: In Arabic
+          type: string
+        body_en:
+          description: The same version in English
           type: string
         kind:
           type: string
@@ -425,6 +436,7 @@ components:
         - kind
         - version
         - body
+        - body_en
         - valid_days
       type: object
     Created:
@@ -507,6 +519,13 @@ components:
           enum:
             - show_profile
             - ask_previous_club
+          type: string
+        language:
+          default: ar
+          description: The language of the text on the screen. Always send it
+          enum:
+            - ar
+            - en
           type: string
         version:
           description: The version of the text the guardian read
@@ -736,6 +755,24 @@ components:
         - registration
         - governorate
       type: object
+    LanguageRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LanguageRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        language:
+          enum:
+            - ar
+            - en
+          type: string
+      required:
+        - language
+      type: object
     LoginRequestBody:
       additionalProperties: false
       properties:
@@ -880,6 +917,12 @@ components:
           type: string
         is_reviewer:
           type: boolean
+        language:
+          description: Left out until the person chooses one
+          enum:
+            - ar
+            - en
+          type: string
         mandates:
           description: The clubs this person may act for now
           items:
@@ -2630,6 +2673,30 @@ paths:
         - bearer: []
         - cookie: []
       summary: The signed-in person and what they may do
+      tags:
+        - account
+  /v1/me/language:
+    put:
+      operationId: set-language
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LanguageRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Remember the person's language on every device
       tags:
         - account
   /v1/meta:

@@ -42,8 +42,8 @@ SELECT * FROM players WHERE status = 'in_review' ORDER BY updated_at LIMIT 100;
 SELECT DISTINCT ON (kind) * FROM consent_texts ORDER BY kind, version DESC;
 
 -- name: GrantConsent :one
-INSERT INTO consents (player_id, kind, version, granted_by, expires_at)
-SELECT @player_id, t.kind, t.version, @granted_by, now() + make_interval(days => t.valid_days)
+INSERT INTO consents (player_id, kind, version, language, granted_by, expires_at)
+SELECT @player_id, t.kind, t.version, @language, @granted_by, now() + make_interval(days => t.valid_days)
 FROM consent_texts t
 WHERE t.kind = @kind AND t.version = @version
   AND t.version = (SELECT max(version) FROM consent_texts l WHERE l.kind = t.kind)

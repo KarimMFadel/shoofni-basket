@@ -46,13 +46,15 @@ type Consent struct {
 	GrantedAt   time.Time
 	ExpiresAt   time.Time
 	WithdrawnAt *time.Time
+	Language    string
 }
 
 type ConsentText struct {
 	Kind      string
 	Version   int32
-	Body      string
+	BodyAr    string
 	ValidDays int32
+	BodyEn    string
 }
 
 type Invitation struct {
@@ -220,6 +222,7 @@ type User struct {
 	SuspendedAt *time.Time
 	ErasedAt    *time.Time
 	CreatedAt   time.Time
+	Language    *string
 }
 
 type Video struct {

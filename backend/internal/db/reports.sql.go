@@ -351,7 +351,7 @@ func (q *Queries) SaveBlock(ctx context.Context, arg SaveBlockParams) (Block, er
 }
 
 const usersByID = `-- name: UsersByID :many
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at FROM users WHERE id = ANY($1::uuid[])
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language FROM users WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) UsersByID(ctx context.Context, ids []uuid.UUID) ([]User, error) {
@@ -372,6 +372,7 @@ func (q *Queries) UsersByID(ctx context.Context, ids []uuid.UUID) ([]User, error
 			&i.SuspendedAt,
 			&i.ErasedAt,
 			&i.CreatedAt,
+			&i.Language,
 		); err != nil {
 			return nil, err
 		}

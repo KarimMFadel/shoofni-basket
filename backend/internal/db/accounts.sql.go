@@ -97,7 +97,7 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID uuid.UUID) erro
 }
 
 const eraseUser = `-- name: EraseUser :exec
-UPDATE users SET phone = NULL, name = '', is_reviewer = false, verified_at = NULL, erased_at = now() WHERE id = $1
+UPDATE users SET phone = NULL, name = '', language = NULL, is_reviewer = false, verified_at = NULL, erased_at = now() WHERE id = $1
 `
 
 func (q *Queries) EraseUser(ctx context.Context, id uuid.UUID) error {
@@ -238,7 +238,7 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 
 const insertUser = `-- name: InsertUser :one
 INSERT INTO users (phone, name, is_reviewer, verified_at)
-VALUES ($1::text, $2, $3, CASE WHEN $4::bool THEN now() END) RETURNING id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at
+VALUES ($1::text, $2, $3, CASE WHEN $4::bool THEN now() END) RETURNING id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language
 `
 
 type InsertUserParams struct {
@@ -265,6 +265,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, e
 		&i.SuspendedAt,
 		&i.ErasedAt,
 		&i.CreatedAt,
+		&i.Language,
 	)
 	return i, err
 }
@@ -333,7 +334,7 @@ func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]No
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at FROM users WHERE erased_at IS NULL ORDER BY id DESC LIMIT 200
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language FROM users WHERE erased_at IS NULL ORDER BY id DESC LIMIT 200
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -354,6 +355,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.SuspendedAt,
 			&i.ErasedAt,
 			&i.CreatedAt,
+			&i.Language,
 		); err != nil {
 			return nil, err
 		}
@@ -490,7 +492,7 @@ func (q *Queries) RevokeUserMandates(ctx context.Context, userID uuid.UUID) erro
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, (s.passkey_at IS NOT NULL)::bool AS second_step FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, (s.passkey_at IS NOT NULL)::bool AS second_step FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL
 `
 
@@ -511,6 +513,7 @@ func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (SessionUse
 		&i.User.SuspendedAt,
 		&i.User.ErasedAt,
 		&i.User.CreatedAt,
+		&i.User.Language,
 		&i.SecondStep,
 	)
 	return i, err
@@ -522,6 +525,20 @@ SELECT set_config('app.actor', $1::text, true)
 
 func (q *Queries) SetActor(ctx context.Context, actor string) error {
 	_, err := q.db.Exec(ctx, setActor, actor)
+	return err
+}
+
+const setLanguage = `-- name: SetLanguage :exec
+UPDATE users SET language = $1::text WHERE id = $2
+`
+
+type SetLanguageParams struct {
+	Language string
+	ID       uuid.UUID
+}
+
+func (q *Queries) SetLanguage(ctx context.Context, arg SetLanguageParams) error {
+	_, err := q.db.Exec(ctx, setLanguage, arg.Language, arg.ID)
 	return err
 }
 
@@ -570,7 +587,7 @@ func (q *Queries) UnsuspendUser(ctx context.Context, id uuid.UUID) (int64, error
 }
 
 const userByPhone = `-- name: UserByPhone :one
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at FROM users WHERE phone = $1::text AND suspended_at IS NULL
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language FROM users WHERE phone = $1::text AND suspended_at IS NULL
 `
 
 func (q *Queries) UserByPhone(ctx context.Context, phone string) (User, error) {
@@ -585,6 +602,7 @@ func (q *Queries) UserByPhone(ctx context.Context, phone string) (User, error) {
 		&i.SuspendedAt,
 		&i.ErasedAt,
 		&i.CreatedAt,
+		&i.Language,
 	)
 	return i, err
 }

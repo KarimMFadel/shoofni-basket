@@ -51,6 +51,7 @@ type Player struct {
 type Consent struct {
 	Kind        string     `json:"kind"`
 	Version     int32      `json:"version"`
+	Language    string     `json:"language" enum:"ar,en" doc:"The text the guardian read"`
 	GrantedAt   time.Time  `json:"granted_at"`
 	ExpiresAt   time.Time  `json:"expires_at"`
 	WithdrawnAt *time.Time `json:"withdrawn_at"`
@@ -59,7 +60,8 @@ type Consent struct {
 type ConsentText struct {
 	Kind      string `json:"kind"`
 	Version   int32  `json:"version"`
-	Body      string `json:"body"`
+	Body      string `json:"body" doc:"In Arabic"`
+	BodyEn    string `json:"body_en" doc:"The same version in English"`
 	ValidDays int32  `json:"valid_days"`
 }
 
@@ -75,6 +77,8 @@ type GrantRequest struct {
 	Body struct {
 		Kind    string `json:"kind" enum:"show_profile,ask_previous_club"`
 		Version int32  `json:"version" doc:"The version of the text the guardian read"`
+		// Apps from before the English version only ever show the Arabic text.
+		Language string `json:"language,omitempty" enum:"ar,en" default:"ar" doc:"The language of the text on the screen. Always send it"`
 	}
 }
 
@@ -208,11 +212,13 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 	return out(Player{
 		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout)},
 		Status: p.Status, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
-		Consents: each(consents, func(c db.Consent) Consent {
-			return Consent{c.Kind, c.Version, c.GrantedAt, c.ExpiresAt, c.WithdrawnAt}
-		}),
-		Videos: each(videos, showVideo),
+		Consents: each(consents, showConsent),
+		Videos:   each(videos, showVideo),
 	}), nil
+}
+
+func showConsent(c db.Consent) Consent {
+	return Consent{c.Kind, c.Version, c.Language, c.GrantedAt, c.ExpiresAt, c.WithdrawnAt}
 }
 
 func showCard(p db.Player) PlayerCard {
@@ -266,7 +272,9 @@ func (s *Server) submitPlayer(ctx context.Context, me db.User, in *ByID) (*Empty
 
 func (s *Server) listConsentTexts(ctx context.Context, _ db.User, _ *Empty) (*Out[[]ConsentText], error) {
 	rows, err := s.q.CurrentConsentTexts(ctx)
-	return out(each(rows, func(t db.ConsentText) ConsentText { return ConsentText{t.Kind, t.Version, t.Body, t.ValidDays} })), err
+	return out(each(rows, func(t db.ConsentText) ConsentText {
+		return ConsentText{t.Kind, t.Version, t.BodyAr, t.BodyEn, t.ValidDays}
+	})), err
 }
 
 func (s *Server) grantConsent(ctx context.Context, me db.User, in *GrantRequest) (*Out[Consent], error) {
@@ -280,7 +288,7 @@ func (s *Server) grantConsent(ctx context.Context, me db.User, in *GrantRequest)
 			return err
 		}
 		var err error
-		c, err = q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: in.ID, Kind: in.Body.Kind, Version: in.Body.Version, GrantedBy: me.ID})
+		c, err = q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: in.ID, Kind: in.Body.Kind, Version: in.Body.Version, Language: in.Body.Language, GrantedBy: me.ID})
 		if err == pgx.ErrNoRows {
 			return conflict("consent_text_changed", "the text changed; read the current version first")
 		}
@@ -289,7 +297,7 @@ func (s *Server) grantConsent(ctx context.Context, me db.User, in *GrantRequest)
 	if err != nil {
 		return nil, err
 	}
-	return out(Consent{c.Kind, c.Version, c.GrantedAt, c.ExpiresAt, c.WithdrawnAt}), nil
+	return out(showConsent(c)), nil
 }
 
 func (s *Server) withdrawConsent(ctx context.Context, me db.User, in *WithdrawRequest) (*Empty, error) {

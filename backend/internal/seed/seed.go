@@ -104,7 +104,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 			if err != nil {
 				return err
 			}
-			if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: "show_profile", Version: 1, GrantedBy: guardian}); err != nil {
+			if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: "show_profile", Version: 1, Language: "ar", GrantedBy: guardian}); err != nil {
 				return err
 			}
 			if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: row.ID, Status: "published", FromStatus: []string{"draft"}}); err != nil {

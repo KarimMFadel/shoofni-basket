@@ -105,7 +105,7 @@ func (q *Queries) CoachMayWatch(ctx context.Context, arg CoachMayWatchParams) (b
 }
 
 const consentsOfPlayer = `-- name: ConsentsOfPlayer :many
-SELECT id, player_id, kind, version, granted_by, granted_at, expires_at, withdrawn_at FROM consents WHERE player_id = $1 ORDER BY id DESC
+SELECT id, player_id, kind, version, granted_by, granted_at, expires_at, withdrawn_at, language FROM consents WHERE player_id = $1 ORDER BY id DESC
 `
 
 func (q *Queries) ConsentsOfPlayer(ctx context.Context, playerID uuid.UUID) ([]Consent, error) {
@@ -126,6 +126,7 @@ func (q *Queries) ConsentsOfPlayer(ctx context.Context, playerID uuid.UUID) ([]C
 			&i.GrantedAt,
 			&i.ExpiresAt,
 			&i.WithdrawnAt,
+			&i.Language,
 		); err != nil {
 			return nil, err
 		}
@@ -138,7 +139,7 @@ func (q *Queries) ConsentsOfPlayer(ctx context.Context, playerID uuid.UUID) ([]C
 }
 
 const currentConsentTexts = `-- name: CurrentConsentTexts :many
-SELECT DISTINCT ON (kind) kind, version, body, valid_days FROM consent_texts ORDER BY kind, version DESC
+SELECT DISTINCT ON (kind) kind, version, body_ar, valid_days, body_en FROM consent_texts ORDER BY kind, version DESC
 `
 
 func (q *Queries) CurrentConsentTexts(ctx context.Context) ([]ConsentText, error) {
@@ -153,8 +154,9 @@ func (q *Queries) CurrentConsentTexts(ctx context.Context) ([]ConsentText, error
 		if err := rows.Scan(
 			&i.Kind,
 			&i.Version,
-			&i.Body,
+			&i.BodyAr,
 			&i.ValidDays,
+			&i.BodyEn,
 		); err != nil {
 			return nil, err
 		}
@@ -222,16 +224,17 @@ func (q *Queries) FinishVideo(ctx context.Context, arg FinishVideoParams) (int64
 }
 
 const grantConsent = `-- name: GrantConsent :one
-INSERT INTO consents (player_id, kind, version, granted_by, expires_at)
-SELECT $1, t.kind, t.version, $2, now() + make_interval(days => t.valid_days)
+INSERT INTO consents (player_id, kind, version, language, granted_by, expires_at)
+SELECT $1, t.kind, t.version, $2, $3, now() + make_interval(days => t.valid_days)
 FROM consent_texts t
-WHERE t.kind = $3 AND t.version = $4
+WHERE t.kind = $4 AND t.version = $5
   AND t.version = (SELECT max(version) FROM consent_texts l WHERE l.kind = t.kind)
-RETURNING id, player_id, kind, version, granted_by, granted_at, expires_at, withdrawn_at
+RETURNING id, player_id, kind, version, granted_by, granted_at, expires_at, withdrawn_at, language
 `
 
 type GrantConsentParams struct {
 	PlayerID  uuid.UUID
+	Language  string
 	GrantedBy uuid.UUID
 	Kind      string
 	Version   int32
@@ -240,6 +243,7 @@ type GrantConsentParams struct {
 func (q *Queries) GrantConsent(ctx context.Context, arg GrantConsentParams) (Consent, error) {
 	row := q.db.QueryRow(ctx, grantConsent,
 		arg.PlayerID,
+		arg.Language,
 		arg.GrantedBy,
 		arg.Kind,
 		arg.Version,
@@ -254,6 +258,7 @@ func (q *Queries) GrantConsent(ctx context.Context, arg GrantConsentParams) (Con
 		&i.GrantedAt,
 		&i.ExpiresAt,
 		&i.WithdrawnAt,
+		&i.Language,
 	)
 	return i, err
 }

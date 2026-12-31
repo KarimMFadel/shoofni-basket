@@ -56,8 +56,11 @@ UPDATE users SET suspended_at = now() WHERE id = $1 AND suspended_at IS NULL AND
 -- name: UnsuspendUser :execrows
 UPDATE users SET suspended_at = NULL WHERE id = $1 AND erased_at IS NULL;
 
+-- name: SetLanguage :exec
+UPDATE users SET language = @language::text WHERE id = @id;
+
 -- name: EraseUser :exec
-UPDATE users SET phone = NULL, name = '', is_reviewer = false, verified_at = NULL, erased_at = now() WHERE id = $1;
+UPDATE users SET phone = NULL, name = '', language = NULL, is_reviewer = false, verified_at = NULL, erased_at = now() WHERE id = $1;
 
 -- name: InsertClub :one
 INSERT INTO clubs (name, governorate, official_phone) VALUES ($1, $2, $3) RETURNING *;

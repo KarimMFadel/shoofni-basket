@@ -84,7 +84,7 @@ type world struct {
 
 type noSender struct{}
 
-func (noSender) SendCode(context.Context, string, string) error { return nil }
+func (noSender) SendCode(context.Context, string, string, string) error { return nil }
 
 var createDatabase sync.Mutex // PostgreSQL copies a template for one caller at a time
 
