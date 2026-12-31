@@ -13,8 +13,6 @@ let reader: Awaited<ReturnType<typeof fingerprint>>;
 test('a visitor sees no player and is led to the sign-in', async ({ page }) => {
   await page.goto('/');
   await look(page, '01-home');
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await look(page, '01-home-wide');
   await page.goto('/players');
   await expect(page).toHaveURL('/login?next=%2Fplayers');
   await page.getByLabel('رقم الموبايل').fill('123');
@@ -32,11 +30,6 @@ test('the reviewer adds a guardian', async ({ browser }) => {
   await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
   await review.getByRole('link', { name: 'الحسابات' }).click();
   await look(review, '03-people');
-  await review.setViewportSize({ width: 1280, height: 800 });
-  await look(review, '03-people-wide');
-  await review.setViewportSize({ width: 320, height: 640 });
-  await look(review, '03-people-small');
-  await review.setViewportSize({ width: 412, height: 839 });
   await review.getByRole('link', { name: 'حساب جديد' }).click();
   await review.getByLabel('الاسم').fill('والدة تجريبية');
   await review.getByLabel('رقم الموبايل').fill('٠١٩٠٠٠٠٠٠٧٧');
@@ -166,6 +159,10 @@ test('the coach finds the player and invites them', async ({ browser }) => {
   await expect(coaching.getByRole('button', { name: 'أشوفه في تمرينة' })).toHaveAttribute('aria-pressed', 'true');
   await coaching.getByRole('link', { name: 'رجوع' }).click();
   await expect(coaching.getByText('رديت عليهم: ١')).toBeVisible();
+  await look(coaching, '33-answered');
+  await coaching.getByRole('link', { name: 'رجوع' }).click();
+  await expect(coaching.getByRole('link', { name: /ارتكاز/ })).toBeVisible();
+  await look(coaching, '34-needs');
 });
 
 const inDays = (days: number) => `${new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)}T18:00`;
@@ -188,6 +185,14 @@ test('the club confirms before the guardian sees it, and the guardian accepts', 
   invitation = guardian.url();
   await guardian.getByLabel('إداري النادي يشوف رقمي').check();
   await look(guardian, '16-guardian-invitation');
+  await guardian.goto('/invitations');
+  await expect(guardian.getByRole('link', { name: /نور/ })).toBeVisible();
+  await look(guardian, '35-invitations');
+  await guardian.goto('/players');
+  await expect(guardian.getByRole('link', { name: 'شوف الدعوة' })).toBeVisible();
+  await look(guardian, '36-players');
+  await guardian.getByRole('link', { name: 'شوف الدعوة' }).click();
+  await expect(guardian.getByRole('button', { name: 'موافق إن نور يروح' })).toBeVisible();
 });
 
 test('a yes to details that changed meanwhile does not count', async () => {

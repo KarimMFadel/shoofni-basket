@@ -204,7 +204,7 @@ export function NewClip() {
               {slider('from', 'من')}
               {slider('to', 'لحد')}
             </div>
-            <div className="time" aria-hidden="true">
+            <div className="time spread" aria-hidden="true">
               <span>من {minutes(part.from)}</span>
               <span>لحد {minutes(part.to)}</span>
             </div>

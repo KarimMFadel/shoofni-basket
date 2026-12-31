@@ -813,6 +813,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/review/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** For each need: did the coach answer, and in time */
+        get: operations["trial-numbers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/review/videos/{id}": {
         parameters: {
             query?: never;
@@ -1442,6 +1459,38 @@ export interface components {
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
         };
+        NeedNumbers: {
+            /** Format: int32 */
+            answered: number;
+            club_name: string;
+            coach_name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            decline: number;
+            /**
+             * Format: int32
+             * @description Of those, first answered before reply_by
+             */
+            in_time: number;
+            /** Format: uuid */
+            need_id: string;
+            open: boolean;
+            position: string;
+            /** Format: int32 */
+            question: number;
+            /** Format: date-time */
+            reply_by: string;
+            /** Format: int32 */
+            save: number;
+            /** Format: int32 */
+            trial: number;
+            /**
+             * Format: int32
+             * @description Cards the coach can see now and has not answered. 0 once the need is closed
+             */
+            waiting: number;
+        };
         NewPersonRequestBody: {
             /**
              * Format: uri
@@ -1460,6 +1509,11 @@ export interface components {
             /** Format: uuid */
             invitation_id: string | null;
             kind: string;
+            /**
+             * Format: uuid
+             * @description Only for answers_due
+             */
+            need_id?: string;
             /** Format: uuid */
             player_id: string | null;
             read: boolean;
@@ -3675,6 +3729,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "trial-numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeedNumbers"][] | null;
+                };
             };
             /** @description Error */
             default: {

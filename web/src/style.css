@@ -291,6 +291,7 @@ progress::-moz-progress-bar { background: linear-gradient(to left, var(--grad-fr
 .samples dl { border-block-start: 1px solid var(--border); }
 .samples .name small { display: inline-block; padding: 0 var(--space-2); border: 1px solid #8D7A6D; border-radius: 5px; background: #0C0907CC; font: 600 var(--text-s) / 1.6 var(--font); vertical-align: middle; }
 .split { display: grid; gap: 1.875rem; align-items: center; }
+.split .g2 { align-items: stretch; }
 .feature > .i { width: 2rem; height: 2rem; color: var(--main); }
 .promise { display: flex; gap: 1.125rem; }
 .promises { margin-block-start: 1.375rem; }
@@ -336,7 +337,7 @@ footer .in { display: flex; flex-wrap: wrap; align-items: center; justify-conten
   .cols.full { grid-template-columns: minmax(0, 1fr); }
   .cols.two { grid-template-columns: minmax(0, 1fr) minmax(0, 26.25rem); }
   .side { position: sticky; inset-block-start: 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
-  .dock { position: static; margin: 0; padding: 0; border: 0; background: none; gap: var(--space-3); }
+  .dock { position: static; order: 0; margin: 0; padding: 0; border: 0; background: none; gap: var(--space-3); }
   .dock.card { padding: 1.375rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--corner-card); }
   .dock h2 { display: block; }
   .box { padding: var(--space-6); }

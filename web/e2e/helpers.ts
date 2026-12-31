@@ -49,14 +49,31 @@ export const enrolCode = (phone: string) =>
     encoding: 'utf8',
   }).trim().split(' ').at(-1)!;
 
-/** Looks at one screen as a reader with a screen reader or a small phone would. */
+const sizes = { phone: { width: 412, height: 839 }, small: { width: 320, height: 640 }, wide: { width: 1280, height: 860 } };
+
+/** Looks at one screen as a reader with a screen reader or a small phone would, in the dark and in the light. */
 export async function look(page: Page, name: string) {
   await expect(page.locator('.loading')).toHaveCount(0);
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`), name).toEqual([]);
-  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wider, `${name} scrolls sideways`).toBeLessThanOrEqual(0);
-  if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  const before = page.viewportSize()!, mode = await page.evaluate(() => document.documentElement.dataset.mode);
+  const turn = (to?: string) =>
+    page.evaluate((to) => {
+      if (to) document.documentElement.dataset.mode = to;
+      else delete document.documentElement.dataset.mode;
+    }, to);
+  for (const [size, viewport] of Object.entries(sizes)) {
+    await page.setViewportSize(viewport);
+    const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(wider, `${name} scrolls sideways, ${size}`).toBeLessThanOrEqual(0);
+    if (size === 'small') continue;
+    for (const to of ['dark', 'light']) {
+      await turn(to);
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`), `${name}, ${size}, ${to}`).toEqual([]);
+      if (shots) await page.screenshot({ path: `${shots}/${name}-${size}-${to}.png`, fullPage: true });
+    }
+  }
+  await turn(mode);
+  await page.setViewportSize(before);
 }
 
 /** Answers the question over the page. */
