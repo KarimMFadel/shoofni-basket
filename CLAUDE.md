@@ -70,3 +70,9 @@
   when somebody else signs in.
 - Pages load their data in `router.tsx`. A page that loads again without a connection
   keeps what it shows, so forms are not lost.
+- Leaving an account goes through `src/leave.ts` only: it erases drafts and clips and
+  tells the other tabs. Half-written forms are kept with `useDraft`, except the report
+  form, because the phone may be shared.
+- Creating something goes through `once()` in `src/api.ts`: a repeat after a lost answer
+  sends the same Idempotency-Key.
+- Times are shown and typed in Cairo time, wherever the device is (`src/format.ts`).
