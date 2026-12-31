@@ -139,7 +139,7 @@ export const api = {
   submitPlayer: (id: string) => call('post', '/v1/players/{id}/submit', { path: { id } }),
   consentTexts: () => all(call('get', '/v1/consent-texts')),
   grantConsent: (id: string, kind: ConsentKind, version: number) =>
-    call('post', '/v1/players/{id}/consents', { path: { id }, body: { kind, version } }),
+    call('post', '/v1/players/{id}/consents', { path: { id }, body: { kind, version, language: 'ar' } }),
   withdrawConsent: (id: string, kind: ConsentKind) => call('delete', '/v1/players/{id}/consents/{kind}', { path: { id, kind } }),
 
   startVideo: (player: string, body: VideoInput) => call('post', '/v1/players/{id}/videos', { path: { id: player }, body }),

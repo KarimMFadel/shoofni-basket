@@ -228,6 +228,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Remember the person's language on every device */
+        put: operations["set-language"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/meta": {
         parameters: {
             query?: never;
@@ -1099,13 +1116,21 @@ export interface components {
             /** Format: date-time */
             granted_at: string;
             kind: string;
+            /**
+             * @description The text the guardian read
+             * @enum {string}
+             */
+            language: "ar" | "en";
             /** Format: int32 */
             version: number;
             /** Format: date-time */
             withdrawn_at: string | null;
         };
         ConsentText: {
+            /** @description In Arabic */
             body: string;
+            /** @description The same version in English */
+            body_en: string;
             kind: string;
             /** Format: int32 */
             valid_days: number;
@@ -1163,6 +1188,12 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             kind: "show_profile" | "ask_previous_club";
+            /**
+             * @description The language of the text on the screen. Always send it
+             * @default ar
+             * @enum {string}
+             */
+            language: "ar" | "en";
             /**
              * Format: int32
              * @description The version of the text the guardian read
@@ -1273,6 +1304,16 @@ export interface components {
             position: string;
             registration: string;
         };
+        LanguageRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LanguageRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            language: "ar" | "en";
+        };
         LoginRequestBody: {
             /**
              * Format: uri
@@ -1350,6 +1391,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_reviewer: boolean;
+            /**
+             * @description Left out until the person chooses one
+             * @enum {string}
+             */
+            language?: "ar" | "en";
             /** @description The clubs this person may act for now */
             mandates: components["schemas"]["Mandate"][] | null;
             name: string;
@@ -2453,6 +2499,37 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "set-language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageRequestBody"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
