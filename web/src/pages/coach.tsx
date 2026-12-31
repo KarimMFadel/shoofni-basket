@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router';
 import { api, type Candidate, type Decision, type Need, type NeedInput } from '../api';
-import { ar, height, minutes, remaining, years } from '../format';
+import { ar, height, minutes, remaining, wireDay, years } from '../format';
+import { Court, CourtPick, Face } from '../ui/art';
 import { askText, say, sure } from '../ui/ask';
+import { Icon, type IconName } from '../ui/icon';
 import { NotFound, Page, useSession } from '../ui/page';
-import { Act, Box, CardFacts, Empty, Field, Form, Go, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
+import { Act, Box, CardFacts, Empty, Field, Form, Go, Note, Pick, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import { categories, decisions, decisionTones, positions, registrations } from '../words';
 import { DetailsForm } from './invitations';
@@ -27,28 +29,38 @@ export function Needs() {
       </Page>
     );
   return (
-    <Page title="احتياجاتي" bottom={<Go to="/needs/new" look="main wide">احتياج جديد</Go>}>
-      {needs.map((n) => {
-        const inside = (
-          <>
-            <h2>
-              {positions[n.position]}، {ages(n)}
-            </h2>
-            <p>{[categories[n.category], n.min_height_cm && `من ${height(n.min_height_cm)}`].filter(Boolean).join('، ')}</p>
-            {n.note && <p className="quiet">{n.note}</p>}
-            {n.open ? <Tag tone={Date.parse(n.reply_by) < Date.now() ? 'bad' : 'wait'}>{remaining(n.reply_by)}</Tag> : <Tag>اتقفل</Tag>}
-          </>
-        );
-        return n.open ? (
-          <Link key={n.id} to={`/needs/${n.id}`} className="box">
-            {inside}
-          </Link>
-        ) : (
-          <div key={n.id} className="box closed">
-            {inside}
-          </div>
-        );
-      })}
+    <Page
+      title="احتياجاتي"
+      full
+      end={
+        <Go to="/needs/new" look="main">
+          <Icon name="plus" />
+          احتياج جديد
+        </Go>
+      }
+    >
+      <div className="g3">
+        {needs.map((n) => {
+          const inside = (
+            <>
+              <span className="pos">{positions[n.position]}</span>
+              <h2>{ages(n)}</h2>
+              <p>{[categories[n.category], n.min_height_cm && `من ${height(n.min_height_cm)}`].filter(Boolean).join('، ')}</p>
+              {n.note && <p className="quiet">{n.note}</p>}
+              {n.open ? <Left of={n} /> : <Tag>اتقفل</Tag>}
+            </>
+          );
+          return n.open ? (
+            <Link key={n.id} to={`/needs/${n.id}`} className="box">
+              {inside}
+            </Link>
+          ) : (
+            <div key={n.id} className="box closed">
+              {inside}
+            </div>
+          );
+        })}
+      </div>
     </Page>
   );
 }
@@ -56,7 +68,8 @@ export function Needs() {
 const ageOptions = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 6), years(i + 6)]));
 
 export function NewNeed() {
-  const coaching = useSession().me!.mandates?.filter((m) => m.kind === 'coach') ?? [], navigate = useNavigate();
+  const coaching = useSession().me!.mandates?.filter((m) => m.kind === 'coach') ?? [],
+    navigate = useNavigate();
   const [f, setF] = useState({
     club_id: coaching[0]?.club_id ?? '',
     category: undefined as NeedInput['category'] | undefined,
@@ -95,24 +108,30 @@ export function NewNeed() {
     await navigate(`/needs/${need.id}`, { replace: true });
   }
   return (
-    <Page title="احتياج جديد" back="/needs">
-      <Form does={save}>
+    <Page title="احتياج جديد" back="/needs" full docked>
+      <Form does={save} className="cols two">
         {(busy) => (
           <>
-            <Box>
-              {coaching.length > 1 && <Select label="النادي" options={Object.fromEntries(coaching.map((m) => [m.club_id, m.club_name]))} {...at('club_id')} />}
-              <Pick label="المركز" options={positions} error={shown.position} {...at('position')} />
-              <Pick label="الفئة" options={categories} error={shown.category} {...at('category')} />
-              <div className="pair">
-                <Select label="أصغر سن" options={ageOptions} {...at('min_age')} />
-                <Select label="أكبر سن" options={ageOptions} error={shown.max_age} {...at('max_age')} />
+            <Box title="المركز">
+              <CourtPick label="اللاعب هيلعب فين؟" error={shown.position} {...at('position')} />
+            </Box>
+            <div className="side">
+              <Box>
+                {coaching.length > 1 && <Select label="النادي" options={Object.fromEntries(coaching.map((m) => [m.club_id, m.club_name]))} {...at('club_id')} />}
+                <Pick label="الفئة" options={categories} error={shown.category} {...at('category')} />
+                <div className="pair">
+                  <Select label="أصغر سن" options={ageOptions} {...at('min_age')} />
+                  <Select label="أكبر سن" options={ageOptions} error={shown.max_age} {...at('max_age')} />
+                </div>
+              </Box>
+              <Box title="اختياري">
+                <Field label="أقل طول بالسنتي" inputMode="numeric" maxLength={3} hint="اللي طوله مش معروف هيظهر برضه" error={shown.height} {...at('height')} />
+                <Field label="ملاحظة ليك" lines={2} maxLength={500} {...at('note')} />
+              </Box>
+              <div className="dock">
+                <Submit busy={busy}>شوف اللاعيبة المناسبين</Submit>
               </div>
-            </Box>
-            <Box title="اختياري">
-              <Field label="أقل طول بالسنتي" inputMode="numeric" maxLength={3} hint="اللي طوله مش معروف هيظهر برضه" error={shown.height} {...at('height')} />
-              <Field label="ملاحظة ليك" lines={2} maxLength={500} {...at('note')} />
-            </Box>
-            <Submit busy={busy}>شوف اللاعيبة المناسبين</Submit>
+            </div>
           </>
         )}
       </Form>
@@ -125,34 +144,99 @@ interface Data {
   candidates: Candidate[];
 }
 
+/** What the title says about how many fit. */
+function fits(n: number): [title: string, gold?: string] {
+  if (!n) return ['المناسبين', 'لاحتياجك'];
+  if (n === 1) return ['لاعب واحد مناسب', 'لاحتياجك'];
+  if (n === 2) return ['اتنين مناسبين', 'لاحتياجك'];
+  return [n <= 10 ? `${ar(n)} مناسبين` : `${ar(n)} لاعب مناسب`, 'لاحتياجك'];
+}
+const wanted = (n: Need) => [positions[n.position], categories[n.category], ages(n), n.min_height_cm && `من ${height(n.min_height_cm)}`].filter(Boolean).join('، ');
+const Left = ({ of: n }: { of: Need }) => <Tag tone={Date.parse(n.reply_by) < Date.now() ? 'bad' : 'wait'}>{remaining(n.reply_by)}</Tag>;
+const length = (c: Candidate) => c.videos?.length && minutes(c.videos.reduce((sum, v) => sum + v.duration_ms, 0));
+
+function PlayerCard({ of: c, to }: { of: Candidate; to: string }) {
+  const clip = length(c);
+  return (
+    <article className="pc">
+      <div className="im">
+        <Face of={c.category} />
+        <span className="pos">{positions[c.position]}</span>
+        {clip && (
+          <span className="clip" aria-hidden="true">
+            <Icon name="play" />
+            {clip}
+          </span>
+        )}
+        <div className="name">
+          <h3>{c.first_name}</h3>
+          <span className="city">
+            <Icon name="pin" />
+            {c.governorate}
+          </span>
+        </div>
+      </div>
+      <dl>
+        <div>
+          <dt>السن</dt>
+          <dd>{ar(c.age)}</dd>
+        </div>
+        <div>
+          <dt>الطول</dt>
+          <dd>{height(c.height_cm)}</dd>
+        </div>
+      </dl>
+      <div className="foot">
+        <span className="quiet">
+          القيد: <b>{registrations[c.registration]}</b>
+          <br />
+          الفيديو: <b>{clip || 'لسه مفيش'}</b>
+        </span>
+        {c.response && <Answer of={c.response.decision} />}
+        <Link to={to} className="open">
+          افتح الكارت<span className="sr"> بتاع {c.first_name}</span>
+        </Link>
+      </div>
+    </article>
+  );
+}
+
 /** Players who fit one need. The unanswered ones come first. */
 export function Candidates() {
-  const { need, candidates } = useLoaderData<Data>(), navigate = useNavigate();
-  const waiting = candidates.filter((c) => !c.response), answered = candidates.filter((c) => c.response);
-  const row = (c: Candidate) => (
-    <Link key={c.id} to={`/needs/${need.id}/players/${c.id}`} className="box">
-      <PlayerLine of={c} facts={[years(c.age), height(c.height_cm), c.governorate]}>
-        {c.response && <Answer of={c.response.decision} />}
-        <Tag>{c.videos?.length ? `فيديو ${minutes(c.videos.reduce((sum, v) => sum + v.duration_ms, 0))}` : 'مفيش فيديو'}</Tag>
-        {c.registration !== 'free' && <Tag tone="wait">{registrations[c.registration]}</Tag>}
-      </PlayerLine>
-    </Link>
+  const { need, candidates } = useLoaderData<Data>(),
+    navigate = useNavigate();
+  const waiting = candidates.filter((c) => !c.response),
+    answered = candidates.filter((c) => c.response);
+  const [title, gold] = fits(candidates.length);
+  const cards = (list: Candidate[]) => (
+    <div className="g3">
+      {list.map((c) => (
+        <PlayerCard key={c.id} of={c} to={`/needs/${need.id}/players/${c.id}`} />
+      ))}
+    </div>
   );
   return (
     <Page
-      title={`${positions[need.position]}، ${ages(need)}`}
+      title={title}
+      gold={gold}
+      short="المناسبين"
       back="/needs"
+      full
+      lead={wanted(need)}
       end={
-        <Act
-          look="text bad"
-          does={async () => {
-            if (!(await sure('تقفل الاحتياج؟', 'مش هتشوف لاعيبته تاني. الدعوات اللي بعتها هتفضل زي ما هي.', 'اقفله'))) return;
-            await api.closeNeed(need.id);
-            await navigate('/needs', { replace: true });
-          }}
-        >
-          اقفله
-        </Act>
+        <div className="wrap">
+          <Left of={need} />
+          <Act
+            look="text bad"
+            does={async () => {
+              if (!(await sure('تقفل الاحتياج؟', 'مش هتشوف لاعيبته تاني. الدعوات اللي بعتها هتفضل زي ما هي.', 'اقفله'))) return;
+              await api.closeNeed(need.id);
+              await navigate('/needs', { replace: true });
+            }}
+          >
+            اقفل الاحتياج
+          </Act>
+        </div>
       }
     >
       {!candidates.length && (
@@ -161,28 +245,71 @@ export function Candidates() {
         </Empty>
       )}
       {!!waiting.length && (
-        <h2>
-          مستنيين ردك: {ar(waiting.length)} ({remaining(need.reply_by)})
-        </h2>
+        <>
+          <h2>مستنيين ردك: {ar(waiting.length)}</h2>
+          {cards(waiting)}
+        </>
       )}
-      {waiting.map(row)}
-      {!!answered.length && <h2>رديت عليهم: {ar(answered.length)}</h2>}
-      {answered.map(row)}
+      {!!answered.length && (
+        <>
+          <h2>رديت عليهم: {ar(answered.length)}</h2>
+          {cards(answered)}
+        </>
+      )}
     </Page>
   );
 }
 
 function useCandidate() {
-  const { need, candidates } = useLoaderData<Data>(), { player } = useParams();
-  return { need, c: candidates.find((c) => c.id === player), here: `/needs/${need.id}/players/${player}` };
+  const { need, candidates } = useLoaderData<Data>(),
+    { player } = useParams();
+  return { need, candidates, c: candidates.find((c) => c.id === player), here: `/needs/${need.id}/players/${player}` };
 }
+
+const share = (value: number, low: number, high: number) => `${((value - low) / (high - low)) * 100}%`;
+
+/** The height in large, on a ruler beside what the coach asked for. */
+function Height({ of: c, least }: { of: Candidate; least?: number | null }) {
+  const tall = c.height_cm;
+  if (!tall)
+    return (
+      <div className="tall">
+        <p className="when">الطول مش معروف</p>
+      </div>
+    );
+  const low = Math.min(tall, least ?? tall) - 20,
+    high = Math.max(tall, least ?? tall) + 15;
+  return (
+    <div className="tall">
+      <p className="num">
+        <em>{ar(tall)}</em> <small>سم</small>
+      </p>
+      <div className="ruler" role="img" aria-label={least ? `الطول ${ar(tall)}، والمطلوب من ${ar(least)}` : `الطول ${ar(tall)}`}>
+        <i style={{ width: share(tall, low, high) }} />
+        {!!least && (
+          <u style={{ insetInlineStart: share(least, low, high) }}>
+            <span>المطلوب {ar(least)}</span>
+          </u>
+        )}
+      </div>
+      {c.height_measured_on && <p className="quiet">ولي الأمر كتبه، واتقاس {wireDay(c.height_measured_on)}</p>}
+    </div>
+  );
+}
+
+const answerIcons: Record<Decision, IconName> = { trial: 'cal', question: 'ask', save: 'save', decline: 'no' };
 
 /** One player as the coach sees them, with the four answers always in reach. */
 export function CandidatePage() {
-  const { need, c, here } = useCandidate(), navigate = useNavigate(), { revalidate } = useRevalidator();
+  const { need, candidates, c, here } = useCandidate(),
+    navigate = useNavigate(),
+    { revalidate } = useRevalidator();
   const [open, setOpen] = useState(0);
   if (!c) return <NotFound />;
-  const videos = c.videos ?? [], video = videos[open] ?? videos[0], mine = c.response;
+  const videos = c.videos ?? [],
+    video = videos[open] ?? videos[0],
+    mine = c.response;
+  const others = candidates.filter((x) => x.id !== c.id && !x.response).slice(0, 3);
 
   async function answer(decision: Decision) {
     if (decision === 'trial') return navigate(`${here}/invite`);
@@ -199,19 +326,83 @@ export function CandidatePage() {
   }
   return (
     <Page
+      key={c.id}
       title={c.first_name}
       back={`/needs/${need.id}`}
+      strip={
+        <>
+          <span>احتياجك: {wanted(need)}</span>
+          <Left of={need} />
+        </>
+      }
+      own={
+        <div className="hero-card">
+          <Face of={c.category} />
+          <div>
+            <span className="pos">{positions[c.position]}</span>
+            <p className="big" aria-hidden="true">
+              {c.first_name}
+            </p>
+            <p className="quiet">
+              {years(c.age)}، {c.governorate}
+              <br />
+              القيد: {registrations[c.registration]}
+            </p>
+          </div>
+          <Height of={c} least={need.min_height_cm} />
+        </div>
+      }
       bottom={
         <div className="answers" role="group" aria-label="ردك">
           {(Object.keys(decisions) as Decision[]).map((d) => (
-            <Act key={d} aria-pressed={mine?.decision === d} does={async () => answer(d)}>
+            <Act key={d} look={d === 'trial' && mine?.decision !== d ? 'main' : ''} aria-pressed={mine?.decision === d} does={async () => answer(d)}>
+              <Icon name={answerIcons[d]} />
               {decisions[d]}
             </Act>
           ))}
         </div>
       }
+      side={
+        <>
+          {mine && (
+            <div className="stack tight">
+              <Answer of={mine.decision} />
+              {mine.note && <p>ملاحظتك: {mine.note}</p>}
+            </div>
+          )}
+          <p className="quiet">الدعوة بتروح للنادي يأكدها، وبعدها ولي الأمر يقرر.</p>
+          <Box title="المكان في الملعب">
+            <Court at={c.position} />
+          </Box>
+          {!!others.length && <h2>كمان مناسبين لاحتياجك</h2>}
+          {others.map((o) => (
+            <Link key={o.id} to={`/needs/${need.id}/players/${o.id}`} className="box other">
+              <Face of={o.category} />
+              <span>
+                <b>{o.first_name}</b>
+                <br />
+                <span className="quiet">
+                  {years(o.age)}، {positions[o.position]}
+                </span>
+              </span>
+              <span className="num">{o.height_cm && ar(o.height_cm)}</span>
+            </Link>
+          ))}
+          <Go to={`${here}/report`} look="text bad">
+            <Icon name="flag" />
+            بلّغ عن مشكلة في الكارت ده
+          </Go>
+          {c.synthetic && <p className="quiet">لاعب وهمي للتجربة، مش شخص حقيقي.</p>}
+        </>
+      }
     >
-      {video ? <Watch key={video.id} video={video} /> : <Box>مفيش فيديو للاعب ده. لو محتاج تشوفه، اختار «محتاج معلومة».</Box>}
+      {video ? (
+        <Watch key={video.id} video={video} />
+      ) : (
+        <Note icon="vid">
+          <p>مفيش فيديو للاعب ده. لو محتاج تشوفه، اختار «محتاج معلومة».</p>
+        </Note>
+      )}
       {videos.length > 1 && (
         <Pick
           label="الفيديوهات"
@@ -220,27 +411,19 @@ export function CandidatePage() {
           onChange={(i) => setOpen(Number(i))}
         />
       )}
-      <Box>
-        <PlayerLine of={c} facts={[years(c.age), height(c.height_cm)]}>
-          {mine && <Answer of={mine.decision} />}
-        </PlayerLine>
-        {mine?.note && <p>ملاحظتك: {mine.note}</p>}
-      </Box>
-      <Box title="البطاقة">
+      <Box title={`عن ${c.first_name}`}>
         <CardFacts of={c} more={[['ناديه السابق', c.may_ask_previous_club ? 'ولي الأمر موافق إنك تسأل عنه' : 'ولي الأمر لسه ما وافقش إنك تسأل عنه']]} />
       </Box>
-      <Go to={`${here}/report`} look="text bad">بلّغ عن البطاقة</Go>
-      {c.synthetic && <p className="quiet">لاعب وهمي للتجربة، مش شخص حقيقي.</p>}
     </Page>
   );
 }
 
 export function Invite() {
-  const { need, c, here } = useCandidate(), navigate = useNavigate();
+  const { need, c, here } = useCandidate(),
+    navigate = useNavigate();
   if (!c) return <NotFound />;
   return (
-    <Page title={`دعوة ${c.first_name}`} back={here}>
-      <p>الدعوة بتروح لإداري النادي الأول. لما يأكدها، ولي الأمر يشوفها ويقرر.</p>
+    <Page title={`دعوة ${c.first_name}`} back={here} full docked>
       <DetailsForm
         send={async (details) => {
           await api.invite(need.id, c.id, details);

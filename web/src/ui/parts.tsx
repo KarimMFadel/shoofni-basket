@@ -3,7 +3,9 @@ import { Link, useRevalidator } from 'react-router';
 import { ApiError, type Player } from '../api';
 import { height, latinDigits, wireDay } from '../format';
 import { days, errorText, hands, positions, registrations, sources, type Tone, type Words } from '../words';
+import { Court } from './art';
 import { question, say, toast } from './ask';
+import { Icon, type IconName } from './icon';
 
 /** Runs some work once at a time and says what went wrong. */
 export function useRun() {
@@ -41,7 +43,11 @@ export function Act({ does, look = '', disabled, children, ...rest }: ActProps) 
 }
 
 /** A form whose button works like Act. */
-export function Form({ does, children, ...rest }: { does: () => Promise<unknown>; children: (busy: boolean) => ReactNode } & Omit<ComponentProps<'form'>, 'children' | 'onSubmit'>) {
+export function Form({
+  does,
+  children,
+  ...rest
+}: { does: () => Promise<unknown>; children: (busy: boolean) => ReactNode } & Omit<ComponentProps<'form'>, 'children' | 'onSubmit'>) {
   const [run, busy] = useRun();
   return (
     <form
@@ -64,7 +70,28 @@ export const Submit = ({ busy, children, ...rest }: { busy: boolean } & Componen
   </button>
 );
 
-export const Tag = ({ tone = 'quiet', children }: { tone?: Tone; children: ReactNode }) => <span className={`tag ${tone}`}>{children}</span>;
+const toneIcons: Record<Tone, IconName | undefined> = { good: 'ok', wait: 'clock', bad: 'warn', quiet: undefined };
+/** The icon says the same as the colour, for those who can't tell the colours apart. */
+export const Tag = ({ tone = 'quiet', children }: { tone?: Tone; children: ReactNode }) => (
+  <span className={`tag ${tone}`}>
+    {toneIcons[tone] && <Icon name={toneIcons[tone]} />}
+    {children}
+  </span>
+);
+
+export const Note = ({ title, tone, icon = 'warn', children }: { title?: ReactNode; tone?: 'bad'; icon?: IconName; children?: ReactNode }) => (
+  <div className={`note ${tone ?? ''}`}>
+    <Icon name={icon} />
+    <div>
+      {title && (
+        <p>
+          <b>{title}</b>
+        </p>
+      )}
+      {children}
+    </div>
+  </div>
+);
 
 export function Box({ title, end, children }: { title?: ReactNode; end?: ReactNode; children?: ReactNode }) {
   return (
@@ -82,7 +109,8 @@ export function Box({ title, end, children }: { title?: ReactNode; end?: ReactNo
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="empty">
+    <div className="box empty">
+      <Court />
       <h2>{title}</h2>
       {children}
     </div>
@@ -95,7 +123,7 @@ export function Facts({ of }: { of: [name: string, value: ReactNode][] }) {
     <dl className="facts">
       {of.map(([name, value]) =>
         value ? (
-          <div key={name} style={{ display: 'contents' }}>
+          <div key={name}>
             <dt>{name}</dt>
             <dd>{value}</dd>
           </div>
@@ -114,9 +142,9 @@ type LineOf = Pick<Player, 'first_name' | 'position'> & { second_position?: Play
 export function PlayerLine({ of, facts, children }: { of: LineOf; facts: string[]; children?: ReactNode }) {
   const second = of.second_position && `أو ${positions[of.second_position]}`;
   return (
-    <div className="stack" style={{ gap: 'var(--space-1)' }}>
+    <div className="stack tight">
       <h2>{of.first_name}</h2>
-      <p>{[[positions[of.position], second].filter(Boolean).join(' '), ...facts].join('، ')}</p>
+      <p className="quiet">{[[positions[of.position], second].filter(Boolean).join(' '), ...facts].join('، ')}</p>
       {children && <div className="wrap">{children}</div>}
     </div>
   );
@@ -124,8 +152,19 @@ export function PlayerLine({ of, facts, children }: { of: LineOf; facts: string[
 
 type CardOf = Pick<
   Player,
-  'second_position' | 'height_cm' | 'height_measured_on' | 'dominant_hand' | 'experience' | 'registration' | 'strengths' |
-  'improving' | 'stats' | 'governorate' | 'travel' | 'training_days' | 'information_source'
+  | 'second_position'
+  | 'height_cm'
+  | 'height_measured_on'
+  | 'dominant_hand'
+  | 'experience'
+  | 'registration'
+  | 'strengths'
+  | 'improving'
+  | 'stats'
+  | 'governorate'
+  | 'travel'
+  | 'training_days'
+  | 'information_source'
 >;
 
 export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, ReactNode][] }) {
@@ -185,12 +224,31 @@ export function Field({ label, value, onChange, hint, error, lines, inputMode, .
   );
 }
 
-export function Select({ label, value, onChange, options, error }: { label: string; value: string; onChange: (value: string) => void; options: Words; error?: string | false }) {
+export function Select({
+  label,
+  value,
+  onChange,
+  options,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Words;
+  error?: string | false;
+}) {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <select id={id} className="input" value={value} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-hint` : undefined} onChange={(e) => onChange(e.target.value)}>
+      <select
+        id={id}
+        className="input"
+        value={value}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-hint` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      >
         <option value="" disabled>
           اختار
         </option>
@@ -228,12 +286,7 @@ export function Pick<K extends string>({ label, options, value, onChange, error,
       <div className="wrap">
         {(Object.entries(options) as [K, string][]).map(([key, text]) => (
           <label key={key} className="choice">
-            <input
-              type={optional ? 'checkbox' : 'radio'}
-              name={id}
-              checked={value === key}
-              onChange={(e) => onChange(e.target.checked ? key : undefined)}
-            />
+            <input type={optional ? 'checkbox' : 'radio'} name={id} checked={value === key} onChange={(e) => onChange(e.target.checked ? key : undefined)} />
             <span>{text}</span>
           </label>
         ))}
@@ -265,7 +318,8 @@ export const showFirstProblem = () =>
 
 /** The one dialog and the one message line of the site. */
 export function Over() {
-  const q = question.use(), message = toast.use();
+  const q = question.use(),
+    message = toast.use();
   const box = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState('');
   useEffect(() => {
@@ -288,7 +342,16 @@ export function Over() {
             <h2 id="question">{q.title}</h2>
             {q.body && <p>{q.body}</p>}
             {q.text && (
-              <textarea className="input" autoFocus rows={3} aria-labelledby="question" placeholder={q.text.hint} maxLength={q.text.max ?? 300} value={text} onChange={(e) => setText(e.target.value)} />
+              <textarea
+                className="input"
+                autoFocus
+                rows={3}
+                aria-labelledby="question"
+                placeholder={q.text.hint}
+                maxLength={q.text.max ?? 300}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
             )}
             <button className={`btn main ${q.bad ? 'bad' : ''}`} disabled={missing}>
               {q.yes}
@@ -299,8 +362,62 @@ export function Over() {
           </form>
         )}
       </dialog>
-      <div className="toast" role="status">{message}</div>
+      <div className="toast" role="status">
+        {message}
+      </div>
     </>
+  );
+}
+
+/** Who has said yes so far: coach, club, guardian, always in this order. */
+export function Way({ club, guardian, coach = 'good' }: { coach?: Tone; club: Tone; guardian: Tone }) {
+  const said: Record<Tone, string> = { good: 'تمام', wait: 'مستنيين الرد', bad: 'لأ', quiet: 'لسه' };
+  const icons: Record<Tone, IconName> = { good: 'ok', wait: 'clock', bad: 'no', quiet: 'user' };
+  const steps: [string, Tone][] = [
+    ['المدرب', coach],
+    ['النادي', club],
+    ['ولي الأمر', guardian],
+  ];
+  return (
+    <ol className="way">
+      {steps.map(([name, tone], n) => (
+        <li key={name} className={tone}>
+          <i>
+            <Icon name={icons[tone]} />
+          </i>
+          {name}
+          <small>{n === 0 && tone === 'good' ? 'دعا' : said[tone]}</small>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** One line of a list, with an icon. */
+export function Line({ to, icon, isNew, title, children }: { to?: string; icon: IconName; isNew?: boolean; title: ReactNode; children?: ReactNode }) {
+  const inside = (
+    <>
+      <span className="tile">
+        <Icon name={icon} />
+      </span>
+      <span>
+        <b>{title}</b>
+        <br />
+        <span className="quiet">{children}</span>
+      </span>
+      {isNew && (
+        <span className="new">
+          <span className="sr">جديد</span>
+        </span>
+      )}
+    </>
+  );
+  return to ? (
+    <Link to={to} className="li">
+      {inside}
+    </Link>
+  ) : (
+    <div className="li">{inside}</div>
   );
 }
 

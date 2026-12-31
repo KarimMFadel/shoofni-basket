@@ -4,6 +4,7 @@ import { api, ApiError, counts, roomLeft, type Moment, type Player, type VideoIn
 import { ar, minutes, wireDate } from '../format';
 import { uploads } from '../uploads';
 import { say } from '../ui/ask';
+import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { Act, Box, Empty, Field, Go, Pick, Tag } from '../ui/parts';
 import { moments, settings } from '../words';
@@ -13,12 +14,19 @@ const smallEnough = 4_000_000; // bits per second
 
 /** Choose a clip, keep the best part, mark the moments, send. All times are milliseconds. */
 export function NewClip() {
-  const player = useLoaderData<Player>(), { meta, me } = useSession(), navigate = useNavigate();
-  const back = `/players/${player.id}`, room = Math.floor(roomLeft(player, meta));
-  const [file, setFile] = useState<File>(), [url, setUrl] = useState<string>();
-  const [total, setTotal] = useState(0), [part, setPart] = useState({ from: 0, to: 0 });
+  const player = useLoaderData<Player>(),
+    { meta, me } = useSession(),
+    navigate = useNavigate();
+  const back = `/players/${player.id}`,
+    room = Math.floor(roomLeft(player, meta));
+  const [file, setFile] = useState<File>(),
+    [url, setUrl] = useState<string>();
+  const [total, setTotal] = useState(0),
+    [part, setPart] = useState({ from: 0, to: 0 });
   const [marked, setMarked] = useState<Moment[]>([]);
-  const [setting, setSetting] = useState<VideoInput['setting']>(), [jersey, setJersey] = useState(''), [recorded, setRecorded] = useState('');
+  const [setting, setSetting] = useState<VideoInput['setting']>(),
+    [jersey, setJersey] = useState(''),
+    [recorded, setRecorded] = useState('');
   const [shrinking, setShrinking] = useState<number>();
   const preview = useRef<HTMLVideoElement>(null);
   const here = useRef(true);
@@ -59,7 +67,8 @@ export function NewClip() {
   async function send() {
     if (!file || !setting) return;
     preview.current?.pause();
-    const { from, to } = part, whole = from === 0 && to === total;
+    const { from, to } = part,
+      whole = from === 0 && to === total;
     let clip: Blob = file;
     if (!whole || (file.size * 8000) / total > smallEnough) {
       setShrinking(0);
@@ -102,8 +111,8 @@ export function NewClip() {
     return (
       <Page title="فيديو جديد" back={back}>
         <Empty title="مفيش مكان لفيديو جديد">
-          <p>امسح فيديو من بطاقة {player.first_name} الأول.</p>
-          <Go to={back}>ارجع للبطاقة</Go>
+          <p>امسح فيديو من كارت {player.first_name} الأول.</p>
+          <Go to={back}>ارجع للكارت</Go>
         </Empty>
       </Page>
     );
@@ -127,11 +136,13 @@ export function NewClip() {
     return (
       <Page title="فيديو جديد" back={back}>
         <Box title={`فاضل ${minutes(room)} دقيقة لـ${player.first_name}`}>
-          <ul>
-            <li>من ماتش أحسن من تمرين</li>
-            <li>رقم القميص باين، والموبايل بالعرض</li>
-            <li>لقطات بالكورة، ومن غيرها، وتسديد</li>
-            <li>لو الفيديو طويل، هتختار الجزء اللي يترفع</li>
+          <ul className="sure tips">
+            {['من ماتش أحسن من تمرين', 'رقم القميص باين، والموبايل بالعرض', 'لقطات بالكورة، ومن غيرها، وتسديد', 'لو الفيديو طويل، هتختار الجزء اللي يترفع'].map((tip) => (
+              <li key={tip}>
+                <Icon name="ok" />
+                {tip}
+              </li>
+            ))}
           </ul>
         </Box>
         {picker('اختار فيديو', 'main')}
@@ -140,11 +151,17 @@ export function NewClip() {
     );
 
   const slider = (end: 'from' | 'to', name: string) => (
-    <label>
-      {name} {minutes(part[end])}
-      {/* Time runs from left to right on every player. */}
-      <input type="range" dir="ltr" min={0} max={total} step={100} value={part[end]} aria-valuetext={minutes(part[end])} onChange={(e) => move(end, Number(e.target.value))} />
-    </label>
+    <input
+      type="range"
+      dir="ltr"
+      aria-label={`${name} ${minutes(part[end])}`}
+      min={0}
+      max={total}
+      step={100}
+      value={part[end]}
+      aria-valuetext={minutes(part[end])}
+      onChange={(e) => move(end, Number(e.target.value))}
+    />
   );
   return (
     <Page
@@ -156,38 +173,49 @@ export function NewClip() {
         </Act>
       }
     >
-      <video
-        ref={preview}
-        className="video"
-        src={url}
-        controls
-        playsInline
-        muted
-        onLoadedMetadata={(e) => {
-          const length = Math.round(e.currentTarget.duration * 1000);
-          if (!Number.isFinite(length) || length < 1000 || !e.currentTarget.videoWidth) return e.currentTarget.dispatchEvent(new Event('error'));
-          setTotal(length);
-          setPart({ from: 0, to: Math.min(length, room) });
-        }}
-        onError={() => {
-          setUrl(undefined);
-          setFile(undefined);
-          say('المتصفح مش قادر يقرا الفيديو ده. جرّب واحد تاني.');
-        }}
-      />
+      <div className="video">
+        <video
+          ref={preview}
+          aria-label="الفيديو اللي اخترته"
+          src={url}
+          controls
+          playsInline
+          muted
+          onLoadedMetadata={(e) => {
+            const length = Math.round(e.currentTarget.duration * 1000);
+            if (!Number.isFinite(length) || length < 1000 || !e.currentTarget.videoWidth) return e.currentTarget.dispatchEvent(new Event('error'));
+            setTotal(length);
+            setPart({ from: 0, to: Math.min(length, room) });
+          }}
+          onError={() => {
+            setUrl(undefined);
+            setFile(undefined);
+            say('المتصفح مش قادر يقرا الفيديو ده. جرّب واحد تاني.');
+          }}
+        />
+      </div>
       {total > 0 && (
         <>
           <Box title="الجزء اللي هيترفع" end={<Tag>{minutes(part.to - part.from)}</Tag>}>
             {total > room && <p>الفيديو أطول من المتاح. اختار أحسن {minutes(room)} دقيقة فيه.</p>}
-            {slider('from', 'من')}
-            {slider('to', 'لحد')}
+            {/* Time runs from left to right on every player. A handle is 28px wide. */}
+            <div className="trim">
+              <i style={{ left: `calc((100% - 28px) * ${part.from / total})`, right: `calc((100% - 28px) * ${1 - part.to / total})` }} />
+              {slider('from', 'من')}
+              {slider('to', 'لحد')}
+            </div>
+            <div className="time" aria-hidden="true">
+              <span>من {minutes(part.from)}</span>
+              <span>لحد {minutes(part.to)}</span>
+            </div>
           </Box>
           <Box title="علّم اللحظات المهمة">
             <p>شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.</p>
             <div className="wrap">
               {(Object.keys(moments) as Moment['kind'][]).map((kind) => (
-                <button key={kind} type="button" className="btn" disabled={marked.length >= 20} onClick={() => mark(kind)}>
-                  + {moments[kind]}
+                <button key={kind} type="button" className="btn small" disabled={marked.length >= 20} onClick={() => mark(kind)}>
+                  <Icon name="plus" />
+                  {moments[kind]}
                 </button>
               ))}
             </div>

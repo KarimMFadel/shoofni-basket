@@ -49,7 +49,7 @@ test('the guardian writes a card', async ({ browser }) => {
   guardian = await signIn(browser, mother);
   await expect(guardian.getByText('لسه مفيش لاعيبة')).toBeVisible();
   await guardian.getByRole('link', { name: 'ضيف لاعب' }).click();
-  await guardian.getByRole('button', { name: 'احفظ البطاقة' }).click();
+  await guardian.getByRole('button', { name: 'احفظ الكارت' }).click();
   await expect(guardian.getByLabel('الاسم الأول')).toBeFocused();
   await expect(guardian.getByText('اختار المركز', { exact: true })).toBeVisible();
   await guardian.getByLabel('الاسم الأول').fill('نور');
@@ -62,8 +62,8 @@ test('the guardian writes a card', async ({ browser }) => {
   await guardian.getByLabel('المحافظة').selectOption('إسكندرية');
   await guardian.getByLabel('الجمعة').check();
   await look(guardian, '05-card-form');
-  await guardian.getByRole('button', { name: 'احفظ البطاقة' }).click();
-  await expect(guardian.getByRole('heading', { name: 'بطاقة نور' })).toBeVisible();
+  await guardian.getByRole('button', { name: 'احفظ الكارت' }).click();
+  await expect(guardian.getByRole('heading', { name: 'كارت نور' })).toBeVisible();
   await expect(guardian.getByText('١٨٨ سم، اتقاس')).toBeVisible();
   players = new URL(guardian.url()).pathname;
 });
@@ -77,7 +77,7 @@ test('the guardian agrees, cuts a clip and sends it over a broken line', async (
   await guardian.getByLabel(/^لحد/).fill('15000');
   await guardian.getByLabel(/^من/).fill('3000');
   await guardian.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = 5));
-  await guardian.getByRole('button', { name: '+ تسديد' }).click();
+  await guardian.getByRole('button', { name: 'تسديد', exact: true }).click();
   await expect(guardian.getByText('تسديد ٠:٠٥')).toBeVisible();
   await guardian.getByLabel('ماتش', { exact: true }).check();
   await guardian.getByLabel('رقم القميص ولونه').fill('٧ أزرق');
@@ -98,9 +98,9 @@ test('the guardian agrees, cuts a clip and sends it over a broken line', async (
   await guardian.getByRole('button', { name: 'شغّله' }).click();
   await expect.poll(() => guardian.locator('video').evaluate((v: HTMLVideoElement) => v.duration)).toBeCloseTo(12, 0);
   await look(guardian, '08-player');
-  await guardian.getByRole('button', { name: 'ابعت البطاقة للمراجعة' }).click();
-  await expect(guardian.getByText('محتاجة تعديل')).toBeHidden();
-  await expect(guardian.getByRole('button', { name: 'ابعت البطاقة للمراجعة' })).toBeHidden();
+  await guardian.getByRole('button', { name: 'ابعت الكارت للمراجعة' }).click();
+  await expect(guardian.getByText('محتاج تعديل')).toBeHidden();
+  await expect(guardian.getByRole('button', { name: 'ابعت الكارت للمراجعة' })).toBeHidden();
 });
 
 test('the reviewer sends the card back, then publishes it with its clip', async () => {
@@ -108,9 +108,9 @@ test('the reviewer sends the card back, then publishes it with its clip', async 
   await expect(review.getByRole('heading', { name: 'نور' })).toBeVisible();
   await expect.poll(() => review.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(0);
   await look(review, '09-queue');
-  await review.getByRole('button', { name: 'رجّعها للتعديل: بطاقة نور' }).click();
-  await expect(review.getByRole('dialog').getByRole('button', { name: 'رجّعها للتعديل' })).toBeDisabled();
-  await answer(review, 'رجّعها للتعديل', 'اكتب اسم مركز الشباب');
+  await review.getByRole('button', { name: 'رجّعه للتعديل: كارت نور' }).click();
+  await expect(review.getByRole('dialog').getByRole('button', { name: 'رجّعه للتعديل' })).toBeDisabled();
+  await answer(review, 'رجّعه للتعديل', 'اكتب اسم مركز الشباب');
   // Without its card, the clip still says whose it is.
   await expect(review.getByRole('heading', { name: 'نور، ١٤ سنة' }).or(review.getByRole('heading', { name: 'نور، ١٣ سنة' }))).toBeVisible();
 
@@ -118,17 +118,16 @@ test('the reviewer sends the card back, then publishes it with its clip', async 
   await expect(guardian.getByText('المراجع كتب: اكتب اسم مركز الشباب')).toBeVisible();
   await guardian.getByRole('link', { name: 'عدّل' }).click();
   await guardian.getByLabel('لعب فين وفي أنهي مواسم').fill('مركز شباب المثال، موسمين');
-  await guardian.getByRole('button', { name: 'احفظ البطاقة' }).click();
-  await guardian.getByRole('button', { name: 'ابعت البطاقة للمراجعة' }).click();
-  await expect(guardian.getByRole('button', { name: 'ابعت البطاقة للمراجعة' })).toBeHidden();
+  await guardian.getByRole('button', { name: 'احفظ الكارت' }).click();
+  await guardian.getByRole('button', { name: 'ابعت الكارت للمراجعة' }).click();
+  await expect(guardian.getByRole('button', { name: 'ابعت الكارت للمراجعة' })).toBeHidden();
 
   await review.reload();
-  await review.getByRole('button', { name: 'انشر البطاقة' }).click();
+  await review.getByRole('button', { name: 'انشر الكارت' }).click();
   await review.getByRole('button', { name: 'اقبل الفيديو' }).click();
   await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
   await guardian.reload();
-  await expect(guardian.getByText('ظاهرة للمدربين')).toBeVisible();
-  await expect(guardian.getByText('ظاهر للمدربين')).toBeVisible();
+  await expect(guardian.getByText('ظاهر للمدربين')).toHaveCount(2); // The card and its clip.
 });
 
 test('the coach finds the player and invites them', async ({ browser }) => {
@@ -262,7 +261,7 @@ test('the guardian reports the coach and blocks them, and the coach only sees a 
   await expect(guardian.getByRole('button', { name: /^شيل الحظر/ })).toHaveCount(0);
 
   await coaching.goto(candidate);
-  await coaching.getByRole('link', { name: 'بلّغ عن البطاقة' }).click();
+  await coaching.getByRole('link', { name: 'بلّغ عن مشكلة في الكارت ده' }).click();
   await coaching.getByLabel('كلام مش صح').check();
   await coaching.getByRole('button', { name: 'ابعت البلاغ' }).click();
   await expect(coaching.getByRole('heading', { name: 'البلاغ وصل' })).toBeVisible();
@@ -292,9 +291,9 @@ test('the reviewer signs in on another phone with the passkey and handles the re
   await answer(review, 'اقفل البلاغ', 'كلّمت النادي');
   await expect(money.getByText('كلّمت النادي')).toBeVisible();
 
-  await card.getByRole('button', { name: 'اخفي بطاقة اللاعب' }).click();
-  await answer(review, 'اخفي البطاقة', 'راجع الطول واكتبه تاني');
-  await expect(review.getByText('البطاقة اتخفت')).toBeVisible();
+  await card.getByRole('button', { name: 'اخفي كارت اللاعب' }).click();
+  await answer(review, 'اخفي الكارت', 'راجع الطول واكتبه تاني');
+  await expect(review.getByText('الكارت اتخفى')).toBeVisible();
   await card.getByRole('button', { name: 'مش محتاج إجراء' }).click();
   await answer(review, 'اقفل البلاغ', 'الطول محتاج قياس');
   await expect(review.getByText('مفتوح', { exact: true })).toHaveCount(0);
@@ -304,10 +303,10 @@ test('the reviewer signs in on another phone with the passkey and handles the re
   await expect(guardian.getByText('اتقفل')).toBeVisible();
   await guardian.goto(players);
   await expect(guardian.getByText('المراجع كتب: راجع الطول')).toBeVisible();
-  await guardian.getByRole('button', { name: 'ابعت البطاقة للمراجعة' }).click();
-  await expect(guardian.getByRole('button', { name: 'ابعت البطاقة للمراجعة' })).toBeHidden();
+  await guardian.getByRole('button', { name: 'ابعت الكارت للمراجعة' }).click();
+  await expect(guardian.getByRole('button', { name: 'ابعت الكارت للمراجعة' })).toBeHidden();
   await review.goto('/review');
-  await review.getByRole('button', { name: 'انشر البطاقة' }).click();
+  await review.getByRole('button', { name: 'انشر الكارت' }).click();
   await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
 });
 
@@ -400,7 +399,7 @@ test('withdrawing the consent erases the clip and hides the card', async () => {
   await guardian.goto(players);
   await guardian.getByRole('button', { name: 'اسحب' }).click();
   await answer(guardian, 'اسحب الموافقة');
-  await expect(guardian.getByText('لسه ما اتبعتتش')).toBeVisible();
+  await expect(guardian.getByText('لسه ما اتبعتش')).toBeVisible();
   await expect(guardian.getByText('ماتش، ٠:١٢')).toHaveCount(0);
   await coaching.reload();
   await expect(coaching.getByRole('link', { name: /آدم|حمزة/ }).first()).toBeVisible();

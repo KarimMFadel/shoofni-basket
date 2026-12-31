@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Video } from '../api';
 import { minutes, wireDay } from '../format';
+import { Icon } from './icon';
 import { errorText, moments, settings } from '../words';
 
 /**
@@ -10,7 +11,10 @@ import { errorText, moments, settings } from '../words';
 export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
   const player = useRef<HTMLVideoElement>(null);
   const [quality, setQuality] = useState<'480' | '720'>('480');
-  const [link, setLink] = useState<string>(), [problem, setProblem] = useState(''), [turn, setTurn] = useState(0);
+  const [link, setLink] = useState<string>(),
+    [problem, setProblem] = useState(''),
+    [turn, setTurn] = useState(0);
+  const [started, setStarted] = useState(false);
   const from = useRef({ at: 0, playing: false, breaks: 0 });
 
   useEffect(() => {
@@ -33,17 +37,21 @@ export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
     if (from.current.breaks++ < 3) setTurn((n) => n + 1);
     else setProblem('الفيديو مش راضي يشتغل');
   }
+  function start() {
+    setStarted(true);
+    void player.current?.play().catch(() => {});
+  }
   function goTo(ms: number) {
     const p = player.current;
     if (!p) return;
     p.currentTime = ms / 1000;
-    void p.play().catch(() => {});
+    start();
   }
 
   return (
     <div className="stack">
       {problem ? (
-        <div className="empty">
+        <div className="box empty">
           <p>{problem}</p>
           <button
             type="button"
@@ -57,29 +65,50 @@ export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
           </button>
         </div>
       ) : (
-        <video
-          ref={player}
-          className="video"
-          src={link}
-          controls
-          playsInline
-          preload="metadata"
-          controlsList="nodownload"
-          onError={broke}
-          onLoadedMetadata={(e) => {
-            e.currentTarget.currentTime = from.current.at;
-            if (from.current.playing) void e.currentTarget.play().catch(() => {});
-          }}
-        />
+        <div className="video">
+          <video
+            ref={player}
+            src={link}
+            controls={started}
+            aria-label="الفيديو"
+            playsInline
+            preload="metadata"
+            controlsList="nodownload"
+            onError={broke}
+            onLoadedMetadata={(e) => {
+              e.currentTarget.currentTime = from.current.at || 0.01; // Safari shows no picture before the first move.
+              if (from.current.playing) void e.currentTarget.play().catch(() => {});
+            }}
+          />
+          {!started && (
+            <button type="button" className="start" aria-label="شغّل الفيديو" disabled={!link} onClick={start}>
+              <Icon name="play" />
+            </button>
+          )}
+        </div>
       )}
       {!!video.moments?.length && (
-        <div className="wrap">
-          {video.moments.map((m, i) => (
-            <button key={i} type="button" className="btn" disabled={!link || !!problem} onClick={() => goTo(m.at_ms)}>
-              {moments[m.kind]} {minutes(m.at_ms)}
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="time" aria-hidden="true">
+            <span>{minutes(0)}</span>
+            <div>
+              {video.moments.map((m, i) => (
+                <i key={i} style={{ left: `${Math.min(100, (m.at_ms / video.duration_ms) * 100)}%` }} />
+              ))}
+            </div>
+            <span>{minutes(video.duration_ms)}</span>
+          </div>
+          <div className="wrap moments">
+            {video.moments.map((m, i) => (
+              <button key={i} type="button" className="btn" disabled={!link || !!problem} onClick={() => goTo(m.at_ms)}>
+                <Icon name="play" />
+                <span>
+                  {moments[m.kind]} <b>{minutes(m.at_ms)}</b>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
       <div className="row">
         <p className="grow quiet">

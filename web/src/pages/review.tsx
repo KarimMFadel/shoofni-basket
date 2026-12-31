@@ -3,8 +3,9 @@ import { Link, useLoaderData, useNavigate, useParams, useRevalidator } from 'rea
 import { api, ApiError, consentOf, type AuditEntry, type Club, type MandateInput, type Person, type Player, type Report, type VideoToReview } from '../api';
 import { addMonths, ageOn, ar, dayAndTime, height, phoneToWire, shortDate, wireDate, wireDay, years } from '../format';
 import { askText, say, sure } from '../ui/ask';
+import { Icon } from '../ui/icon';
 import { NotFound, Page, useSession } from '../ui/page';
-import { Act, Box, CardFacts, Empty, Facts, Field, Form, Go, Phone, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
+import { Act, Box, CardFacts, Empty, Facts, Field, Form, Go, Line, Phone, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import { auditWords, categories, consentTitles, governorates, invitationStates, mandateKinds, reportAbout, reportOutcomes, reportReasons, type Words } from '../words';
 
@@ -50,13 +51,13 @@ export function Queue() {
   const alone = videos.filter((v) => !players.some((p) => p.id === v.player_id));
   return (
     <Page title="المراجعة">
-      <Go to="/review/reports" look={open_reports ? 'bad' : ''}>{open_reports ? `بلاغات مفتوحة: ${ar(open_reports)}` : 'البلاغات'}</Go>
+      <Go to="/review/reports" look={open_reports ? 'bad' : ''}><Icon name="flag" />{open_reports ? `بلاغات مفتوحة: ${ar(open_reports)}` : 'البلاغات'}</Go>
       {!players.length && !videos.length && (
         <Empty title="مفيش حاجة مستنية">
-          <p>أي بطاقة أو فيديو جديد هيظهر هنا.</p>
+          <p>أي كارت أو فيديو جديد هيظهر هنا.</p>
         </Empty>
       )}
-      {!!players.length && <h2>بطاقات: {ar(players.length)}</h2>}
+      {!!players.length && <h2>كروت: {ar(players.length)}</h2>}
       {players.map((p) => (
         <Box key={p.id}>
           <PlayerLine of={p} facts={[years(ageOn(p.birth_date)), height(p.height_cm), categories[p.category]]} />
@@ -67,8 +68,8 @@ export function Queue() {
               ['موافق على', (Object.keys(consentTitles) as (keyof typeof consentTitles)[]).filter((kind) => consentOf(p, kind)).map((kind) => consentTitles[kind]).join('، ')],
             ]}
           />
-          <Link to={`/history/${p.id}`}>سجل البطاقة</Link>
-          <Decide what={`بطاقة ${p.first_name}`} yes="انشر البطاقة" no="رجّعها للتعديل" send={(ok, why) => api.reviewPlayer(p.id, ok, why)} />
+          <Link to={`/history/${p.id}`}>سجل الكارت</Link>
+          <Decide what={`كارت ${p.first_name}`} yes="انشر الكارت" no="رجّعه للتعديل" send={(ok, why) => api.reviewPlayer(p.id, ok, why)} />
           {videos
             .filter((v) => v.player_id === p.id)
             .map((v) => (
@@ -76,7 +77,7 @@ export function Queue() {
             ))}
         </Box>
       ))}
-      {!!alone.length && <h2>فيديوهات لبطاقات اتراجعت قبل كده: {ar(alone.length)}</h2>}
+      {!!alone.length && <h2>فيديوهات لكروت اتراجعت قبل كده: {ar(alone.length)}</h2>}
       {alone.map((v) => (
         <Box key={v.id} title={`${v.first_name}، ${years(v.age)}`}>
           <Clip v={v} of={v.first_name} />
@@ -170,8 +171,8 @@ export function Reports() {
                   </Act>
                 )}
                 {player_id && (
-                  <Act look="bad" does={() => act('تخفي بطاقة اللاعب؟', 'اخفي البطاقة', 'البطاقة اتخفت عن المدربين.', (reason) => api.hidePlayer(player_id, reason))}>
-                    اخفي بطاقة اللاعب
+                  <Act look="bad" does={() => act('تخفي كارت اللاعب؟', 'اخفي الكارت', 'الكارت اتخفى عن المدربين.', (reason) => api.hidePlayer(player_id, reason))}>
+                    اخفي كارت اللاعب
                   </Act>
                 )}
                 <div className="pair">
@@ -207,9 +208,10 @@ export function People() {
   const wanted = query.trim(), digits = wanted.replace(/^\+?2?0/, '');
   const found = people.filter((p) => !wanted || p.name.includes(wanted) || (/^\d+$/.test(digits) && p.phone.includes(digits)));
   return (
-    <Page title="الحسابات" bottom={<Go to="/people/new" look="main wide">حساب جديد</Go>}>
+    <Page title="الحسابات" full end={<Go to="/people/new" look="main"><Icon name="plus" />حساب جديد</Go>}>
       <Field label="دوّر بالاسم أو الموبايل" type="search" inputMode="search" value={query} onChange={setQuery} />
       {!found.length && <Empty title="مفيش حساب بالكلام ده" />}
+      <div className="g2">
       {found.map((p) => (
         <Link key={p.id} to={`/people/${p.id}`} className="box">
           <h2>{p.name}</h2>
@@ -219,6 +221,7 @@ export function People() {
           <PersonTags of={p} />
         </Link>
       ))}
+      </div>
     </Page>
   );
 }
@@ -379,7 +382,7 @@ function NewMandate({ person, clubs, done }: { person: Person; clubs: Club[]; do
 export function Clubs() {
   const clubs = useLoaderData<Club[]>(), { revalidate } = useRevalidator();
   return (
-    <Page title="الأندية">
+    <Page title="الأندية" side={<NewClub key={clubs.length} done={revalidate} />}>
       {clubs.map((c) => (
         <Box key={c.id} title={c.name}>
           <Facts
@@ -390,7 +393,6 @@ export function Clubs() {
           />
         </Box>
       ))}
-      <NewClub key={clubs.length} done={revalidate} />
     </Page>
   );
 }
@@ -445,17 +447,17 @@ export function History() {
     <Page title="السجل" back="/">
       <p className="quiet">بيسجل مين غيّر إيه وإمتى، من غير القيم نفسها.</p>
       {!entries.length && <Empty title="مفيش تغييرات مسجلة" />}
-      {entries.map((e, i) => (
-        <Box key={i}>
-          <p>
-            {word(e.entity)}: {word(e.action)}
-            {!!e.changed?.length && ` (${e.changed.map(word).join('، ')})`}
-          </p>
-          <p className="quiet">
-            {dayAndTime(e.at)}، {e.actor_id ? (names.get(e.actor_id) ?? 'حساب قديم') : 'النظام'}
-          </p>
+      {!!entries.length && (
+        <Box>
+          <div>
+            {entries.map((e, i) => (
+              <Line key={i} icon="clock" title={`${word(e.entity)}: ${word(e.action)}${e.changed?.length ? ` (${e.changed.map(word).join('، ')})` : ''}`}>
+                {dayAndTime(e.at)}، {e.actor_id ? (names.get(e.actor_id) ?? 'حساب قديم') : 'النظام'}
+              </Line>
+            ))}
+          </div>
         </Box>
-      ))}
+      )}
     </Page>
   );
 }

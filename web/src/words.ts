@@ -39,10 +39,10 @@ export const decisions: Record<Decision, string> = {
 };
 export const decisionTones: Record<Decision, Tone> = { trial: 'good', question: 'wait', save: 'quiet', decline: 'bad' };
 export const playerStatuses: Record<Player['status'], string> = {
-  draft: 'لسه ما اتبعتتش',
+  draft: 'لسه ما اتبعتش',
   in_review: 'عند المراجع',
-  published: 'ظاهرة للمدربين',
-  rejected: 'محتاجة تعديل',
+  published: 'ظاهر للمدربين',
+  rejected: 'محتاج تعديل',
 };
 export const playerTones: Record<Player['status'], Tone> = { draft: 'quiet', in_review: 'wait', published: 'good', rejected: 'bad' };
 export const videoStatuses: Words = {
@@ -69,14 +69,14 @@ export const invitationTones: Record<Invitation['state'], Tone> = {
   guardian_declined: 'bad',
   cancelled: 'bad',
 };
-export const consentTitles = { show_profile: 'عرض البطاقة والفيديو', ask_previous_club: 'السؤال عنه في ناديه السابق' } as const;
+export const consentTitles = { show_profile: 'عرض الكارت والفيديو', ask_previous_club: 'السؤال عنه في ناديه السابق' } as const;
 export const mandateKinds: Record<Mandate['kind'], string> = { coach: 'مدرب', officer: 'إداري' };
 export const reportAbout: Record<ReportAbout, string> = {
   coach: 'المدرب',
   officer: 'إداري النادي',
   guardian: 'ولي الأمر',
   invitation: 'تفاصيل الدعوة',
-  player_card: 'بطاقة لاعب',
+  player_card: 'كارت لاعب',
 };
 export const reportReasons: Record<ReportReason, string> = {
   money: 'طلب فلوس',
@@ -91,11 +91,11 @@ export const reportOutcomes = { acted: 'اتاخد إجراء', no_action: 'من
 export const notices: Words = {
   report_opened: 'بلاغ جديد محتاج مراجعة',
   report_closed: 'المراجع خلّص مراجعة بلاغك',
-  player_published: 'المراجع وافق على البطاقة، وبقت ظاهرة للمدربين',
-  player_sent_back: 'المراجع رجّع البطاقة ومحتاجة تعديل',
+  player_published: 'المراجع وافق على الكارت، وبقى ظاهر للمدربين',
+  player_sent_back: 'المراجع رجّع الكارت ومحتاج تعديل',
   video_approved: 'المراجع وافق على الفيديو',
-  video_rejected: 'المراجع رفض فيديو. افتح البطاقة وشوف السبب',
-  video_failed: 'فيديو ما نفعش. افتح البطاقة وشوف السبب',
+  video_rejected: 'المراجع رفض فيديو. افتح الكارت وشوف السبب',
+  video_failed: 'فيديو ما نفعش. افتح الكارت وشوف السبب',
   invitation_to_confirm: 'دعوة جديدة محتاجة تأكيد النادي',
   invitation_changed: 'ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني',
   invitation_confirmed_by_club: 'النادي أكد دعوة لتمرينة',
@@ -115,12 +115,12 @@ const errors: Words = {
   wrong_code: 'الكود غلط أو وقته خلص. اطلب كود جديد لو محتاج.',
   too_many_codes: 'طلبت أكواد كتير. استنى ربع ساعة وجرّب تاني.',
   signed_out: 'سجّل دخولك من تاني.',
-  consent_needed: 'لازم توافق على عرض البطاقة الأول.',
+  consent_needed: 'لازم توافق على عرض الكارت الأول.',
   consent_text_changed: 'نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.',
   too_many_clips: 'وصلت لأقصى عدد فيديوهات. امسح واحد الأول.',
   too_long: 'الفيديوهات مع بعض أطول من الوقت المسموح.',
   file_too_big: 'حجم الفيديو أكبر من المسموح. اختار جزء أقصر.',
-  already_submitted: 'البطاقة اتبعتت قبل كده.',
+  already_submitted: 'الكارت اتبعت قبل كده.',
   age_not_accepted: 'السن لازم يكون من ٦ لـ ١٧ سنة.',
   no_mandate: 'محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.',
   own_invitation: 'حد غير المدرب لازم يأكد الدعوة عن النادي.',
@@ -145,7 +145,7 @@ const errors: Words = {
   too_many_reports: 'عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.',
   already_closed: 'البلاغ ده اتقفل قبل كده.',
   own_report: 'البلاغ ده عنك، ولازم مراجع تاني يشوفه.',
-  not_published: 'البطاقة دي مش ظاهرة أصلًا.',
+  not_published: 'الكارت ده مش ظاهر أصلًا.',
   bad_mandate_end: 'التفويض لازم ينتهي خلال سنة.',
 };
 
@@ -175,7 +175,7 @@ export const videoFailureText = (failure: string) =>
 /** The history shows which part changed, never its value. */
 export const auditWords: Words = {
   insert: 'اتضاف', update: 'اتغيّر', delete: 'اتمسح',
-  users: 'الحساب', mandates: 'التفويض', players: 'البطاقة', consents: 'الموافقة', videos: 'الفيديو',
+  users: 'الحساب', mandates: 'التفويض', players: 'الكارت', consents: 'الموافقة', videos: 'الفيديو',
   passkeys: 'مفتاح الدخول', reports: 'بلاغ', blocks: 'حظر', closed_at: 'القفل', outcome: 'النتيجة', outcome_note: 'ملاحظة القفل',
   needs: 'الاحتياج', responses: 'رد المدرب', invitations: 'الدعوة',
   name: 'الاسم', phone: 'الموبايل', verified_at: 'مراجعة الهوية', suspended_at: 'الوقف', is_reviewer: 'صفة المراجع',

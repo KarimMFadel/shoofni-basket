@@ -3,20 +3,22 @@ import { useLoaderData, useParams, useRevalidator } from 'react-router';
 import { api, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason } from '../api';
 import { ar, dayAndTime } from '../format';
 import { sure } from '../ui/ask';
+import { Icon } from '../ui/icon';
 import { Page } from '../ui/page';
-import { Act, Box, Empty, Field, Form, Go, Phone, Pick, showFirstProblem, Submit, Tag } from '../ui/parts';
+import { Act, Box, Empty, Field, Form, Go, Note, Phone, Pick, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { blockWho, reportAbout, reportReasons } from '../words';
 
 /** The state's child helpline, day and night: masrawy.com/news/news_egypt/details/2026/11/10/3076753 */
 const helpline = '16000';
 
 const Danger = () => (
-  <div className="note stack">
-    <p>لو فيه خطر على اللاعب دلوقتي، ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.</p>
-    <a className="btn" href={`tel:${helpline}`}>
-      كلّم&nbsp;<Phone>{ar(helpline)}</Phone>
+  <Note tone="bad" title="لو فيه خطر على اللاعب دلوقتي، ما تستناش ردنا.">
+    <p>كلّم خط نجدة الطفل، شغال ٢٤ ساعة.</p>
+    <a href={`tel:${helpline}`}>
+      <Icon name="tel" />
+      كلّم <Phone>{ar(helpline)}</Phone>
     </a>
-  </div>
+  </Note>
 );
 
 const reported = 'البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.';
@@ -164,7 +166,7 @@ export function MyReports() {
           <Act
             aria-label={`شيل الحظر عن ${b.name}`}
             does={async () => {
-              if (!(await sure(`تشيل الحظر عن ${b.name}؟`, 'هيقدروا يشوفوا بطاقات لاعيبتك المنشورة ويبعتوا دعوات تاني.', 'شيل الحظر'))) return;
+              if (!(await sure(`تشيل الحظر عن ${b.name}؟`, 'هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.', 'شيل الحظر'))) return;
               await api.unblock(b.id);
               await revalidate();
             }}

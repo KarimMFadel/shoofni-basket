@@ -95,7 +95,7 @@ export const router = createBrowserRouter([
     HydrateFallback: () => <div className="loading" />,
     ErrorBoundary: Problem,
     children: [
-      { index: true, lazy: page(account, 'Home') },
+      { index: true, lazy: page(() => import('./pages/home'), 'Home') },
       { path: 'login', lazy: page(account, 'Login') },
       {
         Component: SignedIn,
@@ -115,7 +115,14 @@ export const router = createBrowserRouter([
             lazy: page(reports, 'MyReports'),
           },
 
-          { path: 'players', loader: load(api.players), lazy: page(guardian, 'Players') },
+          {
+            path: 'players',
+            loader: load(async () => {
+              const [players, invitations] = await Promise.all([api.players(), api.invitations()]);
+              return { players, invitations };
+            }),
+            lazy: page(guardian, 'Players'),
+          },
           { path: 'players/new', lazy: page(guardian, 'NewPlayer') },
           { path: 'players/:id', loader: load(({ id }) => api.player(id)), lazy: page(guardian, 'PlayerPage') },
           { path: 'players/:id/edit', loader: load(({ id }) => api.player(id)), lazy: page(guardian, 'EditPlayer') },
