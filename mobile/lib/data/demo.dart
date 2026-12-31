@@ -8,16 +8,47 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart' show IconData, Icons;
 
 import 'api.dart';
 import 'labels.dart';
+import 'language.dart';
 import 'uploads.dart';
 
-const demoPeople = [
-  ('+201900000005', 'ولي أمر', 'يضيف لاعب، يرفع الفيديو، ويرد على الدعوات'),
-  ('+201900000002', 'مدرب', 'يكتب احتياجه، يشوف اللاعيبة، ويدعي لتمرينة'),
-  ('+201900000004', 'إداري النادي', 'يأكد الدعوة عن النادي أو يرفضها'),
+List<(String, IconData, String, String)> get demoPeople => [
+  ('+201900000005', Icons.person_outline, t('ولي أمر', 'Guardian'),
+      t('يضيف لاعب، يرفع الفيديو، ويرد على الدعوات', 'Adds a player, uploads the video, and answers invitations')),
+  ('+201900000002', Icons.search, t('مدرب', 'Coach'),
+      t('يكتب احتياجه، يشوف اللاعيبة، ويدعي لتمرينة', 'Posts a need, sees the players, and invites to a tryout')),
+  ('+201900000004', Icons.home_work_outlined, t('إداري النادي', 'Club officer'),
+      t('يأكد الدعوة عن النادي أو يرفضها', 'Confirms the invitation for the club, or does not')),
 ];
+
+/// The made-up people and places in English. A real server sends what people typed.
+const demoWords = {
+  'نادي المثال': 'Example Club', 'مدرب تجريبي ١': 'Demo coach 1', 'مدرب الناشئين': 'Youth coach', 'إداري تجريبي': 'Demo officer',
+  'إداري السلة': 'Basketball officer', 'ولي أمر تجريبي ١': 'Demo guardian 1', 'ولي أمر تجريبي ٢': 'Demo guardian 2',
+  'إسكندرية بس': 'Alexandria only', 'لحد إسكندرية': 'As far as Alexandria',
+  'آدم': 'Adam', 'مازن': 'Mazen', 'ياسين': 'Yassin', 'عمر': 'Omar', 'حمزة': 'Hamza', 'زياد': 'Ziad', 'سيف': 'Seif', 'يوسف': 'Youssef',
+  'مالك': 'Malek', 'فارس': 'Fares',
+  'مدرسة': 'School', 'نادي صغير ٣ مواسم': 'A small club, 3 seasons', 'أكاديمية موسمين': 'An academy, two seasons', 'نادي ٥ مواسم': 'A club, 5 seasons',
+  'أول سنة سلة': 'First year of basketball', 'مدرسة وأكاديمية': 'School and an academy', 'أكاديمية ٤ مواسم': 'An academy, 4 seasons',
+  'نادي موسم واحد': 'A club, one season', 'مركز شباب': 'A youth centre', 'أكاديمية ٣ مواسم': 'An academy, 3 seasons',
+  'طوله': 'Height', 'الريباوند': 'Rebounds', 'السرعة': 'Speed', 'تحكمه في الكورة': 'Ball control', 'رؤية الملعب': 'Court vision',
+  'سرعة التسديد': 'Quicker shooting', 'التحرك من غير كورة': 'Moving off the ball', 'الدفاع': 'Defence', 'إيده الشمال': 'Left hand',
+  'التسديد من برّه': 'Outside shooting', 'بيلقط الكورة كويس': 'Catches well', 'قوي تحت السلة': 'Strong under the basket',
+  'التسديد من بعيد': 'Long-range shooting', 'التمرير': 'Passing', 'القوة': 'Strength', 'اللعب في ماتشات': 'Playing in games',
+  'المهارات': 'Skills', 'اللياقة': 'Fitness', 'التسديد': 'Shooting',
+  'الصالة المغطاة، بوابة ٢': 'Indoor hall, gate 2', 'إداري السلة عند البوابة': 'The basketball officer at the gate', 'مفيش': 'None',
+};
+
+/// [answer] in the language on the screen, all but the governorate, which the app names itself.
+Object? _inLanguage(Object? answer) => switch (answer) {
+      final Map<String, Object?> m => {for (final MapEntry(:key, :value) in m.entries) key: key == 'governorate' ? value : _inLanguage(value)},
+      final List<Object?> l => [for (final x in l) _inLanguage(x)],
+      final String s => demoWords[s] ?? s.replaceFirstMapped(RegExp(r'^رقم ([٠-٩]+) أزرق$'), (m) => 'Number ${latinDigits(m[1]!)} blue'),
+      _ => answer,
+    };
 
 class DemoBackend extends http.BaseClient {
   DemoBackend({this.pause = const Duration(milliseconds: 250), this.reviewAfter = const Duration(seconds: 12)}) {
@@ -68,7 +99,7 @@ class DemoBackend extends http.BaseClient {
         'information_source': 'player', 'status': 'published', 'review_note': '', 'synthetic': true,
         'consents': [_consent('show_profile')], //
       };
-      if (video) _addVideo(id, 'approved', 12000, jersey: 'رقم ${ar(7 + _ids % 20)} أزرق');
+      if (video) _addVideo(id, 'approved', 12000, jersey: 'رقم ${arabicDigits(7 + _ids % 20)} أزرق');
     }
 
     player('other', 'آدم', 'center', 15, 194, 'free', 'كفر الشيخ', 'مدرسة', ['طوله', 'الريباوند'], 'السرعة', video: false);
@@ -147,7 +178,7 @@ class DemoBackend extends http.BaseClient {
       status = e.status;
       answer = {'code': e.code};
     }
-    return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode(answer))), status);
+    return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode(language.english ? _inLanguage(answer) : answer))), status);
   }
 
   static Json _public(Json j) => {

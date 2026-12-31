@@ -1,144 +1,176 @@
-/// Every word the server sends as a name, in Egyptian Arabic.
+/// Every word the server sends as a name, in Egyptian Arabic and English. The website
+/// has the same in `web/src/words.ts`.
 library;
 
 import 'package:intl/intl.dart';
 
 import 'api.dart';
+import 'language.dart';
 
 /// Temporary: the name isn't chosen yet. To change it, change it here and in
 /// `android/app/src/main/res/values/strings.xml`; a test compares the two.
 const appName = 'CourtScout';
 
-const positions = {
-  'point_guard': 'صانع ألعاب',
-  'shooting_guard': 'مدافع مسدد',
-  'small_forward': 'جناح',
-  'power_forward': 'جناح قوي',
-  'center': 'ارتكاز',
+Map<String, String> get positions => {
+  'point_guard': t('صانع ألعاب', 'Point guard'),
+  'shooting_guard': t('مدافع مسدد', 'Shooting guard'),
+  'small_forward': t('جناح', 'Small forward'),
+  'power_forward': t('جناح قوي', 'Power forward'),
+  'center': t('ارتكاز', 'Center'),
 };
-const categories = {'boys': 'بنين', 'girls': 'بنات'};
-const registrations = {'free': 'حر', 'registered': 'مقيّد', 'unsure': 'مش متأكد'};
-const hands = {'right': 'اليمين', 'left': 'الشمال', 'both': 'الاتنين'};
-const sources = {'player': 'كلام اللاعب', 'former_coach': 'مدرب سابق', 'match_video': 'ماتش مصوّر'};
-const days = {
-  'sat': 'السبت',
-  'sun': 'الأحد',
-  'mon': 'الاتنين',
-  'tue': 'التلات',
-  'wed': 'الأربع',
-  'thu': 'الخميس',
-  'fri': 'الجمعة',
+Map<String, String> get categories => {'boys': t('بنين', 'Boys'), 'girls': t('بنات', 'Girls')};
+Map<String, String> get registrations => {'free': t('حر', 'Free agent'), 'registered': t('مقيّد', 'Registered'), 'unsure': t('مش متأكد', 'Not sure')};
+Map<String, String> get hands => {'right': t('اليمين', 'Right'), 'left': t('الشمال', 'Left'), 'both': t('الاتنين', 'Both')};
+Map<String, String> get sources => {'player': t('كلام اللاعب', 'The player'), 'former_coach': t('مدرب سابق', 'A former coach'), 'match_video': t('ماتش مصوّر', 'A recorded game')};
+Map<String, String> get days => {
+  'sat': t('السبت', 'Saturday'),
+  'sun': t('الأحد', 'Sunday'),
+  'mon': t('الاتنين', 'Monday'),
+  'tue': t('التلات', 'Tuesday'),
+  'wed': t('الأربع', 'Wednesday'),
+  'thu': t('الخميس', 'Thursday'),
+  'fri': t('الجمعة', 'Friday'),
 };
-const settings = {'match': 'ماتش', 'training': 'تمرين'};
-const moments = {
-  'with_ball': 'بالكورة',
-  'without_ball': 'من غير كورة',
-  'skill': 'مهارة',
-  'shooting': 'تسديد',
+Map<String, String> get settings => {'match': t('ماتش', 'Game'), 'training': t('تمرين', 'Practice')};
+Map<String, String> get moments => {
+  'with_ball': t('بالكورة', 'With the ball'),
+  'without_ball': t('من غير كورة', 'Off the ball'),
+  'skill': t('مهارة', 'Skill'),
+  'shooting': t('تسديد', 'Shooting'),
 };
-const decisions = {'trial': 'أشوفه في تمرينة', 'question': 'محتاج معلومة', 'save': 'أحفظه لبعدين', 'decline': 'مش مناسب'};
-const playerStatuses = {
-  'draft': 'لسه ما اتبعتش',
-  'in_review': 'عند المراجع',
-  'published': 'ظاهر للمدربين',
-  'rejected': 'محتاج تعديل',
+Map<String, String> get decisions => {'trial': t('أشوفه في تمرينة', 'Invite to a tryout'), 'question': t('محتاج معلومة', 'Need more info'), 'save': t('أحفظه لبعدين', 'Save for later'), 'decline': t('مش مناسب', 'Not a fit')};
+Map<String, String> get playerStatuses => {
+  'draft': t('لسه ما اتبعتش', 'Not sent yet'),
+  'in_review': t('عند المراجع', 'In review'),
+  'published': t('ظاهر للمدربين', 'Visible to coaches'),
+  'rejected': t('محتاج تعديل', 'Needs changes'),
 };
-const videoStatuses = {
-  'uploading': 'الرفع ما كملش',
-  'processing': 'بنجهّز الفيديو',
-  'in_review': 'عند المراجع',
-  'approved': 'ظاهر للمدربين',
-  'rejected': 'المراجع رفضه',
-  'failed': 'الفيديو ما نفعش',
+Map<String, String> get videoStatuses => {
+  'uploading': t('الرفع ما كملش', 'Upload not finished'),
+  'processing': t('بنجهّز الفيديو', 'Preparing the video'),
+  'in_review': t('عند المراجع', 'In review'),
+  'approved': t('ظاهر للمدربين', 'Visible to coaches'),
+  'rejected': t('المراجع رفضه', 'Not accepted by the reviewer'),
+  'failed': t('الفيديو ما نفعش', "The video didn't work"),
 };
-const invitationStates = {
-  'awaiting_club': 'مستنية تأكيد النادي',
-  'awaiting_guardian': 'مستنية ولي الأمر',
-  'accepted': 'مؤكدة',
-  'club_declined': 'النادي ما أكدهاش',
-  'guardian_declined': 'ولي الأمر اعتذر',
-  'cancelled': 'اتلغت',
+Map<String, String> get invitationStates => {
+  'awaiting_club': t('مستنية تأكيد النادي', 'Waiting for the club'),
+  'awaiting_guardian': t('مستنية ولي الأمر', 'Waiting for the guardian'),
+  'accepted': t('مؤكدة', 'Confirmed'),
+  'club_declined': t('النادي ما أكدهاش', 'Not confirmed by the club'),
+  'guardian_declined': t('ولي الأمر اعتذر', 'Declined by the guardian'),
+  'cancelled': t('اتلغت', 'Cancelled'),
 };
-const consentTitles = {'show_profile': 'عرض الكارت والفيديو', 'ask_previous_club': 'السؤال عنه في ناديه السابق'};
-const mandateKinds = {'coach': 'مدرب', 'officer': 'إداري'};
-const reportAbout = {
-  'coach': 'المدرب', 'officer': 'إداري النادي', 'guardian': 'ولي الأمر', 'invitation': 'تفاصيل الدعوة',
-  'player_card': 'كارت لاعب', //
+Map<String, String> get consentTitles => {'show_profile': t('عرض الكارت والفيديو', 'Showing the card and videos'), 'ask_previous_club': t('السؤال عنه في ناديه السابق', 'Asking the previous club')};
+Map<String, String> get mandateKinds => {'coach': t('مدرب', 'Coach'), 'officer': t('إداري', 'Club officer')};
+Map<String, String> get reportAbout => {
+  'coach': t('المدرب', 'The coach'), 'officer': t('إداري النادي', 'The club officer'), 'guardian': t('ولي الأمر', 'The guardian'), 'invitation': t('تفاصيل الدعوة', 'The invitation details'),
+  'player_card': t('كارت لاعب', 'A player card'), //
 };
-const reportReasons = {
-  'money': 'طلب فلوس',
-  'changed_place': 'غيّر المكان بره المنصة',
-  'impersonation': 'مش هو الشخص اللي بيقول عليه',
-  'behaviour': 'تصرف مش مناسب',
-  'false_information': 'كلام مش صح',
-  'other': 'حاجة تانية',
+Map<String, String> get reportReasons => {
+  'money': t('طلب فلوس', 'Asked for money'),
+  'changed_place': t('غيّر المكان بره المنصة', 'Changed the place outside the app'),
+  'impersonation': t('مش هو الشخص اللي بيقول عليه', 'Not who they say they are'),
+  'behaviour': t('تصرف مش مناسب', 'Inappropriate behaviour'),
+  'false_information': t('كلام مش صح', 'False information'),
+  'other': t('حاجة تانية', 'Something else'),
 };
-const blockWho = {'coach': 'المدرب ده', 'club': 'النادي كله'};
-const notices = {
-  'player_published': 'المراجع وافق على الكارت، وبقى ظاهر للمدربين',
-  'player_sent_back': 'المراجع رجّع الكارت ومحتاج تعديل',
-  'video_approved': 'المراجع وافق على الفيديو',
-  'video_rejected': 'المراجع رفض فيديو. افتح الكارت وشوف السبب',
-  'report_closed': 'المراجع خلّص مراجعة بلاغك',
-  'video_failed': 'فيديو ما نفعش. افتح الكارت وشوف السبب',
-  'invitation_to_confirm': 'دعوة جديدة محتاجة تأكيد النادي',
-  'invitation_changed': 'ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني',
-  'invitation_confirmed_by_club': 'النادي أكد دعوة لتمرينة',
-  'invitation_club_declined': 'النادي ما أكدش الدعوة',
-  'invitation_accepted': 'ولي الأمر وافق على التمرينة',
-  'invitation_guardian_declined': 'ولي الأمر اعتذر عن التمرينة',
-  'invitation_cancelled': 'دعوة اتلغت',
-  'answers_due': 'وقت الرد قرّب، وفيه لاعيبة لسه ما رديتش عليهم',
-  'invitation_needs_confirming_again': 'دعوة محتاجة النادي يأكدها من تاني',
+Map<String, String> get blockWho => {'coach': t('المدرب ده', 'This coach'), 'club': t('النادي كله', 'The whole club')};
+Map<String, String> get notices => {
+  'player_published': t('المراجع وافق على الكارت، وبقى ظاهر للمدربين', 'The card was approved, and coaches can see it now'),
+  'player_sent_back': t('المراجع رجّع الكارت ومحتاج تعديل', 'The reviewer sent the card back for changes'),
+  'video_approved': t('المراجع وافق على الفيديو', 'The video was approved'),
+  'video_rejected': t('المراجع رفض فيديو. افتح الكارت وشوف السبب', "A video wasn't accepted. Open the card to see why"),
+  'report_closed': t('المراجع خلّص مراجعة بلاغك', 'The reviewer finished with your report'),
+  'video_failed': t('فيديو ما نفعش. افتح الكارت وشوف السبب', "A video didn't work. Open the card to see why"),
+  'invitation_to_confirm': t('دعوة جديدة محتاجة تأكيد النادي', 'A new invitation needs the club to confirm it'),
+  'invitation_changed': t('ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني', 'The time or place of the tryout changed, and must be confirmed again'),
+  'invitation_confirmed_by_club': t('النادي أكد دعوة لتمرينة', 'The club confirmed an invitation to a tryout'),
+  'invitation_club_declined': t('النادي ما أكدش الدعوة', "The club didn't confirm the invitation"),
+  'invitation_accepted': t('ولي الأمر وافق على التمرينة', 'The guardian accepted the tryout'),
+  'invitation_guardian_declined': t('ولي الأمر اعتذر عن التمرينة', 'The guardian declined the tryout'),
+  'invitation_cancelled': t('دعوة اتلغت', 'An invitation was cancelled'),
+  'answers_due': t('وقت الرد قرّب، وفيه لاعيبة لسه ما رديتش عليهم', 'Time to answer is running out, and some players still have no answer'),
+  'invitation_needs_confirming_again': t('دعوة محتاجة النادي يأكدها من تاني', 'An invitation needs the club to confirm it again'),
 };
-const governorates = [
-  'القاهرة', 'الجيزة', 'إسكندرية', 'القليوبية', 'الدقهلية', 'الشرقية', 'الغربية', 'المنوفية', 'البحيرة',
-  'كفر الشيخ', 'دمياط', 'بورسعيد', 'الإسماعيلية', 'السويس', 'الفيوم', 'بني سويف', 'المنيا', 'أسيوط', 'سوهاج',
-  'قنا', 'الأقصر', 'أسوان', 'البحر الأحمر', 'مطروح', 'الوادي الجديد', 'شمال سيناء', 'جنوب سيناء', //
-];
+/// Kept and sent in Arabic, whatever the language on the screen.
+const governorates = {
+  'القاهرة': 'Cairo',
+  'الجيزة': 'Giza',
+  'إسكندرية': 'Alexandria',
+  'القليوبية': 'Qalyubia',
+  'الدقهلية': 'Dakahlia',
+  'الشرقية': 'Sharqia',
+  'الغربية': 'Gharbia',
+  'المنوفية': 'Monufia',
+  'البحيرة': 'Beheira',
+  'كفر الشيخ': 'Kafr El Sheikh',
+  'دمياط': 'Damietta',
+  'بورسعيد': 'Port Said',
+  'الإسماعيلية': 'Ismailia',
+  'السويس': 'Suez',
+  'الفيوم': 'Faiyum',
+  'بني سويف': 'Beni Suef',
+  'المنيا': 'Minya',
+  'أسيوط': 'Asyut',
+  'سوهاج': 'Sohag',
+  'قنا': 'Qena',
+  'الأقصر': 'Luxor',
+  'أسوان': 'Aswan',
+  'البحر الأحمر': 'Red Sea',
+  'مطروح': 'Matrouh',
+  'الوادي الجديد': 'New Valley',
+  'شمال سيناء': 'North Sinai',
+  'جنوب سيناء': 'South Sinai',
+};
+String placeName(String governorate) => t(governorate, governorates[governorate] ?? governorate);
 
-const _errors = {
-  'wrong_code': 'الكود غلط أو وقته خلص. اطلب كود جديد لو محتاج.',
-  'too_many_codes': 'طلبت أكواد كتير. استنى ربع ساعة وجرّب تاني.',
-  'signed_out': 'سجّل دخولك من تاني.',
-  'consent_needed': 'لازم توافق على عرض الكارت الأول.',
-  'consent_text_changed': 'نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.',
-  'too_many_clips': 'وصلت لأقصى عدد فيديوهات. امسح واحد الأول.',
-  'too_long': 'الفيديوهات مع بعض أطول من الوقت المسموح.',
-  'file_too_big': 'حجم الفيديو أكبر من المسموح. اختار جزء أقصر.',
-  'already_submitted': 'الكارت اتبعت قبل كده.',
-  'age_not_accepted': 'السن لازم يكون من ٦ لـ ١٧ سنة.',
-  'no_mandate': 'محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.',
-  'own_invitation': 'حد غير المدرب لازم يأكد الدعوة عن النادي.',
-  'already_invited': 'اللاعب ده عنده دعوة مفتوحة لنفس الاحتياج.',
-  'invitation_changed': 'الدعوة اتغيّرت وإنت فاتحها. راجع التفاصيل الجديدة قبل ما ترد.',
-  'time_has_passed': 'الميعاد لازم يكون لسه ما جاش.',
-  'question_missing': 'اكتب المعلومة اللي محتاجها.',
-  'nobody_to_report': 'لسه مفيش إداري رد على الدعوة دي.',
-  'own_side': 'ما ينفعش تبلّغ عن نفسك.',
-  'too_many_reports': 'عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.',
-  'invalid_request': 'فيه بيانات مش مظبوطة. راجعها وجرّب تاني.',
-  'not_found': 'الحاجة دي ما بقتش متاحة. ممكن تكون اتمسحت أو اتقفلت.',
+Map<String, String> get _errors => {
+  'wrong_code': t('الكود غلط أو وقته خلص. اطلب كود جديد لو محتاج.', 'The code is wrong or has expired. Ask for a new one if you need it.'),
+  'too_many_codes': t('طلبت أكواد كتير. استنى ربع ساعة وجرّب تاني.', 'Too many codes requested. Wait 15 minutes and try again.'),
+  'signed_out': t('سجّل دخولك من تاني.', 'Please sign in again.'),
+  'consent_needed': t('لازم توافق على عرض الكارت الأول.', 'You need to agree to showing the card first.'),
+  'consent_text_changed': t('نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.', 'The consent text has changed. Read the new one and agree to it.'),
+  'too_many_clips': t('وصلت لأقصى عدد فيديوهات. امسح واحد الأول.', 'You have the most videos allowed. Delete one first.'),
+  'too_long': t('الفيديوهات مع بعض أطول من الوقت المسموح.', 'The videos together are longer than the time allowed.'),
+  'file_too_big': t('حجم الفيديو أكبر من المسموح. اختار جزء أقصر.', 'The video file is too big. Choose a shorter part.'),
+  'already_submitted': t('الكارت اتبعت قبل كده.', 'The card was already sent.'),
+  'age_not_accepted': t('السن لازم يكون من ٦ لـ ١٧ سنة.', 'The age must be from 6 to 17.'),
+  'no_mandate': t('محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.', 'This needs a checked identity and a current club authorisation. Contact the reviewer.'),
+  'own_invitation': t('حد غير المدرب لازم يأكد الدعوة عن النادي.', 'Someone other than the coach must confirm the invitation for the club.'),
+  'already_invited': t('اللاعب ده عنده دعوة مفتوحة لنفس الاحتياج.', 'This player already has an open invitation for the same need.'),
+  'invitation_changed': t('الدعوة اتغيّرت وإنت فاتحها. راجع التفاصيل الجديدة قبل ما ترد.', 'The invitation changed while you had it open. Check the new details before you answer.'),
+  'time_has_passed': t('الميعاد لازم يكون لسه ما جاش.', 'The time must be in the future.'),
+  'question_missing': t('اكتب المعلومة اللي محتاجها.', 'Write what you need to know.'),
+  'nobody_to_report': t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
+  'own_side': t('ما ينفعش تبلّغ عن نفسك.', "You can't report yourself."),
+  'too_many_reports': t('عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.', 'You have 10 open reports. Wait for the reviewer to answer them. If there is danger, call 16000.'),
+  'invalid_request': t('فيه بيانات مش مظبوطة. راجعها وجرّب تاني.', 'Some details are not right. Check them and try again.'),
+  'not_found': t('الحاجة دي ما بقتش متاحة. ممكن تكون اتمسحت أو اتقفلت.', 'This is no longer available. It may have been deleted or closed.'),
 };
 
 String errorText(Object error) => switch (error) {
-      Offline() => 'مفيش اتصال بالسيرفر. اتأكد من النت وجرّب تاني.',
-      ApiError(:final code) => _errors[code] ?? 'حصلت مشكلة عندنا. جرّب تاني بعد شوية.',
-      _ => 'حصلت مشكلة. جرّب تاني.',
+      Offline() => t('مفيش اتصال بالسيرفر. اتأكد من النت وجرّب تاني.', "Can't reach the server. Check your internet and try again."),
+      ApiError(:final code) => _errors[code] ?? t('حصلت مشكلة عندنا. جرّب تاني بعد شوية.', 'Something went wrong on our side. Try again in a little while.'),
+      _ => t('حصلت مشكلة. جرّب تاني.', 'Something went wrong. Try again.'),
     };
 
 /// Also the reason after a block, so it must not guess at one.
-String endReasonText(String reason) => reason == 'no_longer_allowed' ? 'الدعوة ما بقتش متاحة' : reason;
+String endReasonText(String reason) =>
+    reason == 'no_longer_allowed' ? t('الدعوة ما بقتش متاحة', 'The invitation is no longer available') : reason;
 
 String videoFailureText(String failure) => switch (failure) {
-      'too_long' => 'الفيديوهات مع بعض أطول من الوقت المسموح.',
-      'unreadable' => 'الملف مش فيديو نقدر نقراه.',
-      'processing_error' => 'حصلت مشكلة عندنا وإحنا بنجهّزه. ارفعه تاني.',
+      'too_long' => _errors['too_long']!,
+      'unreadable' => t('الملف مش فيديو نقدر نقراه.', "The file isn't a video we can read."),
+      'processing_error' =>
+        t('حصلت مشكلة عندنا وإحنا بنجهّزه. ارفعه تاني.', 'Something went wrong while we prepared it. Upload it again.'),
       _ => failure,
     };
 
-/// Digits the way they are written in Egypt.
-String ar(Object? value) =>
+/// Digits the way they are written in the language on the screen: ١٢ or 12.
+String digits(Object? value) => t(arabicDigits(value), '$value');
+
+String arabicDigits(Object? value) =>
     '$value'.replaceAllMapped(RegExp('[0-9]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 48 + 0x0660));
 
 /// Turns ٠١٢ typed on an Arabic keyboard into 012.
@@ -147,29 +179,35 @@ String latinDigits(String value) => value.replaceAllMapped(RegExp('[٠-٩۰-۹]'
       return '${c - (c >= 0x06f0 ? 0x06f0 : 0x0660)}';
     });
 
-String day(DateTime t) => ar(DateFormat('EEEE d MMMM', 'ar_EG').format(t));
+String _date(String shape, DateTime time) => digits(DateFormat(shape, t('ar_EG', 'en_GB')).format(time));
+String day(DateTime time) => _date('EEEE d MMMM', time);
 /// The hour and its ص or م stay on one line.
-String clock(DateTime t) => ar(DateFormat('h:mm a', 'ar_EG').format(t)).replaceAll(' ', '\u00A0');
-String shortDate(DateTime t) => ar(DateFormat('d MMMM yyyy', 'ar_EG').format(t));
-String month(DateTime t) => ar(DateFormat('MMMM yyyy', 'ar_EG').format(t));
-String wireDate(DateTime t) => t.toIso8601String().substring(0, 10);
-String height(int? cm) => cm == null ? 'مش معروف' : '${ar(cm)} سم';
+String clock(DateTime time) => _date('h:mm a', time).replaceAll(' ', '\u00A0');
+String shortDate(DateTime time) => _date('d MMMM yyyy', time);
+String month(DateTime time) => _date('MMMM yyyy', time);
+String wireDate(DateTime time) => time.toIso8601String().substring(0, 10);
+String height(int? cm) => cm == null ? t('مش معروف', 'Not known') : '${digits(cm)} ${t('سم', 'cm')}';
 
-String years(int n) => switch (n) { >= 3 && <= 10 => '${ar(n)} سنين', _ => '${ar(n)} سنة' };
+String years(int n) => t('${digits(n)} ${n >= 3 && n <= 10 ? 'سنين' : 'سنة'}', '$n years');
 
 /// 1:05
-String minutes(Duration d) => ar('${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}');
+String minutes(Duration d) => digits('${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}');
 
 String remaining(DateTime until) {
-  final left = until.difference(DateTime.now());
-  if (left.isNegative) return 'وقت الرد خلص';
-  if (left.inHours >= 72) return 'باقي ${ar(left.inDays)} أيام للرد';
-  if (left.inHours >= 48) return 'باقي يومين للرد';
-  if (left.inHours >= 24) return 'باقي يوم للرد';
-  if (left.inHours >= 11) return 'باقي ${ar(left.inHours)} ساعة للرد';
-  if (left.inHours >= 3) return 'باقي ${ar(left.inHours)} ساعات للرد';
-  if (left.inHours >= 1) return left.inHours == 2 ? 'باقي ساعتين للرد' : 'باقي ساعة للرد';
-  return 'باقي أقل من ساعة للرد';
+  final left = until.difference(DateTime.now()), hours = left.inHours, days = left.inDays;
+  if (left.isNegative) return t('وقت الرد خلص', 'Time to answer is over');
+  if (hours < 1) return t('باقي أقل من ساعة للرد', 'Less than an hour left to answer');
+  final arabic = switch (hours) {
+    >= 72 => '${digits(days)} أيام',
+    >= 48 => 'يومين',
+    >= 24 => 'يوم',
+    >= 11 => '${digits(hours)} ساعة',
+    >= 3 => '${digits(hours)} ساعات',
+    2 => 'ساعتين',
+    _ => 'ساعة',
+  };
+  final (n, unit) = hours >= 24 ? (days, 'day') : (hours, 'hour');
+  return t('باقي $arabic للرد', '$n $unit${n == 1 ? '' : 's'} left to answer');
 }
 
 int ageOn(DateTime birth, DateTime day) {

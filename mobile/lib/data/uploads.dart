@@ -10,6 +10,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'language.dart';
+
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -233,19 +235,25 @@ class BackgroundUploads extends Uploads {
   static Future<Directory> folder() async =>
       Directory('${(await getApplicationSupportDirectory()).path}/$_folder').create(recursive: true);
 
+  /// The words in the notifications, for clips that start from now on.
+  void _name() {
+    FileDownloader().configureNotificationForGroup(
+      _group,
+      running: TaskNotification(t('بنرفع الفيديو', 'Uploading the video'), t('{progress}. تقدر تقفل التطبيق والرفع هيكمّل', '{progress}. You can close the app and the upload will carry on')),
+      complete: TaskNotification(t('الفيديو اترفع', 'The video was uploaded'), t('هيظهر للمدربين بعد المراجعة', 'Coaches will see it after the review')),
+      error: TaskNotification(t('الرفع وقف', 'The upload stopped'), t('افتح التطبيق عشان يكمّل من مكانه', 'Open the app so it can carry on')),
+      progressBar: true,
+    );
+  }
+
   Future<void> open() async {
     final downloader = FileDownloader();
     await downloader.registerLogicalTaskHandler(protocol: _protocol, factory: clipHandler, registerPlugins: true);
     await downloader.configure(
       androidConfig: (Config.runInForeground, Config.always),
     );
-    downloader.configureNotificationForGroup(
-      _group,
-      running: const TaskNotification('بنرفع الفيديو', '{progress}. تقدر تقفل التطبيق والرفع هيكمّل'),
-      complete: const TaskNotification('الفيديو اترفع', 'هيظهر للمدربين بعد المراجعة'),
-      error: const TaskNotification('الرفع وقف', 'افتح التطبيق عشان يكمّل من مكانه'),
-      progressBar: true,
-    );
+    _name();
+    language.addListener(_name);
     downloader.registerCallbacks(group: _group, taskStatusCallback: _status, taskProgressCallback: _progress);
     await downloader.start(autoCleanDatabase: true);
   }

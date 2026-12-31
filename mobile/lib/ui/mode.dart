@@ -1,9 +1,10 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import 'theme.dart';
 
-const modes = {'system': 'زي الموبايل', 'light': 'فاتح', 'dark': 'غامق'};
+Map<String, String> get modes => {'system': t('زي الموبايل', 'Same as device'), 'light': t('فاتح', 'Light'), 'dark': t('غامق', 'Dark')};
 
 /// Light or dark: the phone's setting, unless the person chose one here.
 final mode = ModeChoice();
@@ -56,6 +57,21 @@ class BarButton extends StatelessWidget {
       );
 }
 
+/// Says the other language in that language, on the sign-in page.
+class LanguageButton extends StatelessWidget {
+  const LanguageButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsetsDirectional.only(start: 8),
+        child: OutlinedButton(
+          onPressed: () => language.choose(t('en', 'ar')),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+          child: Text(t('English', 'العربية'), textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4)),
+        ),
+      );
+}
+
 /// Turns the light on or off from any main screen.
 class ModeButton extends StatelessWidget {
   const ModeButton({super.key});
@@ -64,7 +80,7 @@ class ModeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = context.look.brightness == Brightness.dark;
     return BarButton(
-      tooltip: dark ? 'الشكل الفاتح' : 'الشكل الغامق',
+      tooltip: dark ? t('الشكل الفاتح', 'Light look') : t('الشكل الغامق', 'Dark look'),
       icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
       onPressed: () => mode.choose(dark ? 'light' : 'dark'),
     );

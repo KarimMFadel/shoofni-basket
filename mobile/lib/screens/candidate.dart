@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -43,7 +44,7 @@ class _CandidateScreenState extends State<CandidateScreen> {
       }
       final sent = await context.open<Invitation>(InviteForm(needId: widget.need.id, playerId: c.id, playerName: c.firstName));
       if (sent != null && mounted) {
-        context.say('الدعوة راحت لإداري النادي يأكدها');
+        context.say(t('الدعوة راحت لإداري النادي يأكدها', 'The invitation went to the club officer to confirm'));
         setState(() => _decision = 'trial');
       }
       return;
@@ -51,11 +52,11 @@ class _CandidateScreenState extends State<CandidateScreen> {
     final String? note;
     if (decision == 'question') {
       note = await askText(context,
-          title: 'محتاج تعرف إيه؟', hint: 'مثال: عايز أشوف دفاعه', yes: 'احفظ', note: 'ملاحظة ليك إنت بس. مش بتتبعت لولي الأمر.',
+          title: t('محتاج تعرف إيه؟', 'What do you need to know?'), hint: t('مثال: عايز أشوف دفاعه', 'Example: I want to see defence'), yes: t('احفظ', 'Save'), note: t('ملاحظة ليك إنت بس. مش بتتبعت لولي الأمر.', 'A note for you only. It is not sent to the guardian.'),
           start: _note, needed: true, max: 500);
     } else if (decision == 'decline') {
       note = await askText(context,
-          title: 'ليه مش مناسب؟ (اختياري)', hint: 'إنت بس اللي هتقرا ده', yes: 'مش مناسب', start: _note, max: 500);
+          title: t('ليه مش مناسب؟ (اختياري)', 'Why not a fit? (optional)'), hint: t('إنت بس اللي هتقرا ده', 'Only you will read this'), yes: t('مش مناسب', 'Not a fit'), start: _note, max: 500);
     } else {
       note = _note;
     }
@@ -72,9 +73,9 @@ class _CandidateScreenState extends State<CandidateScreen> {
       final open = await _openInvitation();
       if (open == null || !mounted) return;
       final cancel = await sure(context,
-          title: 'تلغي دعوته كمان؟',
-          body: 'فيه دعوة مفتوحة لـ${c.firstName}. لو سبتها، ولي الأمر ممكن يوافق عليها.',
-          yes: 'الغي الدعوة');
+          title: t('تلغي دعوته كمان؟', 'Cancel the invitation too?'),
+          body: t('فيه دعوة مفتوحة لـ${c.firstName}. لو سبتها، ولي الأمر ممكن يوافق عليها.', '${c.firstName} has an open invitation. If you leave it, the guardian may still say yes.'),
+          yes: t('الغي الدعوة', 'Cancel the invitation'));
       if (cancel && mounted) await context.api.cancelInvitation(open.id, '');
     } catch (e) {
       if (mounted) context.say(errorText(e));
@@ -105,40 +106,40 @@ class _CandidateScreenState extends State<CandidateScreen> {
         ]),
         children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
-            Text('احتياجك: ${needLine(widget.need)}', style: context.text.titleSmall!.copyWith(fontSize: 16)),
+            Text(t('احتياجك: ${needLine(widget.need)}', 'Your need: ${needLine(widget.need)}'), style: context.text.titleSmall!.copyWith(fontSize: 16)),
             replyTag(widget.need),
           ]),
           PlayerHead(c,
-              lines: ['${years(c.age)}، ${c.governorate}', 'القيد: ${registrations[c.registration] ?? c.registration}'],
+              lines: [t('${years(c.age)}، ${c.governorate}', '${years(c.age)}, ${placeName(c.governorate)}'), t('القيد: ${registrations[c.registration] ?? c.registration}', 'Registration: ${registrations[c.registration] ?? c.registration}')],
               tag: _decision == null ? null : decisionTag(_decision!)),
-          if (_note.isNotEmpty) Text('ملاحظتك: $_note'),
+          if (_note.isNotEmpty) Text(t('ملاحظتك: $_note', 'Your note: $_note')),
           if (c.heightCm == null)
-            Text('الطول مش معروف', style: head(34, context.look.ink))
+            Text(t('الطول مش معروف', 'Height not known'), style: head(34, context.look.ink))
           else
             HeightRuler(height: c.heightCm!, least: widget.need.minHeightCm, note: measured(c)),
           if (c.videos.isEmpty)
-            const Note('لو محتاج تشوفه، اختار «محتاج معلومة».', title: 'مفيش فيديو للاعب ده', icon: Icons.videocam_off_outlined)
+            Note(t('لو محتاج تشوفه، اختار «محتاج معلومة».', 'If you need to see one, choose “Need more info”.'), title: t('مفيش فيديو للاعب ده', 'This player has no video'), icon: Icons.videocam_off_outlined)
           else ...[
             Watch(c.videos[_clip], key: ValueKey(c.videos[_clip].id)),
             if (c.videos.length > 1)
               Wrap(spacing: 10, runSpacing: 10, children: [
                 for (final (i, v) in c.videos.indexed)
-                  Choice('فيديو ${ar(i + 1)}، ${minutes(v.length)}', on: i == _clip, onChanged: (_) => setState(() => _clip = i)),
+                  Choice(t('فيديو ${digits(i + 1)}، ${minutes(v.length)}', 'Video ${digits(i + 1)}, ${minutes(v.length)}'), on: i == _clip, onChanged: (_) => setState(() => _clip = i)),
               ]),
           ],
-          Box(title: 'عن ${c.firstName}', children: [
-            Text('المعلومات دي احنا ما راجعناش أرقامها.', style: context.text.bodySmall),
+          Box(title: t('عن ${c.firstName}', 'About ${c.firstName}'), children: [
+            Text(t('المعلومات دي احنا ما راجعناش أرقامها.', 'We have not checked the numbers here.'), style: context.text.bodySmall),
             CardFacts(c, more: [
-              ('ناديه السابق', c.mayAskPreviousClub ? 'ولي الأمر موافق إنك تسأل عنه' : 'ولي الأمر لسه ما وافقش إنك تسأل عنه'),
+              (t('ناديه السابق', 'Previous club'), c.mayAskPreviousClub ? t('ولي الأمر موافق إنك تسأل عنه', 'The guardian agrees that you can ask about the player') : t('ولي الأمر لسه ما وافقش إنك تسأل عنه', "The guardian hasn't agreed to you asking about the player")),
             ]),
           ]),
-          Box(title: 'المكان في الملعب', children: [Court(position: c.position, second: c.secondPosition)]),
+          Box(title: t('المكان في الملعب', 'Place on the court'), children: [Court(position: c.position, second: c.secondPosition)]),
           if (widget.others.isNotEmpty) ...[
-            Text('كمان مناسبين لاحتياجك', style: context.text.titleMedium),
+            Text(t('كمان مناسبين لاحتياجك', 'More players who fit your need'), style: context.text.titleMedium),
             for (final o in widget.others.take(3)) _Other(o, () => _go(o)),
           ],
-          Link('بلّغ عن الكارت', () => context.open<void>(ReportScreen.card(c.id)), icon: Icons.flag_outlined),
-          if (c.synthetic) Text('لاعب وهمي للتجربة، مش شخص حقيقي.', style: context.text.bodySmall),
+          Link(t('بلّغ عن الكارت', 'Report this card'), () => context.open<void>(ReportScreen.card(c.id)), icon: Icons.flag_outlined),
+          if (c.synthetic) Text(t('لاعب وهمي للتجربة، مش شخص حقيقي.', 'A made-up player for the pilot, not a real person.'), style: context.text.bodySmall),
         ],
       ),
     );
@@ -185,10 +186,10 @@ class _Other extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(player.firstName, style: context.text.titleMedium),
-                  Text('${years(player.age)}، ${positions[player.position] ?? player.position}', style: context.text.bodySmall),
+                  Text(t('${years(player.age)}، ${positions[player.position] ?? player.position}', '${years(player.age)}, ${positions[player.position] ?? player.position}'), style: context.text.bodySmall),
                 ]),
               ),
-              if (player.heightCm != null) Text(ar(player.heightCm), style: head(34, context.look.ink)),
+              if (player.heightCm != null) Text(digits(player.heightCm), style: head(34, context.look.ink)),
             ]),
           ),
         ),

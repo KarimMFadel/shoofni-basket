@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -7,9 +8,9 @@ import '../ui/common.dart';
 // The words match the website's `pages/reports.tsx`. People never learn that
 // they were reported or blocked, so no screen of theirs may hint at it.
 
-const _whoKnows = 'البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.';
-const _whatBlockDoes =
-    'الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.';
+String get _whoKnows => t('البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.', "Only the reviewer gets the report. The person you report won't know about it or who sent it.");
+String get _whatBlockDoes =>
+    t('الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.', "Blocking cancels open invitations with them, and they can't see your players or invite them again. They only see that the invitation was cancelled.");
 
 /// The state's child helpline, day and night.
 const _helpline = '16000';
@@ -19,10 +20,10 @@ class _Danger extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Note(
-        'ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.',
-        title: 'فيه خطر على اللاعب دلوقتي؟',
+        t('ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.', "Don't wait for us. Call the child helpline, open 24 hours."),
+        title: t('فيه خطر على اللاعب دلوقتي؟', 'Is the player in danger now?'),
         tone: Tone.bad,
-        action: Link('كلّم ${ltr(ar(_helpline))}', () => call(context, _helpline), icon: Icons.call_outlined),
+        action: Link(t('كلّم ${ltr(digits(_helpline))}', 'Call ${ltr(digits(_helpline))}'), () => call(context, _helpline), icon: Icons.call_outlined),
       );
 }
 
@@ -66,9 +67,9 @@ class _ReportScreenState extends State<ReportScreen> {
     super.dispose();
   }
 
-  String? get _aboutError => _about == null ? 'اختار البلاغ عن إيه' : null;
-  String? get _reasonError => _reason == null ? 'اختار السبب' : null;
-  String? get _noteError => _reason == 'other' && _note.text.trim().isEmpty ? 'اكتب اللي حصل' : null;
+  String? get _aboutError => _about == null ? t('اختار البلاغ عن إيه', 'Choose what the report is about') : null;
+  String? get _reasonError => _reason == null ? t('اختار السبب', 'Choose the reason') : null;
+  String? get _noteError => _reason == 'other' && _note.text.trim().isEmpty ? t('اكتب اللي حصل', 'Tell us what happened') : null;
 
   Future<void> _send() async {
     setState(() => _tried = true);
@@ -91,37 +92,37 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget build(BuildContext context) {
     if (_sent) {
       return Scaffold(
-        appBar: AppBar(title: const Text('البلاغ وصل')),
+        appBar: AppBar(title: Text(t('البلاغ وصل', 'We have your report'))),
         body: Screen(key: const ValueKey('sent'), children: [
-          const Text('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته. $_whoKnows'),
-          if (_block != null) const Text('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.'),
+          Text(t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته. $_whoKnows', 'The reviewer will read it, and you will get a notification when they finish. $_whoKnows')),
+          if (_block != null) Text(t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'They are blocked too, and open invitations with them are cancelled.')),
           const _Danger(),
-          OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: const Text('بلاغاتي والحظر')),
+          OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: Text(t('بلاغاتي والحظر', 'My reports and blocks'))),
         ]),
       );
     }
     return KeepTyped(typed: () => _note.text.trim().isNotEmpty || _reason != null, child: Scaffold(
-      appBar: AppBar(title: const Text('بلّغ عن مشكلة')),
+      appBar: AppBar(title: Text(t('بلّغ عن مشكلة', 'Report a problem'))),
       body: Screen(
-        bottom: ActionButton('ابعت البلاغ', _send),
+        bottom: ActionButton(t('ابعت البلاغ', 'Send report'), _send),
         children: [
           const _Danger(),
-          const Text(_whoKnows),
+          Text(_whoKnows),
           Box(children: [
             if (widget.abouts.length > 1)
               Pick(
-                  label: 'البلاغ عن إيه',
+                  label: t('البلاغ عن إيه', 'What is the report about?'),
                   options: {for (final a in widget.abouts) a: reportAbout[a]!},
                   value: _about,
                   onChanged: (v) => setState(() => _about = v),
                   error: _tried ? _aboutError : null),
             Pick(
-                label: 'السبب',
+                label: t('السبب', 'Reason'),
                 options: {for (final r in widget.reasons) r: reportReasons[r]!},
                 value: _reason,
                 onChanged: (v) => setState(() => _reason = v),
                 error: _tried ? _reasonError : null),
-            Labeled(_reason == 'other' ? 'إيه اللي حصل' : 'إيه اللي حصل (اختياري)',
+            Labeled(_reason == 'other' ? t('إيه اللي حصل', 'What happened') : t('إيه اللي حصل (اختياري)', 'What happened (optional)'),
                 child: TextField(
                     controller: _note,
                     minLines: 3,
@@ -129,12 +130,12 @@ class _ReportScreenState extends State<ReportScreen> {
                     maxLength: 1000,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                        hintText: 'اكتب اللي شفته أو اتقالك، وإمتى', counterText: '', errorText: _tried ? _noteError : null))),
+                        hintText: t('اكتب اللي شفته أو اتقالك، وإمتى', 'What you saw or were told, and when'), counterText: '', errorText: _tried ? _noteError : null))),
           ]),
           if (widget.mayBlock)
             Box(children: [
               Pick(
-                  label: 'وتحظر كمان؟',
+                  label: t('وتحظر كمان؟', 'Block them too?'),
                   optional: true,
                   options: blockWho,
                   value: _block,
@@ -162,31 +163,31 @@ class _BlockScreenState extends State<BlockScreen> {
   Widget build(BuildContext context) {
     final i = widget.invitation;
     return Scaffold(
-      appBar: AppBar(title: const Text('حظر')),
+      appBar: AppBar(title: Text(t('حظر', 'Block'))),
       body: Screen(
         bottom: ActionButton(
-            'احظر',
+            t('احظر', 'Block'),
             _who == null
                 ? null
                 : () async {
                     await context.api.block(i.id, _who!);
                     if (!context.mounted) return;
-                    context.say('اتعمل الحظر. تقدر تشيله في أي وقت من حسابك.');
+                    context.say(t('اتعمل الحظر. تقدر تشيله في أي وقت من حسابك.', 'Blocked. You can undo this at any time from your account.'));
                     Navigator.pop(context);
                   },
             danger: true),
         children: [
-          const Text(_whatBlockDoes),
+          Text(_whatBlockDoes),
           Box(children: [
             Pick(
-                label: 'تحظر مين',
-                options: {'coach': 'المدرب ${i.coachName}', 'club': '${i.clubName} وكل مدربينه'},
+                label: t('تحظر مين', 'Block who?'),
+                options: {'coach': t('المدرب ${i.coachName}', 'The coach ${i.coachName}'), 'club': t('${i.clubName} وكل مدربينه', '${i.clubName} and all its coaches')},
                 value: _who,
                 onChanged: (v) => setState(() => _who = v)),
           ]),
           TextButton(
               onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => ReportScreen.invitation(i))),
-              child: const Text('فيه مشكلة أكبر؟ بلّغ عنها')),
+              child: Text(t('فيه مشكلة أكبر؟ بلّغ عنها', 'Is it more serious? Report it'))),
         ],
       ),
     );
@@ -198,33 +199,33 @@ class MyReportsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('بلاغاتي والحظر')),
+        appBar: AppBar(title: Text(t('بلاغاتي والحظر', 'My reports and blocks'))),
         body: Loader<(List<MyReport>, List<Block>)>(
           load: (api) => (api.reports(), api.blocks()).wait,
           builder: (context, data, reload) {
             final (reports, blocks) = data;
             if (reports.isEmpty && blocks.isEmpty) {
-              return const Empty(title: 'مفيش بلاغات ولا حظر', body: 'لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».');
+              return Empty(title: t('مفيش بلاغات ولا حظر', 'No reports or blocks'), body: t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press “Report a problem”.'));
             }
             return Screen(children: [
-              if (reports.isNotEmpty) Text('بلاغاتي', style: context.text.titleMedium),
+              if (reports.isNotEmpty) Text(t('بلاغاتي', 'My reports'), style: context.text.titleMedium),
               if (reports.isNotEmpty)
                 LineBox(children: [
                   for (final r in reports)
                     LineRow(
                         icon: Icons.flag_outlined,
                         title: reportReasons[r.reason] ?? reportReasons['other']!,
-                        note: '${reportAbout[r.about] ?? 'بلاغ'}، ${day(r.createdAt)}، ${clock(r.createdAt)}',
-                        end: r.open ? const Tag('عند المراجع', tone: Tone.wait) : const Tag('اتقفل', tone: Tone.good)),
+                        note: t('${reportAbout[r.about] ?? 'بلاغ'}، ${day(r.createdAt)}، ${clock(r.createdAt)}', '${reportAbout[r.about] ?? 'Report'}, ${day(r.createdAt)}, ${clock(r.createdAt)}'),
+                        end: r.open ? Tag(t('عند المراجع', 'In review'), tone: Tone.wait) : Tag(t('اتقفل', 'Closed'), tone: Tone.good)),
                 ]),
-              if (blocks.isNotEmpty) Text('محظورين', style: context.text.titleMedium),
+              if (blocks.isNotEmpty) Text(t('محظورين', 'Blocked'), style: context.text.titleMedium),
               for (final b in blocks)
-                Box(title: b.name, trailing: Tag(b.who == 'club' ? 'نادي' : 'مدرب'), children: [
-                  ActionButton('شيل الحظر', () async {
+                Box(title: b.name, trailing: Tag(b.who == 'club' ? t('نادي', 'Club') : t('مدرب', 'Coach')), children: [
+                  ActionButton(t('شيل الحظر', 'Unblock'), () async {
                     final yes = await sure(context,
-                        title: 'تشيل الحظر عن ${b.name}؟',
-                        body: 'هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.',
-                        yes: 'شيل الحظر');
+                        title: t('تشيل الحظر عن ${b.name}؟', 'Unblock ${b.name}?'),
+                        body: t('هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.', "They will be able to see your players' visible cards and send invitations again."),
+                        yes: t('شيل الحظر', 'Unblock'));
                     if (!yes || !context.mounted) return;
                     await context.api.unblock(b.id);
                     await reload();

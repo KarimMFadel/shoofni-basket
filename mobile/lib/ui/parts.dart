@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/labels.dart';
 import 'common.dart' show sure;
 import 'theme.dart';
@@ -20,8 +21,8 @@ class Brand extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Row(textDirection: TextDirection.ltr, children: [
-              Text(appName.substring(0, cut).toUpperCase(), style: head(36, context.look.ink)),
-              if (cut < appName.length) HotText(appName.substring(cut).toUpperCase(), size: 36),
+              Text(appName.substring(0, cut).toUpperCase(), style: wordmark(42, context.look.ink)),
+              if (cut < appName.length) HotText(appName.substring(cut).toUpperCase(), style: wordmark(42)),
             ]),
           ),
         ),
@@ -32,13 +33,14 @@ class Brand extends StatelessWidget {
 
 /// Words in the heat. For 28 and up only, and for one phrase on a screen.
 class HotText extends StatelessWidget {
-  const HotText(this.text, {required this.size, super.key});
+  const HotText(this.text, {required this.style, super.key});
   final String text;
-  final double size;
+  final TextStyle style;
 
   @override
   Widget build(BuildContext context) => ShaderMask(
-      blendMode: BlendMode.srcIn, shaderCallback: context.look.wordHeat.createShader, child: Text(text, style: head(size, Colors.white).copyWith(height: 1.35)));
+      blendMode: BlendMode.srcIn, shaderCallback: (box) => context.look.wordHeat.createShader(box, textDirection: Directionality.of(context)),
+      child: Text(text, style: style.copyWith(color: Colors.white, height: 1.35)));
 }
 
 /// A square with an icon, before a line in a list.
@@ -291,7 +293,7 @@ class KeepTyped extends StatelessWidget {
         onPopInvokedWithResult: (popped, _) async {
           if (popped) return;
           final navigator = Navigator.of(context);
-          if (!typed() || await sure(context, title: 'تخرج من غير حفظ؟', body: 'اللي كتبته هنا هيضيع.', yes: 'اخرج')) navigator.pop();
+          if (!typed() || await sure(context, title: t('تخرج من غير حفظ؟', 'Leave without saving?'), body: t('اللي كتبته هنا هيضيع.', 'What you wrote here will be lost.'), yes: t('اخرج', 'Leave'))) navigator.pop();
         },
         child: child,
       );
@@ -331,8 +333,23 @@ class Choice extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => ChoiceChip(
-      label: Text(text, style: TextStyle(fontWeight: on ? FontWeight.w600 : FontWeight.w400)), selected: on, onSelected: onChanged);
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: on,
+        child: Material( // Not a chip: a chip cuts a long name at its first line.
+          color: on ? context.look.tint : context.look.field,
+          shape: RoundedRectangleBorder(
+              borderRadius: Round.control, side: BorderSide(color: on ? context.look.accent : context.look.border, width: on ? 2 : 1)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onChanged(!on),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Text(text, style: TextStyle(fontSize: 17, height: 1.4, color: context.look.ink, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
+            ),
+          ),
+        ),
+      );
 }
 
 /// A box to tick. The whole line can be pressed.
@@ -424,8 +441,8 @@ class HeightRuler extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(spacing: 18, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, spacing: 6, children: [
-          MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: HotText(ar(height), size: 76)),
-          Text('سم', style: head(24, look.quiet)),
+          MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: HotText(digits(height), style: head(76))),
+          Text(t('سم', 'cm'), style: head(24, look.quiet)),
         ]),
         Expanded(
           child: MediaQuery.withClampedTextScaling(
@@ -453,10 +470,10 @@ class HeightRuler extends StatelessWidget {
                         start: box.maxWidth * at(need) - 60,
                         width: 120,
                         top: 34,
-                        child: Text('المطلوب ${ar(need)}', textAlign: TextAlign.center, style: tagText.copyWith(color: look.ink))),
+                        child: Text(t('المطلوب ${digits(need)}', 'Needed: ${digits(need)}'), textAlign: TextAlign.center, style: tagText.copyWith(color: look.ink))),
                   ] else ...[
-                    PositionedDirectional(start: 0, top: 34, child: Text(ar(low), style: small)),
-                    PositionedDirectional(end: 0, top: 34, child: Text(ar(high), style: small)),
+                    PositionedDirectional(start: 0, top: 34, child: Text(digits(low), style: small)),
+                    PositionedDirectional(end: 0, top: 34, child: Text(digits(high), style: small)),
                   ],
                 ]),
               ),
@@ -509,7 +526,7 @@ class TrimHandle extends RangeSliderThumbShape {
       bool isEnabled = false, bool? isOnTop, TextDirection? textDirection, required SliderThemeData sliderTheme, Thumb? thumb, bool? isPressed}) {
     final box = Rect.fromCenter(center: center, width: 28, height: 60);
     context.canvas
-      ..drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(7)), Paint()..shader = Look.heat.createShader(box))
+      ..drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(7)), Paint()..shader = Look.heat.createShader(box, textDirection: reading))
       ..drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: center, width: 4, height: 24), const Radius.circular(2)),
           Paint()..color = Look.onHeat);
   }

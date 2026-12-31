@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:scouting/data/api.dart';
 import 'package:scouting/data/demo.dart';
 import 'package:scouting/data/labels.dart' as labels;
+import 'package:scouting/data/language.dart';
 import 'package:scouting/data/session.dart';
 import 'package:yaml/yaml.dart';
 
@@ -107,7 +108,7 @@ void main() {
     await api.changePlayer(player.id, {...card, 'height_cm': null});
     expect(() => api.submitPlayer(player.id), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'consent_needed')));
     for (final text in await api.consentTexts()) {
-      await api.grantConsent(player.id, text);
+      await api.grantConsent(player.id, text, language: language.value);
     }
     final video = await api.startVideo(player.id, {
       'size_bytes': 100, 'duration_ms': 5000, 'setting': 'match', 'recorded_on': '2026-12-01', 'jersey': '٧',

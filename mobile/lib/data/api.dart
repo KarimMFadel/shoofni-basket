@@ -10,6 +10,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'language.dart';
+
 import 'package:http/http.dart' as http_;
 
 typedef Json = Map<String, dynamic>;
@@ -110,8 +112,8 @@ class Api {
   Future<void> deletePlayer(String id) => _send('DELETE', '/players/$id');
   Future<void> submitPlayer(String id) => _send('POST', '/players/$id/submit');
   Future<List<ConsentText>> consentTexts() => _list('/consent-texts', ConsentText.read);
-  Future<void> grantConsent(String player, ConsentText text) =>
-      _send('POST', '/players/$player/consents', {'kind': text.kind, 'version': text.version, 'language': 'ar'});
+  Future<void> grantConsent(String player, ConsentText text, {required String language}) =>
+      _send('POST', '/players/$player/consents', {'kind': text.kind, 'version': text.version, 'language': language});
   Future<void> withdrawConsent(String player, String kind) => _send('DELETE', '/players/$player/consents/$kind');
 
   // Video. The upload itself is in uploads.dart.
@@ -174,10 +176,12 @@ class Me {
       : id = j['id'] as String,
         name = j['name'] as String,
         phone = j['phone'] as String,
+        language = j['language'] as String?,
         isReviewer = j['is_reviewer'] as bool,
         verified = j['verified'] as bool,
         mandates = _each(j['mandates'], Mandate.read);
   final String id, name, phone;
+  final String? language; // Null until the person has chosen.
   final bool isReviewer, verified;
   final List<Mandate> mandates;
 
@@ -295,9 +299,10 @@ class ConsentText {
   ConsentText.read(Json j)
       : kind = j['kind'] as String,
         version = j['version'] as int,
-        body = j['body'] as String,
+        body = t(j['body'] as String, j['body_en'] as String),
         validDays = j['valid_days'] as int;
-  final String kind, body;
+  final String kind;
+  final String body; // In the language on the screen when it was read.
   final int version, validDays;
 }
 
@@ -384,7 +389,7 @@ class Invitation {
         clubPhone = (j['club'] as Json)['official_phone'] as String,
         coachName = j['coach_name'] as String,
         confirmedBy = switch (j['confirmed_by']) {
-          {'name': final String name, 'title': final String title} => title.isEmpty ? name : '$name، $title',
+          {'name': final String name, 'title': final String title} => title.isEmpty ? name : t('$name، $title', '$name, $title'),
           _ => null,
         },
         playerId = (j['player'] as Json)['id'] as String,

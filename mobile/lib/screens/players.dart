@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -26,14 +27,14 @@ class PlayersScreen extends StatelessWidget {
 
           if (players.isEmpty) {
             return Empty(
-                title: 'لسه مفيش لاعيبة',
-                body: 'ضيف كارت اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.',
-                action: MainButton(onPressed: add, child: const Text('ضيف لاعب')));
+                title: t('لسه مفيش لاعيبة', 'No players yet'),
+                body: t('ضيف كارت اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.', 'Add a player card: position, height and where they have played. It takes about 3 minutes.'),
+                action: MainButton(onPressed: add, child: Text(t('ضيف لاعب', 'Add a player'))));
           }
           return Screen(children: [
             Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('ضيف لاعب'))),
+                child: OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: Text(t('ضيف لاعب', 'Add a player')))),
             for (final p in players)
               _PlayerRow(p, invitations.where((i) => i.playerId == p.id && i.waitsForMe).firstOrNull, reload),
           ]);
@@ -61,16 +62,16 @@ class _PlayerRow extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(p.firstName, style: context.text.headlineSmall),
-            Text([positions[p.position] ?? p.position, years(ageOn(p.birthDate, DateTime.now())), height(p.heightCm)].join('، '),
+            Text([positions[p.position] ?? p.position, years(ageOn(p.birthDate, DateTime.now())), height(p.heightCm)].join(t('، ', ', ')),
                 style: context.text.bodySmall),
             if (i?.details case final d?)
-              Text('دعوة: ${day(d.startsAt)}، ${clock(d.startsAt)}', style: context.text.titleSmall!.copyWith(fontSize: 16)),
+              Text(t('دعوة: ${day(d.startsAt)}، ${clock(d.startsAt)}', 'Invitation: ${day(d.startsAt)}, ${clock(d.startsAt)}'), style: context.text.titleSmall!.copyWith(fontSize: 16)),
             const SizedBox(height: 6),
             Tag(playerStatuses[p.status] ?? p.status, tone: playerTone(p.status)),
           ]),
         ),
       ]),
-      if (i != null) MainButton(onPressed: go(InvitationScreen(i.id)), child: const Text('شوف الدعوة')),
+      if (i != null) MainButton(onPressed: go(InvitationScreen(i.id)), child: Text(t('شوف الدعوة', 'See invitation'))),
     ]);
   }
 }
@@ -89,7 +90,7 @@ class PlayerLine extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(name, style: context.text.titleMedium),
-            Text([positions[position] ?? position, ...facts].join('، '), style: context.text.bodySmall),
+            Text([positions[position] ?? position, ...facts].join(t('، ', ', ')), style: context.text.bodySmall),
             if (tag != null) Padding(padding: const EdgeInsets.only(top: 8), child: tag),
           ]),
         ),

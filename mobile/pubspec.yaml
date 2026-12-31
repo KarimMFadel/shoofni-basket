@@ -1,7 +1,7 @@
 name: scouting
 description: Basketball scouting for guardians, coaches and club officers.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: ^3.14.4
@@ -36,6 +36,7 @@ flutter:
     - assets/art/
     - assets/fonts/OFL-ibmplexsansarabic.txt
     - assets/fonts/OFL-lalezar.txt
+    - assets/fonts/OFL-bebasneue.txt
   fonts:
     - family: PlexArabic
       fonts:
@@ -43,3 +44,5 @@ flutter:
         - { asset: assets/fonts/IBMPlexSansArabic-SemiBold.ttf, weight: 600 }
     - family: Lalezar
       fonts: [{ asset: assets/fonts/Lalezar-Regular.ttf }]
+    - family: BebasNeue
+      fonts: [{ asset: assets/fonts/BebasNeue-Regular.ttf }]

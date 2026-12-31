@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/demo.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -27,7 +28,7 @@ class _SignInState extends State<SignIn> {
 
   Future<void> _send() async {
     final phone = phoneToWire(_phone.text);
-    if (phone == null) return setState(() => _problem = 'اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨');
+    if (phone == null) return setState(() => _problem = t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678'));
     final code = await context.api.requestCode(phone);
     if (!mounted) return;
     setState(() {
@@ -47,27 +48,27 @@ class _SignInState extends State<SignIn> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(shape: const Border(), actions: const [ModeButton(), SizedBox(width: 12)]),
+        appBar: AppBar(shape: const Border(), actions: const [LanguageButton(), ModeButton(), SizedBox(width: 12)]),
         body: Screen(children: [
           const Brand(),
           const SizedBox(height: 2),
-          Box(title: 'أهلًا بيك', children: context.session.demo ? _demo(context) : _real(context)),
+          Box(title: t('أهلًا بيك', 'Welcome'), children: context.session.demo ? _demo(context) : _real(context)),
           if (!context.session.demo)
-            Text('الحسابات بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.',
+            Text(t('الحسابات بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.', 'Accounts are by invitation only for now. No account? Contact whoever invited you.'),
                 textAlign: TextAlign.center, style: context.text.bodySmall),
         ]),
       );
 
   List<Widget> _demo(BuildContext context) => [
-        const Note('كل البيانات وهمية ومفيش سيرفر.', title: 'نسخة عرض', icon: Icons.info_outline),
-        Text('ادخل كـ', style: context.text.titleSmall),
-        for (final (phone, name, what) in demoPeople) _Role(name: name, what: what, onTap: () => _as(phone)),
+        Note(t('كل البيانات وهمية ومفيش سيرفر.', 'All the data is made up and there is no server.'), title: t('نسخة عرض', 'Demo version'), icon: Icons.info_outline),
+        Text(t('ادخل كـ', 'Sign in as'), style: context.text.titleSmall),
+        for (final (phone, icon, name, what) in demoPeople) _Role(icon: icon, name: name, what: what, onTap: () => _as(phone)),
       ];
 
   List<Widget> _real(BuildContext context) => _sentTo == null
       ? [
-          Text('اكتب رقمك، وهنبعت لك كود من ٦ أرقام.', style: context.text.bodySmall),
-          Labeled('رقم الموبايل',
+          Text(t('اكتب رقمك، وهنبعت لك كود من ٦ أرقام.', "Enter your number and we'll send a 6-digit code."), style: context.text.bodySmall),
+          Labeled(t('رقم الموبايل', 'Mobile number'),
               child: TextField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
@@ -75,14 +76,14 @@ class _SignInState extends State<SignIn> {
                 textAlign: TextAlign.end,
                 autofillHints: const [AutofillHints.telephoneNumber],
                 decoration: InputDecoration(
-                    errorText: _problem, helperText: 'رقمك مش بيظهر لحد من غير موافقتك.'),
+                    errorText: _problem, helperText: t('رقمك مش بيظهر لحد من غير موافقتك.', 'Nobody sees your number without your consent.')),
               )),
-          ActionButton('ابعت لي الكود', _send),
+          ActionButton(t('ابعت لي الكود', 'Send the code'), _send),
         ]
       : [
-          Text('بعتنالك كود على ${ltr(ar(_sentTo))}'),
-          if (_devCode != null) Tag('نسخة تطوير، الكود: ${ar(_devCode)}', tone: Tone.wait),
-          Labeled('الكود',
+          Text(t('بعتنالك كود على ${ltr(digits(_sentTo))}', 'We sent a code to ${ltr(digits(_sentTo))}')),
+          if (_devCode != null) Tag(t('نسخة تطوير، الكود: ${digits(_devCode)}', 'Development version, code: ${digits(_devCode)}'), tone: Tone.wait),
+          Labeled(t('الكود', 'Code'),
               child: TextField(
                 controller: _code,
                 autofocus: true,
@@ -97,13 +98,14 @@ class _SignInState extends State<SignIn> {
               )),
           ListenableBuilder(
               listenable: _code,
-              builder: (_, _) => ActionButton('دخول', _code.text.length == 6 ? _enter : null)),
-          TextButton(onPressed: () => setState(() => _sentTo = null), child: const Text('غيّر الرقم أو اطلب كود جديد')),
+              builder: (_, _) => ActionButton(t('دخول', 'Sign in'), _code.text.length == 6 ? _enter : null)),
+          TextButton(onPressed: () => setState(() => _sentTo = null), child: Text(t('غيّر الرقم أو اطلب كود جديد', 'Change the number or ask for a new code'))),
         ];
 }
 
 class _Role extends StatelessWidget {
-  const _Role({required this.name, required this.what, required this.onTap});
+  const _Role({required this.icon, required this.name, required this.what, required this.onTap});
+  final IconData icon;
   final String name, what;
   final VoidCallback onTap;
 
@@ -111,7 +113,7 @@ class _Role extends StatelessWidget {
   Widget build(BuildContext context) => OutlinedButton(
         onPressed: onTap,
         child: Row(spacing: 14, children: [
-          Icon(switch (name) { 'مدرب' => Icons.search, 'ولي أمر' => Icons.person_outline, _ => Icons.home_work_outlined }, size: 30),
+          Icon(icon, size: 30),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(name, style: head(23, context.look.ink)),

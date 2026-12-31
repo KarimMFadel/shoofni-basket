@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -21,7 +22,6 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  int _tab = 0;
   bool _unread = false;
 
   @override
@@ -41,21 +41,21 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    final me = SessionScope.of(context).me!;
+    final session = SessionScope.of(context), me = session.me!;
     final tabs = [
-      if (me.coaching.isNotEmpty) ('احتياجاتي', Icons.format_list_bulleted, const NeedsScreen()),
-      if (me.mandates.isEmpty) ('لاعيبتي', Icons.badge_outlined, const PlayersScreen()),
-      ('الدعوات', Icons.event_available_outlined, const InvitationsScreen()),
-      ('حسابي', Icons.person_outline, const AccountScreen()),
+      if (me.coaching.isNotEmpty) (t('احتياجاتي', 'My needs'), Icons.format_list_bulleted, NeedsScreen()),
+      if (me.mandates.isEmpty) (t('لاعيبتي', 'My players'), Icons.badge_outlined, PlayersScreen()),
+      (t('الدعوات', 'Invitations'), Icons.event_available_outlined, const InvitationsScreen()),
+      (t('حسابي', 'Account'), Icons.person_outline, const AccountScreen()),
     ];
-    final tab = _tab.clamp(0, tabs.length - 1);
+    final tab = session.tab.clamp(0, tabs.length - 1);
     return Scaffold(
       appBar: AppBar(
         title: Text(tabs[tab].$1),
         actions: [
           const ModeButton(),
           BarButton(
-            tooltip: 'الإشعارات',
+            tooltip: t('الإشعارات', 'Notifications'),
             icon: Icons.notifications_none,
             dot: _unread,
             onPressed: () async {
@@ -73,7 +73,7 @@ class _HomeState extends State<Home> {
         child: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) {
-          setState(() => _tab = i);
+          setState(() => session.tab = i);
           _checkNotices();
         },
         destinations: [for (final (name, icon, _) in tabs) NavigationDestination(icon: Icon(icon), label: name)],
@@ -87,7 +87,7 @@ class NoticesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('الإشعارات')),
+        appBar: AppBar(title: Text(t('الإشعارات', 'Notifications'))),
         body: Loader<List<Notice>>(
           load: (api) async {
             final list = await api.notifications();
@@ -95,14 +95,14 @@ class NoticesScreen extends StatelessWidget {
             return list;
           },
           builder: (context, list, _) => list.isEmpty
-              ? const Empty(title: 'مفيش إشعارات لسه')
+              ? Empty(title: t('مفيش إشعارات لسه', 'No notifications yet'))
               : Screen(children: [
                   LineBox(children: [
                     for (final n in list)
                       LineRow(
                         icon: _icon(n.kind),
-                        title: notices[n.kind] ?? 'فيه جديد في حسابك',
-                        note: '${day(n.createdAt)}، ${clock(n.createdAt)}',
+                        title: notices[n.kind] ?? t('فيه جديد في حسابك', 'There is news in your account'),
+                        note: t('${day(n.createdAt)}، ${clock(n.createdAt)}', '${day(n.createdAt)}, ${clock(n.createdAt)}'),
                         end: n.read_ ? null : CircleAvatar(radius: 5, backgroundColor: context.look.accent),
                         onTap: _target(context, n),
                       ),
@@ -123,7 +123,7 @@ class NoticesScreen extends StatelessWidget {
     try {
       final need = (await context.api.needs()).where((n) => n.id == id && n.open).firstOrNull;
       if (!context.mounted) return;
-      if (need == null) return context.say('الاحتياج ده اتقفل');
+      if (need == null) return context.say(t('الاحتياج ده اتقفل', 'This need is closed'));
       await context.open<void>(CandidatesScreen(need));
     } catch (e) {
       if (context.mounted) context.say(errorText(e));

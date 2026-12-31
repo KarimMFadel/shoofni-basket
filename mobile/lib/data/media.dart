@@ -3,6 +3,8 @@ library;
 
 import 'dart:io';
 
+import 'language.dart';
+
 import 'package:image_picker/image_picker.dart';
 import 'package:light_compressor_v2/light_compressor_v2.dart' as lc;
 import 'package:path_provider/path_provider.dart';
@@ -61,7 +63,7 @@ class Media {
         isMinBitrateCheckEnabled: false, // It would skip short cuts of small files.
         android: lc.AndroidConfig(isSharedStorage: false),
         ios: lc.IOSConfig(saveInGallery: false),
-        background: const lc.BackgroundConfig(notificationTitle: 'بنصغّر الفيديو'),
+        background: lc.BackgroundConfig(notificationTitle: t('بنصغّر الفيديو', 'Making the video smaller')),
         edit: lc.VideoEdit(trimStartMs: from.inMilliseconds, trimEndMs: to.inMilliseconds),
         video: lc.Video(
           videoName: 'clip${DateTime.now().millisecondsSinceEpoch}.mp4',

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -7,7 +8,7 @@ import '../ui/court.dart';
 import '../ui/theme.dart';
 import 'candidate.dart';
 
-String needTitle(Need n) => '${positions[n.position] ?? n.position}، من ${ar(n.minAge)} لـ ${ar(n.maxAge)} سنة';
+String needTitle(Need n) => t('${positions[n.position] ?? n.position}، من ${digits(n.minAge)} لـ ${digits(n.maxAge)} سنة', '${positions[n.position] ?? n.position}, ages ${digits(n.minAge)} to ${digits(n.maxAge)}');
 
 /// What the coach is looking for.
 class NeedsScreen extends StatelessWidget {
@@ -25,14 +26,14 @@ class NeedsScreen extends StatelessWidget {
 
           if (needs.isEmpty) {
             return Empty(
-                title: 'محتاج لاعب في مركز إيه؟',
-                body: 'اكتب المركز والسن، وهتشوف اللاعيبة المناسبين بس.',
-                action: MainButton(onPressed: add, child: const Text('اكتب احتياج')));
+                title: t('محتاج لاعب في مركز إيه؟', 'Which position do you need?'),
+                body: t('اكتب المركز والسن، وهتشوف اللاعيبة المناسبين بس.', 'Write the position and age, and see only the players who fit.'),
+                action: MainButton(onPressed: add, child: Text(t('اكتب احتياج', 'Post a need'))));
           }
           return Screen(children: [
             Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('احتياج جديد'))),
+                child: OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: Text(t('احتياج جديد', 'New need')))),
             for (final n in needs)
               Box(
                   onTap: n.open
@@ -47,12 +48,12 @@ class NeedsScreen extends StatelessWidget {
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(needTitle(n), style: context.text.titleMedium),
-                          Text([categories[n.category], if (n.minHeightCm != null) 'من ${height(n.minHeightCm)}'].nonNulls.join('، '), style: context.text.bodySmall),
+                          Text([categories[n.category], if (n.minHeightCm != null) t('من ${height(n.minHeightCm)}', 'from ${height(n.minHeightCm)}')].nonNulls.join(t('، ', ', ')), style: context.text.bodySmall),
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: n.open
                                 ? replyTag(n)
-                                : const Tag('اتقفل'),
+                                : Tag(t('اتقفل', 'Closed')),
                           ),
                         ]),
                       ),
@@ -90,7 +91,7 @@ class _NeedFormState extends State<NeedForm> {
     final typed = latinDigits(_height.text.trim()), least = int.tryParse(typed);
     setState(() {
       _tried = true;
-      _heightProblem = typed.isNotEmpty && (least == null || least < 100 || least > 240) ? 'اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠' : null;
+      _heightProblem = typed.isNotEmpty && (least == null || least < 100 || least > 240) ? t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240') : null;
     });
     if (_position == null || _category == null || _heightProblem != null) return showProblem(context);
     final navigator = Navigator.of(context);
@@ -109,36 +110,36 @@ class _NeedFormState extends State<NeedForm> {
   Widget build(BuildContext context) {
     final clubs = {for (final m in context.session.me!.coaching) m.clubId: m.clubName};
     return Scaffold(
-      appBar: AppBar(title: const Text('احتياج جديد')),
+      appBar: AppBar(title: Text(t('احتياج جديد', 'New need'))),
       body: Screen(
-        bottom: ActionButton('شوف اللاعيبة المناسبين', _save),
+        bottom: ActionButton(t('شوف اللاعيبة المناسبين', 'See players who fit'), _save),
         children: [
           if (clubs.length > 1)
-            Box(children: [Pick(label: 'النادي', options: clubs, value: _club, onChanged: (v) => setState(() => _club = v!))]),
-          Box(title: 'المركز', children: [
-            Text('دوس على مكانه في الملعب', style: context.text.bodySmall),
+            Box(children: [Pick(label: t('النادي', 'Club'), options: clubs, value: _club, onChanged: (v) => setState(() => _club = v!))]),
+          Box(title: t('المركز', 'Position'), children: [
+            Text(t('دوس على مكانه في الملعب', 'Press the place on the court'), style: context.text.bodySmall),
             CourtPicker(value: _position, onChanged: (v) => setState(() => _position = v)),
-            if (_tried && _position == null) const Problem('اختار المركز على الملعب'),
+            if (_tried && _position == null) Problem(t('اختار المركز على الملعب', 'Choose the position on the court')),
           ]),
-          Box(title: 'السن: من ${ar(_ages.start.round())} لـ ${ar(_ages.end.round())} سنة', children: [
+          Box(title: t('السن: من ${digits(_ages.start.round())} لـ ${digits(_ages.end.round())} سنة', 'Age: ${digits(_ages.start.round())} to ${digits(_ages.end.round())}'), children: [
             RangeSlider(
                 values: _ages,
                 min: 6,
                 max: 17,
                 divisions: 11,
-                labels: RangeLabels(ar(_ages.start.round()), ar(_ages.end.round())),
+                labels: RangeLabels(digits(_ages.start.round()), digits(_ages.end.round())),
                 onChanged: (v) => setState(() => _ages = v)),
-            Pick(label: 'الفئة', options: categories, value: _category, onChanged: (v) => setState(() => _category = v), error: _tried && _category == null ? 'اختار بنين ولا بنات' : null),
+            Pick(label: t('الفئة', 'Category'), options: categories, value: _category, onChanged: (v) => setState(() => _category = v), error: _tried && _category == null ? t('اختار بنين ولا بنات', 'Choose boys or girls') : null),
           ]),
-          Box(title: 'اختياري', children: [
-            Labeled('أقل طول بالسنتي',
+          Box(title: t('اختياري', 'Optional'), children: [
+            Labeled(t('أقل طول بالسنتي', 'Minimum height in cm'),
                 child: TextField(
                     controller: _height,
                     keyboardType: TextInputType.number,
                     style: head(24, context.look.ink),
-                    decoration: const InputDecoration(helperText: 'اللي طوله مش معروف هيظهر برضه'))),
+                    decoration: InputDecoration(helperText: t('اللي طوله مش معروف هيظهر برضه', "Players whose height isn't known still appear")))),
             if (_heightProblem != null) Problem(_heightProblem!),
-            Labeled('ملاحظة ليك',
+            Labeled(t('ملاحظة ليك', 'A note for you'),
                 child: TextField(
                     controller: _note,
                     maxLength: 500,
@@ -159,11 +160,11 @@ class CandidatesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('المناسبين'), actions: [
+        appBar: AppBar(title: Text(t('المناسبين', 'Players who fit')), actions: [
           TextButton(
             onPressed: () async {
               final yes = await sure(context,
-                  title: 'تقفل الاحتياج؟', body: 'مش هتشوف لاعيبته تاني. الدعوات اللي بعتها هتفضل زي ما هي.', yes: 'اقفله');
+                  title: t('تقفل الاحتياج؟', 'Close this need?'), body: t('مش هتشوف لاعيبته تاني. الدعوات اللي بعتها هتفضل زي ما هي.', "You won't see its players again. Invitations you sent stay as they are."), yes: t('اقفله', 'Close it'));
               if (!yes || !context.mounted) return;
               final navigator = Navigator.of(context);
               try {
@@ -173,14 +174,14 @@ class CandidatesScreen extends StatelessWidget {
                 if (context.mounted) context.say(errorText(e));
               }
             },
-            child: const Text('اقفله'),
+            child: Text(t('اقفله', 'Close it')),
           ),
         ]),
         body: Loader<List<Candidate>>(
           load: (api) => api.candidates(need.id),
           builder: (context, all, reload) {
             if (all.isEmpty) {
-              return const Empty(title: 'مفيش لاعيبة مناسبين دلوقتي', body: 'جرّب توسّع السن أو تشيل شرط الطول في احتياج جديد.');
+              return Empty(title: t('مفيش لاعيبة مناسبين دلوقتي', 'No players fit yet'), body: t('جرّب توسّع السن أو تشيل شرط الطول في احتياج جديد.', 'Try a wider age range or no minimum height in a new need.'));
             }
             final waiting = [for (final c in all) if (c.decision == null) c];
             final answered = [for (final c in all) if (c.decision != null) c];
@@ -193,9 +194,9 @@ class CandidatesScreen extends StatelessWidget {
                 Text(needLine(need), style: context.text.bodySmall),
                 replyTag(need),
               ]),
-              if (waiting.isNotEmpty) Text('مستنيين ردك: ${ar(waiting.length)}', style: context.text.titleMedium),
+              if (waiting.isNotEmpty) Text(t('مستنيين ردك: ${digits(waiting.length)}', 'Waiting for your answer: ${digits(waiting.length)}'), style: context.text.titleMedium),
               ...waiting.map(row),
-              if (answered.isNotEmpty) Text('رديت عليهم: ${ar(answered.length)}', style: context.text.titleMedium),
+              if (answered.isNotEmpty) Text(t('رديت عليهم: ${digits(answered.length)}', 'Answered: ${digits(answered.length)}'), style: context.text.titleMedium),
               ...answered.map(row),
             ]);
           },
@@ -204,15 +205,15 @@ class CandidatesScreen extends StatelessWidget {
 }
 
 String needLine(Need n) => [
-      '${positions[n.position] ?? n.position}، ${categories[n.category] ?? n.category}',
-      'من ${ar(n.minAge)} لـ ${ar(n.maxAge)} سنة',
-      if (n.minHeightCm != null) '${height(n.minHeightCm)} أو أكتر',
-    ].join('، ');
+      t('${positions[n.position] ?? n.position}، ${categories[n.category] ?? n.category}', '${positions[n.position] ?? n.position}, ${(categories[n.category] ?? n.category).toLowerCase()}'),
+      t('من ${digits(n.minAge)} لـ ${digits(n.maxAge)} سنة', 'ages ${digits(n.minAge)} to ${digits(n.maxAge)}'),
+      if (n.minHeightCm != null) t('${height(n.minHeightCm)} أو أكتر', '${height(n.minHeightCm)} or taller'),
+    ].join(t('، ', ', '));
 
 Widget replyTag(Need n) => Tag(remaining(n.replyBy), tone: n.replyBy.isBefore(DateTime.now()) ? Tone.bad : Tone.wait);
 
 String clipsLength(PlayerCard c) =>
-    c.videos.isEmpty ? 'لسه مفيش' : minutes(c.videos.fold(Duration.zero, (sum, v) => sum + v.length));
+    c.videos.isEmpty ? t('لسه مفيش', 'None yet') : minutes(c.videos.fold(Duration.zero, (sum, v) => sum + v.length));
 
 /// Position, age and height at a glance. That is what a coach looks for first.
 class _CandidateRow extends StatelessWidget {
@@ -254,22 +255,22 @@ class _CandidateRow extends StatelessWidget {
     final facts = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 IntrinsicHeight(
                   child: Row(children: [
-                    cell('السن', ar(c.age)),
+                    cell(t('السن', 'Age'), digits(c.age)),
                     VerticalDivider(width: 1, color: context.look.line),
-                    cell('الطول', height(c.heightCm)),
+                    cell(t('الطول', 'Height'), height(c.heightCm)),
                   ]),
                 ),
                 const Divider(),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    line('القيد', registrations[c.registration] ?? c.registration),
-                    line('الفيديو', clipsLength(c)),
+                    line(t('القيد', 'Registration'), registrations[c.registration] ?? c.registration),
+                    line(t('الفيديو', 'Video'), clipsLength(c)),
                     const SizedBox(height: 6),
                     if (c.decision != null)
                       decisionTag(c.decision!)
                     else
-                      Text('افتح الكارت',
+                      Text(t('افتح الكارت', 'Open card'),
                           style: tagText.copyWith(
                               fontSize: 16,
                               color: context.look.accent,

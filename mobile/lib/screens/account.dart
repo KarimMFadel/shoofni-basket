@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/labels.dart';
 import '../data/session.dart';
 import '../ui/common.dart';
@@ -23,39 +24,48 @@ class AccountScreen extends StatelessWidget {
         }
       },
       child: Screen(children: [
-        Box(title: me.name, children: [Facts([('الموبايل', ltr(ar(me.phone)))])]),
+        Box(title: me.name, children: [Facts([(t('الموبايل', 'Mobile'), ltr(digits(me.phone)))])]),
         for (final m in me.mandates)
-          Box(title: m.clubName, trailing: Tag(m.active ? 'ساري' : 'مستني مراجعة الهوية', tone: m.active ? Tone.good : Tone.wait), children: [
-            Facts([('الصفة', '${mandateKinds[m.kind] ?? m.kind}، ${m.title}'), ('لحد', shortDate(m.validUntil))]),
+          Box(title: m.clubName, trailing: Tag(m.active ? t('ساري', 'Active') : t('مستني مراجعة الهوية', 'Waiting for the identity check'), tone: m.active ? Tone.good : Tone.wait), children: [
+            Facts([(t('الصفة', 'Role'), t('${mandateKinds[m.kind] ?? m.kind}، ${m.title}', '${mandateKinds[m.kind] ?? m.kind}, ${m.title}')), (t('لحد', 'Until'), shortDate(m.validUntil))]),
           ]),
         if (me.isReviewer)
-          const Box(title: 'المراجعة', children: [Text('مراجعة الكروت والفيديوهات هتبقى من الموقع.')]),
+          Box(title: t('المراجعة', 'Review'), children: [Text(t('مراجعة الكروت والفيديوهات هتبقى من الموقع.', 'Cards and videos will be reviewed on the website.'))]),
         LineBox(children: [
           if (me.mandates.isNotEmpty) // A coach can be a parent too.
             LineRow(
                 icon: Icons.badge_outlined,
-                title: 'ولادي اللاعيبة',
+                title: t('ولادي اللاعيبة', 'My children who play'),
                 end: Icon(Icons.chevron_right, color: context.look.quiet),
-                onTap: () => context.open<void>(Scaffold(appBar: AppBar(title: const Text('لاعيبتي')), body: const PlayersScreen()))),
+                onTap: () => context.open<void>(Scaffold(appBar: AppBar(title: Text(t('لاعيبتي', 'My players'))), body: const PlayersScreen()))),
           LineRow(
               icon: Icons.flag_outlined,
-              title: 'بلاغاتي والحظر',
+              title: t('بلاغاتي والحظر', 'My reports and blocks'),
               end: Icon(Icons.chevron_right, color: context.look.quiet),
               onTap: () => context.open<void>(const MyReportsScreen())),
         ]),
-        Box(children: [Pick(label: 'شكل التطبيق', options: modes, value: mode.value.name, onChanged: (v) => mode.choose(v!))]),
+        Box(children: [Pick(label: t('شكل التطبيق', 'Look'), options: modes, value: mode.value.name, onChanged: (v) => mode.choose(v!)),
+          Pick(
+              label: 'اللغة / Language',
+              options: LanguageChoice.all,
+              value: language.value,
+              onChanged: (v) {
+                language.choose(v!, save: session.api.setLanguage);
+                if (session.demo) session.refreshMe(); // Its made-up names are in both languages.
+              }),
+        ]),
         const SizedBox(height: 8),
-        ActionButton('خروج', session.signOut, main: false),
-        if (!session.demo) ActionButton('خروج من كل الأجهزة', () => session.signOut(everywhere: true), main: false),
-        ActionButton('امسح حسابي', () async {
+        ActionButton(t('خروج', 'Sign out'), session.signOut, main: false),
+        if (!session.demo) ActionButton(t('خروج من كل الأجهزة', 'Sign out on every device'), () => session.signOut(everywhere: true), main: false),
+        ActionButton(t('امسح حسابي', 'Delete my account'), () async {
           final yes = await sure(context,
-              title: 'تمسح حسابك؟',
-              body: 'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده. '
-                    'لو بعت بلاغ قبل كده، بيفضل عند المراجع.',
-              yes: 'امسح كل حاجة');
+              title: t('تمسح حسابك؟', 'Delete your account?'),
+              body: t('هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده. '
+                    'لو بعت بلاغ قبل كده، بيفضل عند المراجع.', "We will delete your account, your players' cards and their videos, and cancel their invitations. This can't be undone. " 'If you sent a report before, it stays with the reviewer.'),
+              yes: t('امسح كل حاجة', 'Delete everything'));
           if (yes) await session.deleteAccount();
         }, main: false, danger: true),
-        Text('نسخة ${ar(appVersion)}', style: context.text.bodySmall, textAlign: TextAlign.center),
+        Text(t('نسخة ${digits(appVersion)}', 'Version ${digits(appVersion)}'), style: context.text.bodySmall, textAlign: TextAlign.center),
       ]),
     );
   }

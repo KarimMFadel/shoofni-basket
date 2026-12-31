@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -21,7 +22,7 @@ class _PlayerFormState extends State<PlayerForm> {
   late final Map<String, TextEditingController> _text = {
     for (final (key, start) in [
       ('first_name', _old?.firstName),
-      ('height', _old?.heightCm == null ? '' : ar(_old!.heightCm)),
+      ('height', _old?.heightCm == null ? '' : digits(_old!.heightCm)),
       ('experience', _old?.experience),
       ('travel', _old?.travel),
       ('strength1', _old?.strengths.elementAtOrNull(0)),
@@ -61,7 +62,7 @@ class _PlayerFormState extends State<PlayerForm> {
       firstDate: DateTime(now.year - 18, now.month, now.day + 1),
       lastDate: DateTime(now.year - 6, now.month, now.day),
       initialDatePickerMode: DatePickerMode.year,
-      helpText: 'تاريخ ميلاد اللاعب',
+      helpText: t('تاريخ ميلاد اللاعب', "The player's date of birth"),
     );
     if (day != null) setState(() => _birth = day);
   }
@@ -70,7 +71,7 @@ class _PlayerFormState extends State<PlayerForm> {
     final ok = _form.currentState!.validate();
     setState(() => _tried = true);
     if (!ok || [_position, _birth, _category, _registration].contains(null)) {
-      context.say('فيه خانات محتاجة تتملي');
+      context.say(t('فيه خانات محتاجة تتملي', 'Some fields still need filling in'));
       return showProblem(context);
     }
     final api = context.api, navigator = Navigator.of(context);
@@ -107,7 +108,7 @@ class _PlayerFormState extends State<PlayerForm> {
             minLines: lines,
             maxLines: lines == 1 ? 1 : 5,
             decoration: InputDecoration(hintText: hint, counterText: ''),
-            validator: needed ? (v) => v!.trim().isEmpty ? 'اكتب $label' : null : null,
+            validator: needed ? (v) => v!.trim().isEmpty ? t('اكتب $label', 'Fill this in') : null : null,
           ));
 
   @override
@@ -118,87 +119,87 @@ class _PlayerFormState extends State<PlayerForm> {
 
   @override
   Widget build(BuildContext context) => KeepTyped(typed: () => _typed, child: Scaffold(
-        appBar: AppBar(title: Text(_old == null ? 'كارت لاعب جديد' : 'تعديل الكارت')),
+        appBar: AppBar(title: Text(_old == null ? t('كارت لاعب جديد', 'New player card') : t('تعديل الكارت', 'Edit card'))),
         body: Form(
           key: _form,
           onChanged: () => _typed = true,
           child: Screen(
-            bottom: ActionButton('احفظ الكارت', _save),
+            bottom: ActionButton(t('احفظ الكارت', 'Save card'), _save),
             children: [
               if (_old?.status == 'published')
-                const Note('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.'),
-              Box(title: 'اللاعب', children: [
-                const Text('الاسم الأول بس. اسم العيلة ما بيتكتبش.'),
-                Text('اللي بتكتبه بيتحفظ عندنا، ومفيش مدرب بيشوفه غير لما توافق على العرض والمراجع يراجعه. تقدر تمسحه في أي وقت.',
+                Note(t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.', 'After any change, the card goes back to the reviewer before coaches can see it again.')),
+              Box(title: t('اللاعب', 'Player'), children: [
+                Text(t('الاسم الأول بس. اسم العيلة ما بيتكتبش.', "First name only. Don't write the family name.")),
+                Text(t('اللي بتكتبه بيتحفظ عندنا، ومفيش مدرب بيشوفه غير لما توافق على العرض والمراجع يراجعه. تقدر تمسحه في أي وقت.', 'We store what you write, and no coach sees it until you agree to show it and the reviewer has checked it. You can delete it at any time.'),
                     style: context.text.bodySmall),
-                _field('first_name', 'الاسم الأول', max: 40, needed: true),
+                _field('first_name', t('الاسم الأول', 'First name'), max: 40, needed: true),
                 PickField(
-                    label: 'تاريخ الميلاد',
+                    label: t('تاريخ الميلاد', 'Date of birth'),
                     value: _birth == null ? null : shortDate(_birth!),
-                    empty: 'اختار التاريخ',
+                    empty: t('اختار التاريخ', 'Choose the date'),
                     icon: Icons.calendar_today_outlined,
                     onTap: _pickBirth,
-                    error: _tried && _birth == null ? 'اختار تاريخ الميلاد' : null),
-                Text('المدرب بيشوف السن بس، مش تاريخ الميلاد.', style: context.text.bodySmall),
-                Pick(label: 'الفئة', options: categories, value: _category, onChanged: (v) => setState(() => _category = v), error: _tried && _category == null ? 'اختار بنين ولا بنات' : null),
+                    error: _tried && _birth == null ? t('اختار تاريخ الميلاد', 'Choose the date of birth') : null),
+                Text(t('المدرب بيشوف السن بس، مش تاريخ الميلاد.', 'Coaches see only the age, not the date of birth.'), style: context.text.bodySmall),
+                Pick(label: t('الفئة', 'Category'), options: categories, value: _category, onChanged: (v) => setState(() => _category = v), error: _tried && _category == null ? t('اختار بنين ولا بنات', 'Choose boys or girls') : null),
               ]),
-              Box(title: 'المركز', children: [
-                Text('دوس على مكانه في الملعب', style: context.text.bodySmall),
+              Box(title: t('المركز', 'Position'), children: [
+                Text(t('دوس على مكانه في الملعب', 'Press the place on the court'), style: context.text.bodySmall),
                 CourtPicker(
                     value: _position,
                     onChanged: (v) => setState(() {
                           _position = v;
                         })),
-                if (_tried && _position == null) const Problem('اختار المركز على الملعب'),
+                if (_tried && _position == null) Problem(t('اختار المركز على الملعب', 'Choose the position on the court')),
                 Pick(
-                    label: 'مركز تاني',
+                    label: t('مركز تاني', 'Second position'),
                     optional: true,
                     options: {...positions}..remove(_position),
                     value: _second,
                     onChanged: (v) => setState(() => _second = v)),
               ]),
-              Box(title: 'الجسم', children: [
+              Box(title: t('الجسم', 'Body'), children: [
                 if (!_heightUnknown)
-                  Labeled('الطول بالسنتي',
+                  Labeled(t('الطول بالسنتي', 'Height in cm'),
                       child: TextFormField(
                     controller: _text['height'],
                     keyboardType: TextInputType.number,
                     style: head(24, context.look.ink),
-                    decoration: const InputDecoration(helperText: 'قيسه النهارده من غير جزمة'),
+                    decoration: InputDecoration(helperText: t('قيسه النهارده من غير جزمة', 'Measure it today, without shoes')),
                     validator: (v) {
                       final n = int.tryParse(latinDigits(v!.trim()));
-                      return n == null || n < 100 || n > 240 ? 'اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠' : null;
+                      return n == null || n < 100 || n > 240 ? t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240') : null;
                     },
                   )),
-                Tick('مش عارف الطول', on: _heightUnknown, onChanged: (v) => setState(() => _heightUnknown = v)),
-                Pick(label: 'الإيد الأساسية', optional: true, options: hands, value: _hand, onChanged: (v) => setState(() => _hand = v)),
+                Tick(t('مش عارف الطول', "I don't know the height"), on: _heightUnknown, onChanged: (v) => setState(() => _heightUnknown = v)),
+                Pick(label: t('الإيد الأساسية', 'Main hand'), optional: true, options: hands, value: _hand, onChanged: (v) => setState(() => _hand = v)),
               ]),
-              Box(title: 'اللعب', children: [
-                _field('experience', 'لعب فين وفي أنهي مواسم', hint: 'مثال: أكاديمية موسمين', max: 500, lines: 2, needed: true),
+              Box(title: t('اللعب', 'Playing'), children: [
+                _field('experience', t('لعب فين وفي أنهي مواسم', 'Where the player has played, and which seasons'), hint: t('مثال: أكاديمية موسمين', 'Example: an academy, two seasons'), max: 500, lines: 2, needed: true),
                 Pick(
-                    label: 'القيد في الاتحاد',
+                    label: t('القيد في الاتحاد', 'Federation registration'),
                     options: registrations,
                     value: _registration,
                     onChanged: (v) => setState(() => _registration = v),
-                    error: _tried && _registration == null ? 'اختار حالة القيد' : null),
-                _field('strength1', 'أقوى حاجة عنده'),
-                _field('strength2', 'تاني أقوى حاجة'),
-                _field('improving', 'حاجة بيشتغل على تحسينها', max: 200),
-                _field('stats', 'إحصائيات (اختياري)', hint: 'الرقم والموسم ومين حسبه', max: 500),
-                Pick(label: 'المعلومات دي من', options: sources, value: _source, onChanged: (v) => setState(() => _source = v)),
+                    error: _tried && _registration == null ? t('اختار حالة القيد', 'Choose the registration') : null),
+                _field('strength1', t('أقوى حاجة عنده', 'Main strength')),
+                _field('strength2', t('تاني أقوى حاجة', 'Second strength')),
+                _field('improving', t('حاجة بيشتغل على تحسينها', 'Something the player is working on'), max: 200),
+                _field('stats', t('إحصائيات (اختياري)', 'Statistics (optional)'), hint: t('الرقم والموسم ومين حسبه', 'The number, the season and who counted it'), max: 500),
+                Pick(label: t('المعلومات دي من', 'This information is from'), options: sources, value: _source, onChanged: (v) => setState(() => _source = v)),
               ]),
-              Box(title: 'المكان والمواعيد', children: [
-                Labeled('المحافظة',
+              Box(title: t('المكان والمواعيد', 'Place and days'), children: [
+                Labeled(t('المحافظة', 'Governorate'),
                     child: DropdownButtonFormField<String>(
-                  initialValue: governorates.contains(_governorate) ? _governorate : null,
+                  initialValue: governorates.containsKey(_governorate) ? _governorate : null,
                   isExpanded: true,
-                  hint: const Text('اختار المحافظة'),
-                  items: [for (final g in governorates) DropdownMenuItem(value: g, child: Text(g))],
+                  hint: Text(t('اختار المحافظة', 'Choose the governorate')),
+                  items: [for (final g in governorates.keys) DropdownMenuItem(value: g, child: Text(placeName(g)))],
                   onChanged: (v) => _governorate = v,
-                  validator: (v) => v == null ? 'اختار المحافظة' : null,
+                  validator: (v) => v == null ? t('اختار المحافظة', 'Choose the governorate') : null,
                 )),
-                _field('travel', 'يقدر يسافر لحد فين', max: 200),
-                Text('الأيام المناسبة للتمرينة', style: context.text.titleSmall),
+                _field('travel', t('يقدر يسافر لحد فين', 'How far can the player travel?'), max: 200),
+                Text(t('الأيام المناسبة للتمرينة', 'Days that suit a tryout'), style: context.text.titleSmall),
                 Wrap(spacing: 10, runSpacing: 10, children: [
                   for (final MapEntry(:key, :value) in days.entries)
                     Choice(value,

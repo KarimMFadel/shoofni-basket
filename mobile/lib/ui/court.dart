@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/labels.dart';
+import '../data/language.dart';
 import 'theme.dart';
 
 /// Where each position stands on a half court 300 wide and 250 high, basket on
@@ -52,9 +53,9 @@ class _HalfCourt extends CustomPainter {
     if (_spots[position] case (final at, final number)) {
       canvas
         ..drawCircle(at, r * 1.6, Paint()..color = look.accent.withValues(alpha: .22))
-        ..drawCircle(at, r, Paint()..shader = Look.heat.createShader(Rect.fromCircle(center: at, radius: r)));
+        ..drawCircle(at, r, Paint()..shader = Look.heat.createShader(Rect.fromCircle(center: at, radius: r), textDirection: reading));
       if (numbered) {
-        final text = TextPainter(text: TextSpan(text: ar(number), style: head(30, Look.onHeat)), textDirection: TextDirection.rtl)
+        final text = TextPainter(text: TextSpan(text: digits(number), style: head(30, Look.onHeat)), textDirection: TextDirection.rtl)
           ..layout();
         text.paint(canvas, at - Offset(text.width / 2, text.height / 2));
         text.dispose();
@@ -163,12 +164,16 @@ class _Spot extends StatelessWidget {
             border: Border.all(color: on ? context.look.ink : context.look.border, width: 2),
             boxShadow: on ? context.look.shine : null,
           ),
-          child: Text(ar(number), style: head(24, on ? Look.onHeat : context.look.ink).copyWith(height: 1.1)),
+          child: Text(digits(number), style: head(24, on ? Look.onHeat : context.look.ink).copyWith(height: 1.1)),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 5),
           decoration: BoxDecoration(color: context.look.card, borderRadius: Round.tag),
-          child: Text(name, maxLines: 1, style: tagText.copyWith(color: context.look.ink, fontSize: small ? 14 : 15, height: 1.45)),
+          child: Text(name,
+              maxLines: t(1, 2),
+              textAlign: TextAlign.center,
+              textWidthBasis: TextWidthBasis.longestLine,
+              style: tagText.copyWith(color: context.look.ink, fontSize: small ? 14 : 15, height: t(1.45, 1.15))),
         ),
       ]);
 }

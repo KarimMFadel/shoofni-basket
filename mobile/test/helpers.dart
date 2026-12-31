@@ -10,6 +10,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scouting/data/api.dart';
 import 'package:scouting/data/demo.dart';
+import 'package:scouting/data/labels.dart';
+import 'package:scouting/data/language.dart';
 import 'package:scouting/data/media.dart';
 import 'package:scouting/data/session.dart';
 import 'package:scouting/main.dart';
@@ -73,6 +75,32 @@ class FakeMedia extends Media {
   Future<File> shrink(File source, Duration from, Duration to, void Function(double) progress) async => source;
 }
 
+/// The English of every fixed Arabic word in the app, read from the code itself.
+final _english = {
+  for (final file in Directory('lib').listSync(recursive: true).whereType<File>())
+    for (final m in RegExp(r'''\bt\(\s*'([^'$]*)',\s*(?:'([^'$]*)'|"([^"$]*)")''').allMatches(file.readAsStringSync())) m[1]!: m[2] ?? m[3]!,
+  ...governorates,
+  ...demoWords,
+};
+
+/// What the screen says for this Arabic, in the language of the test.
+String w(String arabic) {
+  if (!language.english) return arabic;
+  return _english[arabic] ??
+      (RegExp('^[٠-٩:]+\$').hasMatch(arabic) ? latinDigits(arabic) : throw StateError('no English for "$arabic"'));
+}
+
+/// The same test in Arabic and in English.
+void inBoth(String name, Future<void> Function(WidgetTester t) body) {
+  for (final code in LanguageChoice.all.keys) {
+    testWidgets('$name ($code)', (t) async {
+      language.value = code;
+      addTearDown(() => language.value = 'ar');
+      await body(t);
+    });
+  }
+}
+
 late FakePlayer player;
 
 /// Opens the app on made-up data, on a small phone.
@@ -85,6 +113,7 @@ Future<Session> openApp(WidgetTester t, {Size size = const Size(360, 740)}) asyn
   VideoPlayerPlatform.instance = player;
   await t.runAsync(() async {
     await initializeDateFormatting('ar_EG');
+    await initializeDateFormatting('en_GB');
     await loadFonts();
     final codec = await ui.instantiateImageCodec(await File('test/clip_frame.png').readAsBytes());
     player.picture = (await codec.getNextFrame()).image;
@@ -102,7 +131,9 @@ Future<Session> openApp(WidgetTester t, {Size size = const Size(360, 740)}) asyn
 }
 
 extension Hands on WidgetTester {
-  Future<void> choose(String text, {int at = 0}) async {
+  Future<void> choose(String arabic, {int at = 0}) => pressText(w(arabic), at: at);
+
+  Future<void> pressText(String text, {int at = 0}) async {
     final found = find.text(text).hitTestable();
     if (found.evaluate().isEmpty) {
       if (find.text(text, skipOffstage: false).evaluate().isEmpty && find.byType(Dialog).evaluate().isNotEmpty) {
@@ -116,7 +147,8 @@ extension Hands on WidgetTester {
     await pumpAndSettle();
   }
 
-  Future<void> write(String label, String value) async {
+  Future<void> write(String arabic, String value) async {
+    final label = w(arabic);
     final field = find.descendant(of: find.widgetWithText(Labeled, label), matching: find.byType(TextField));
     if (field.hitTestable().evaluate().isEmpty) {
       await scrollUntilVisible(field, 150, scrollable: find.byType(Scrollable).hitTestable().first);
@@ -138,6 +170,14 @@ final _shots = Platform.environment['SHOTS'];
 
 Future<void> shot(WidgetTester t, String name) async {
   expect(t.takeException(), isNull);
+  if (language.english) {
+    final arabic = [
+      for (final w in t.widgetList<Text>(find.byType(Text)))
+        if (w.data case final s? when s.contains(RegExp('[ء-ي]'))) s,
+    ];
+    // Only what a person typed, and the button that says "Arabic".
+    expect(arabic.where((s) => !RegExp('نور|أكاديمية موسم واحد|العربية|اللغة / Language').hasMatch(s)), isEmpty, reason: name);
+  }
   if (_shots == null) return;
   // Shadows are off in tests, and pictures from files load only in real time.
   final images = find.byType(Image).evaluate().toList();
@@ -162,7 +202,7 @@ Future<void> shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await layer.toImage(Offset.zero & t.view.physicalSize);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    await File('$_shots/$name.png').create(recursive: true).then((f) => f.writeAsBytes(bytes!.buffer.asUint8List()));
+    await File('$_shots/${language.value}/$name.png').create(recursive: true).then((f) => f.writeAsBytes(bytes!.buffer.asUint8List()));
   });
   await paint(shadows: false);
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../data/session.dart';
@@ -85,7 +86,7 @@ class _LoaderState<T> extends State<Loader<T>> {
               setState(() => _error = null);
               _load();
             },
-            child: const Text('جرّب تاني')),
+            child: Text(t('جرّب تاني', 'Try again'))),
       );
     }
     return const Center(child: CircularProgressIndicator());
@@ -260,7 +261,7 @@ Future<bool> sure(BuildContext context, {required String title, required String 
         title: Text(title, style: context.text.titleLarge),
         content: Text(body, style: context.text.bodyLarge),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t('رجوع', 'Back'))),
           OutlinedButton(onPressed: () => Navigator.pop(context, true), style: danger(context.look), child: Text(yes)),
         ],
       ),
@@ -334,7 +335,7 @@ class Pick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 9, children: [
-        Text(optional ? '$label (اختياري)' : label, style: context.text.titleSmall),
+        Text(optional ? t('$label (اختياري)', '$label (optional)') : label, style: context.text.titleSmall),
         Wrap(spacing: 10, runSpacing: 10, children: [
           for (final MapEntry(:key, value: text) in options.entries)
             Choice(text, on: value == key, onChanged: (on) => onChanged(on ? key : (optional ? null : key))),
@@ -344,7 +345,7 @@ class Pick extends StatelessWidget {
 }
 
 Future<void> call(BuildContext context, String phone) async {
-  if (!await launchUrl(Uri(scheme: 'tel', path: phone)) && context.mounted) context.say('اتصل على ${ar(phone)}');
+  if (!await launchUrl(Uri(scheme: 'tel', path: phone)) && context.mounted) context.say(t('اتصل على ${digits(phone)}', 'Call ${digits(phone)}'));
 }
 
 /// Phone numbers read from left to right inside Arabic text.

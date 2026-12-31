@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'data/language.dart';
 import 'data/api.dart';
 import 'data/demo.dart';
 import 'data/labels.dart';
@@ -20,7 +21,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await initializeDateFormatting('ar_EG');
+  await initializeDateFormatting('en_GB');
   await mode.load();
+  await language.load();
   final Session session;
   if (apiUrl.isEmpty) {
     final backend = DemoBackend();
@@ -29,7 +32,7 @@ Future<void> main() async {
     final base = Uri.parse(apiUrl), uploads = BackgroundUploads(base);
     await uploads.open();
     session = Session(api: Api(http.Client(), base), uploads: uploads);
-    unawaited(session.media.clear(olderThan: const Duration(days: 1))); // A clip lost with the camera is still picked up.
+    unawaited(session.media.clear(olderThan: Duration(days: 1))); // A clip lost with the camera is still picked up.
   }
   runApp(ScoutingApp(session));
   session.start();
@@ -64,29 +67,30 @@ class _ScoutingAppState extends State<ScoutingApp> {
   Widget build(BuildContext context) => SessionScope(
         session: widget.session,
         child: ListenableBuilder(
-          listenable: Listenable.merge([widget.session, mode]),
-          // A new key drops every open screen when someone signs in or out.
+          listenable: Listenable.merge([widget.session, mode, language]),
+          // A new key drops every open screen when someone signs in or out,
+          // and draws every word again in another language.
           builder: (context, _) => MaterialApp(
-            key: ValueKey((widget.session.stage, widget.session.me?.id)),
+            key: ValueKey((widget.session.stage, widget.session.me?.id, language.value)),
             title: appName,
             debugShowCheckedModeBanner: false,
             theme: theme(Look.light),
             darkTheme: theme(Look.dark),
             themeMode: mode.value,
             builder: (context, child) => AnnotatedRegion(value: overlay(context.look), child: child!),
-            locale: const Locale('ar', 'EG'),
-            supportedLocales: const [Locale('ar', 'EG')],
+            locale: t(Locale('ar', 'EG'), Locale('en', 'GB')),
+            supportedLocales: [Locale('ar', 'EG'), Locale('en', 'GB')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             home: switch (widget.session.stage) {
-              Stage.starting => const Scaffold(body: Center(child: CircularProgressIndicator())),
+              Stage.starting => Scaffold(body: Center(child: CircularProgressIndicator())),
               Stage.offline => Scaffold(
                   body: Empty(
-                      title: 'مفيش اتصال بالسيرفر',
-                      body: 'اتأكد من النت. لو فيه فيديو بيترفع هيكمّل لوحده لما النت يرجع.',
-                      action: MainButton(onPressed: widget.session.start, child: const Text('جرّب تاني')))),
-              Stage.tooOld => const Scaffold(
-                  body: Empty(title: 'النسخة دي قديمة', body: 'نزّل آخر نسخة من التطبيق عشان تكمّل.')),
-              Stage.signedOut => const SignIn(),
+                      title: t('مفيش اتصال بالسيرفر', "Can't reach the server"),
+                      body: t('اتأكد من النت. لو فيه فيديو بيترفع هيكمّل لوحده لما النت يرجع.', 'Check your internet. If a video is uploading, it will carry on by itself when the internet is back.'),
+                      action: MainButton(onPressed: widget.session.start, child: Text(t('جرّب تاني', 'Try again'))))),
+              Stage.tooOld => Scaffold(
+                  body: Empty(title: t('النسخة دي قديمة', 'This version is too old'), body: t('نزّل آخر نسخة من التطبيق عشان تكمّل.', 'Get the newest version of the app to carry on.'))),
+              Stage.signedOut => SignIn(),
               Stage.signedIn => const Home(),
             },
           ),

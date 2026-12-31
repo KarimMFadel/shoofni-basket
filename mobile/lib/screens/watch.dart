@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -84,7 +85,7 @@ class _WatchState extends State<Watch> {
         PlayerFrame(
           player: _player,
           marks: [for (final m in widget.video.moments) m.at],
-          error: _error == null ? null : (_error is ApiError || _error is Offline ? errorText(_error!) : 'الفيديو مش راضي يشتغل'),
+          error: _error == null ? null : (_error is ApiError || _error is Offline ? errorText(_error!) : t('الفيديو مش راضي يشتغل', "The video won't play")),
           retry: () {
             _breaks = 0;
             _open(Duration.zero, play: true);
@@ -92,11 +93,11 @@ class _WatchState extends State<Watch> {
         ),
         if (widget.video.moments.isNotEmpty)
           // Runs with the line above it, from left to right.
-          Wrap(textDirection: TextDirection.ltr, alignment: WrapAlignment.end, spacing: 10, runSpacing: 10, children: [
+          Wrap(textDirection: TextDirection.ltr, alignment: t(WrapAlignment.end, WrapAlignment.start), spacing: 10, runSpacing: 10, children: [
             for (final m in widget.video.moments)
               ActionChip(
                 avatar: Icon(Icons.play_arrow, size: 20, color: context.look.accent),
-                label: Text('${moments[m.kind] ?? m.kind} ${minutes(m.at)}', textDirection: TextDirection.rtl),
+                label: Text('${moments[m.kind] ?? m.kind} ${minutes(m.at)}', textDirection: reading),
                 onPressed: _player == null
                     ? null
                     : () async {
@@ -111,8 +112,8 @@ class _WatchState extends State<Watch> {
                 [
                   settings[widget.video.setting],
                   if (widget.video.recordedOn != null) shortDate(DateTime.parse(widget.video.recordedOn!)),
-                  if (widget.video.jersey.isNotEmpty) 'القميص: ${widget.video.jersey}',
-                ].nonNulls.join('، '),
+                  if (widget.video.jersey.isNotEmpty) t('القميص: ${widget.video.jersey}', 'Shirt: ${widget.video.jersey}'),
+                ].nonNulls.join(t('، ', ', ')),
                 style: context.text.bodySmall),
           ),
           TextButton(
@@ -122,7 +123,7 @@ class _WatchState extends State<Watch> {
                     _sharper = !_sharper;
                     _open(_player!.value.position, play: _player!.value.isPlaying);
                   },
-            child: Text(_sharper ? 'وفّر النت' : 'أوضح'),
+            child: Text(_sharper ? t('وفّر النت', 'Save data') : t('أوضح', 'Sharper')),
           ),
         ]),
       ]);
@@ -154,7 +155,7 @@ class PlayerFrame extends StatelessWidget {
               : Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(error!, style: const TextStyle(color: Colors.white), textAlign: TextAlign.center),
                   if (retry != null)
-                    TextButton(onPressed: retry, style: TextButton.styleFrom(foregroundColor: Colors.white), child: const Text('جرّب تاني')),
+                    TextButton(onPressed: retry, style: TextButton.styleFrom(foregroundColor: Colors.white), child: Text(t('جرّب تاني', 'Try again'))),
                 ]),
         ),
       );
@@ -176,7 +177,7 @@ class PlayerFrame extends StatelessWidget {
                     aspectRatio: v.aspectRatio,
                     child: Semantics(
                       button: true,
-                      label: v.isPlaying ? 'وقّف' : 'شغّل',
+                      label: v.isPlaying ? t('وقّف', 'Pause') : t('شغّل', 'Play'),
                       child: GestureDetector(
                         onTap: () => v.isPlaying ? p.pause() : p.play(),
                         child: Stack(alignment: Alignment.center, children: [

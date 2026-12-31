@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
@@ -17,10 +18,10 @@ class InvitationsScreen extends StatelessWidget {
         builder: (context, all, reload) {
           if (all.isEmpty) {
             return Empty(
-                title: 'مفيش دعوات لسه',
+                title: t('مفيش دعوات لسه', 'No invitations yet'),
                 body: context.session.me!.coaching.isNotEmpty
-                    ? 'لما تختار «أشوفه في تمرينة» للاعب، دعوته هتظهر هنا.'
-                    : 'أي دعوة لتمرينة هتظهر هنا بعد ما النادي يأكدها.');
+                    ? t('لما تختار «أشوفه في تمرينة» للاعب، دعوته هتظهر هنا.', 'When you choose “Invite to a tryout” for a player, the invitation appears here.')
+                    : t('أي دعوة لتمرينة هتظهر هنا بعد ما النادي يأكدها.', 'Any invitation to a tryout appears here once the club confirms it.'));
           }
           final mine = [for (final i in all) if (i.waitsForMe) i];
           final live = [for (final i in all) if (!i.waitsForMe && i.live) i];
@@ -36,14 +37,14 @@ class InvitationsScreen extends StatelessWidget {
                     position: i.playerPosition,
                     facts: [i.clubName],
                     tag: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
-                      if (i.details != null) Text('${day(i.details!.startsAt)}، ${clock(i.details!.startsAt)}'),
-                      Tag(invitationStates[i.state] ?? 'حدّث التطبيق', tone: invitationTone(i.state)),
+                      if (i.details != null) Text(t('${day(i.details!.startsAt)}، ${clock(i.details!.startsAt)}', '${day(i.details!.startsAt)}, ${clock(i.details!.startsAt)}')),
+                      Tag(invitationStates[i.state] ?? t('حدّث التطبيق', 'Update the app'), tone: invitationTone(i.state)),
                     ]),
                   ),
                 ],
               );
           return Screen(children: [
-            for (final (title, list) in [('مستنيين ردك', mine), ('ماشيين', live), ('خلصوا', ended)])
+            for (final (title, list) in [(t('مستنيين ردك', 'Waiting for your answer'), mine), (t('ماشيين', 'In progress'), live), (t('خلصوا', 'Finished'), ended)])
               if (list.isNotEmpty) ...[Text(title, style: context.text.titleMedium), ...list.map(row)],
           ]);
         },
@@ -56,7 +57,7 @@ class InvitationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('دعوة لتمرينة')),
+        appBar: AppBar(title: Text(t('دعوة لتمرينة', 'Invitation to a tryout'))),
         body: Loader<Invitation>(
             load: (api) => api.invitation(id), builder: (context, i, reload) => _InvitationView(i, reload)),
       );
@@ -82,8 +83,8 @@ class _InvitationViewState extends State<_InvitationView> {
     }
   }
 
-  Future<void> _no(String title, Future<Invitation> Function(Api api, String reason) step, {String yes = 'ابعت الاعتذار'}) async {
-    final reason = await askText(context, title: title, hint: 'السبب (اختياري)، والطرف التاني هيشوفه', yes: yes);
+  Future<void> _no(String title, Future<Invitation> Function(Api api, String reason) step, {String? yes}) async {
+    final reason = await askText(context, title: title, hint: t('السبب (اختياري)، والطرف التاني هيشوفه', 'Reason (optional). The other side will see it'), yes: yes ?? t('ابعت الاعتذار', 'Send your answer'));
     if (reason != null && mounted) await _step((api) => step(api, reason));
   }
 
@@ -109,11 +110,11 @@ class _InvitationViewState extends State<_InvitationView> {
           ? null
           : IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
-                Expanded(flex: 5, child: MainButton(onPressed: () => _yes(i, d), child: Text(guardian ? 'موافق إن ${i.playerName} يروح' : 'أكد الدعوة عن النادي', textAlign: TextAlign.center))),
+                Expanded(flex: 5, child: MainButton(onPressed: () => _yes(i, d), child: Text(guardian ? t('موافق إن ${i.playerName} يروح', 'Yes, ${i.playerName} can go') : t('أكد الدعوة عن النادي', 'Confirm for the club'), textAlign: TextAlign.center))),
                 Expanded(
                     flex: 3,
-                    child: ActionButton(guardian ? 'مش موافق' : 'مش هنأكدها',
-                        () => _no(guardian ? 'تعتذر عن الدعوة؟' : 'ترفض الدعوة؟',
+                    child: ActionButton(guardian ? t('مش موافق', 'No') : t('مش هنأكدها', "Won't confirm"),
+                        () => _no(guardian ? t('تعتذر عن الدعوة؟', 'Say no to the invitation?') : t('ترفض الدعوة؟', 'Not confirm the invitation?'),
                             (api, why) => guardian ? api.guardianDecision(i, accept: false, reason: why) : api.clubDecision(i, approve: false, reason: why)),
                         main: false)),
               ]),
@@ -124,68 +125,68 @@ class _InvitationViewState extends State<_InvitationView> {
               name: i.playerName,
               position: i.playerPosition,
               facts: [years(i.playerAge), height(i.playerHeightCm)],
-              tag: Tag(invitationStates[i.state] ?? 'حدّث التطبيق', tone: invitationTone(i.state))),
-          const Divider(),
+              tag: Tag(invitationStates[i.state] ?? t('حدّث التطبيق', 'Update the app'), tone: invitationTone(i.state))),
+          Divider(),
           _steps(i),
           if (i.endReason == 'no_longer_allowed') ...[
             // Only to the guardian. To the others the bare reason would hint at a block.
-            if (guardian) Text('السبب: ${endReasonText(i.endReason)}'),
+            if (guardian) Text(t('السبب: ${endReasonText(i.endReason)}', 'Reason: ${endReasonText(i.endReason)}')),
           ] else if (i.endReason.isNotEmpty)
-            Text('السبب زي ما اتكتب، والنادي ما راجعهوش: ${endReasonText(i.endReason)}'),
+            Text(t('السبب زي ما اتكتب، والنادي ما راجعهوش: ${endReasonText(i.endReason)}', 'Reason as written, not checked by the club: ${endReasonText(i.endReason)}')),
         ]),
         if (d == null)
           switch (i.state) {
-            'awaiting_club' => const Note('الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.',
-                title: 'فيه تفاصيل جديدة والنادي لسه بيأكدها.'),
-            _ => const Note('ما تروحش غير لما تكلّم النادي.', title: 'مفيش تمرينة متأكدة من النادي.', tone: Tone.bad),
+            'awaiting_club' => Note(t('الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.', "The old time is cancelled, so don't go until we send you the confirmation."),
+                title: t('فيه تفاصيل جديدة والنادي لسه بيأكدها.', 'There are new details, and the club has not confirmed them yet.')),
+            _ => Note(t('ما تروحش غير لما تكلّم النادي.', "Don't go before you call the club."), title: t('مفيش تمرينة متأكدة من النادي.', 'The club has not confirmed any tryout.'), tone: Tone.bad),
           }
         else
           Box(children: [
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(guardian ? '${i.clubName} عايز يشوف ${i.playerName}' : i.clubName, style: head(23, context.look.quiet)),
-              Text('${day(d.startsAt)}، ${clock(d.startsAt)}', style: head(29, context.look.ink)),
+              Text(guardian ? t('${i.clubName} عايز يشوف ${i.playerName}', '${i.clubName} wants to see ${i.playerName}') : i.clubName, style: head(23, context.look.quiet)),
+              Text(t('${day(d.startsAt)}، ${clock(d.startsAt)}', '${day(d.startsAt)}, ${clock(d.startsAt)}'), style: head(29, context.look.ink)),
             ]),
             _details(i, d),
           ]),
         // Right under the details: a wrong place or a request for money comes by phone.
         if (guardian)
-          Note('لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.',
-              title: 'اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق.',
-              action: Link('كلّم النادي ${ltr(ar(i.clubPhone))}', () => call(context, i.clubPhone), icon: Icons.call_outlined)),
+          Note(t('لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.', "If someone calls from another number, changes the place or asks for money, don't go. Call the club."),
+              title: t('اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق.', 'Check with the club itself, on its official number, before you say yes.'),
+              action: Link(t('كلّم النادي ${ltr(digits(i.clubPhone))}', 'Call the club ${ltr(digits(i.clubPhone))}'), () => call(context, i.clubPhone), icon: Icons.call_outlined)),
         if (i.as == 'officer' && i.waitsForMe)
-          const Note('راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم اللاعب ويفضل معاه لحد ما يرجع لأهله.',
-              title: 'تأكيدك معناه إن النادي عارف بالتمرينة.', icon: Icons.verified_user_outlined),
+          Note(t('راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم اللاعب ويفضل معاه لحد ما يرجع لأهله.', 'Check the time and place, and that someone will meet the player and stay until the family is back.'),
+              title: t('تأكيدك معناه إن النادي عارف بالتمرينة.', 'Confirming means the club knows about this tryout.'), icon: Icons.verified_user_outlined),
         if (i.needsReleaseCheck && !guardian)
-          const Note('اسأل إذا كان محتاج إذن ناديه.', title: 'اللاعب مقيّد أو مش متأكد من قيده.'),
+          Note(t('اسأل إذا كان محتاج إذن ناديه.', 'Ask if permission from the club is needed.'), title: t('اللاعب مقيّد أو مش متأكد من قيده.', 'The player is registered, or not sure about it.')),
         if (!guardian)
-          Box(title: 'رقم النادي الرسمي', children: [
-            const Text('ده الرقم اللي ولي الأمر بيتأكد منه.'),
+          Box(title: t('رقم النادي الرسمي', "The club's official number"), children: [
+            Text(t('ده الرقم اللي ولي الأمر بيتأكد منه.', 'This is the number the guardian checks with.')),
             OutlinedButton.icon(
                 onPressed: () => call(context, i.clubPhone),
-                icon: const Icon(Icons.call_outlined),
-                label: Text('كلّم النادي ${ltr(ar(i.clubPhone))}')),
+                icon: Icon(Icons.call_outlined),
+                label: Text(t('كلّم النادي ${ltr(digits(i.clubPhone))}', 'Call the club ${ltr(digits(i.clubPhone))}'))),
           ]),
         if (i.guardianPhone != null)
-          Box(title: 'ولي الأمر', children: [
-            const Text('وافق إنك تشوف رقمه عشان التنسيق.'),
+          Box(title: t('ولي الأمر', 'Guardian'), children: [
+            Text(t('وافق إنك تشوف رقمه عشان التنسيق.', 'Agreed that you can see their number to arrange the tryout.')),
             OutlinedButton.icon(
                 onPressed: () => call(context, i.guardianPhone!),
-                icon: const Icon(Icons.call_outlined),
-                label: Text('كلّم ولي الأمر ${ltr(ar(i.guardianPhone))}')),
+                icon: Icon(Icons.call_outlined),
+                label: Text(t('كلّم ولي الأمر ${ltr(digits(i.guardianPhone))}', 'Call the guardian ${ltr(digits(i.guardianPhone))}'))),
           ]),
-        if (guardian) Text('الدعوة مش وعد بالضم، ومفيش حاجة هتحصل من غير موافقتك.', style: context.text.bodySmall),
+        if (guardian) Text(t('الدعوة مش وعد بالضم، ومفيش حاجة هتحصل من غير موافقتك.', 'An invitation is not a promise of a place, and nothing happens without your yes.'), style: context.text.bodySmall),
         if (i.live && i.as == 'coach')
-          ActionButton('غيّر الميعاد أو المكان', () async {
+          ActionButton(t('غيّر الميعاد أو المكان', 'Change the time or place'), () async {
             final changed = await context.open<Invitation>(InviteForm(change: i, playerName: i.playerName));
             if (changed != null) await widget.reload();
           }, main: false),
         if (i.live && !i.waitsForMe)
-          ActionButton('الغي الدعوة',
-              () => _no('تلغي الدعوة؟', (api, why) => api.cancelInvitation(i.id, why), yes: 'الغي الدعوة'), main: false, danger: true),
+          ActionButton(t('الغي الدعوة', 'Cancel the invitation'),
+              () => _no(t('تلغي الدعوة؟', 'Cancel the invitation?'), (api, why) => api.cancelInvitation(i.id, why), yes: t('الغي الدعوة', 'Cancel the invitation')), main: false, danger: true),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final (label, icon, screen) in [
-            ('بلّغ عن مشكلة', Icons.flag_outlined, ReportScreen.invitation(i)),
-            if (guardian) ('احظر المدرب أو النادي', Icons.block, BlockScreen(i)),
+            (t('بلّغ عن مشكلة', 'Report a problem'), Icons.flag_outlined, ReportScreen.invitation(i)),
+            if (guardian) (t('احظر المدرب أو النادي', 'Block the coach or the club'), Icons.block, BlockScreen(i)),
           ])
             Link(label, () async {
               await context.open<void>(screen);
@@ -198,11 +199,11 @@ class _InvitationViewState extends State<_InvitationView> {
 }
 
 Facts _details(Invitation i, InvitationDetails d) => Facts([
-      ('المكان', d.venue),
-      ('هيستلم ${i.playerName}', d.handover),
-      ('تكلفة التمرينة', d.costNote),
-      ('المدرب', i.coachName),
-      ('أكدها عن النادي', i.confirmedBy),
+      (t('المكان', 'Place'), d.venue),
+      (t('هيستلم ${i.playerName}', 'Meets ${i.playerName}'), d.handover),
+      (t('تكلفة التمرينة', 'Cost'), d.costNote),
+      (t('المدرب', 'Coach'), i.coachName),
+      (t('أكدها عن النادي', 'Confirmed for the club by'), i.confirmedBy),
     ]);
 
 class _Confirm extends StatefulWidget {
@@ -222,17 +223,17 @@ class _ConfirmState extends State<_Confirm> {
   Widget build(BuildContext context) {
     final i = widget.invitation, d = widget.details, guardian = i.as == 'guardian';
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-        Text(guardian ? 'راجع قبل ما توافق' : 'راجع قبل ما تأكد', style: context.text.titleLarge),
-        Text('${day(d.startsAt)}، ${clock(d.startsAt)}', style: head(29, context.look.ink)),
+        Text(guardian ? t('راجع قبل ما توافق', 'Check before you say yes') : t('راجع قبل ما تأكد', 'Check before you confirm'), style: context.text.titleLarge),
+        Text(t('${day(d.startsAt)}، ${clock(d.startsAt)}', '${day(d.startsAt)}, ${clock(d.startsAt)}'), style: head(29, context.look.ink)),
         _details(i, d),
         if (guardian) ...[
-          Link('كلّم النادي ${ltr(ar(i.clubPhone))}', () => call(context, i.clubPhone), icon: Icons.call_outlined),
-          Tick('إداري النادي يشوف رقمي عشان ينسّق معايا (اختياري)',
+          Link(t('كلّم النادي ${ltr(digits(i.clubPhone))}', 'Call the club ${ltr(digits(i.clubPhone))}'), () => call(context, i.clubPhone), icon: Icons.call_outlined),
+          Tick(t('إداري النادي يشوف رقمي عشان ينسّق معايا (اختياري)', 'Let the club officer see my number to arrange it (optional)'),
               on: _sharePhone, onChanged: (v) => setState(() => _sharePhone = v)),
         ],
-        ActionButton(guardian ? 'أيوه، ${i.playerName} هيروح' : 'أيوه، النادي بيأكدها', () async {
+        ActionButton(guardian ? t('أيوه، ${i.playerName} هيروح', 'Yes, ${i.playerName} is going') : t('أيوه، النادي بيأكدها', 'Yes, the club confirms'), () async {
           final navigator = Navigator.of(context);
           try {
             await widget.yes(_sharePhone);
@@ -246,18 +247,18 @@ class _ConfirmState extends State<_Confirm> {
 }
 
 Steps _steps(Invitation i) {
-  const club = 'النادي', guardian = 'ولي الأمر';
-  const later = (guardian, 'لسه', Tone.quiet), yes = (club, 'أكد', Tone.good), off = 'اتلغت', new_ = 'حدّث التطبيق';
+  final club = t('النادي', 'Club'), guardian = t('ولي الأمر', 'Guardian');
+  final later = (guardian, t('لسه', 'Not yet'), Tone.quiet), yes = (club, t('أكد', 'Confirmed'), Tone.good), off = t('اتلغت', 'Cancelled'), new_ = t('حدّث التطبيق', 'Update the app');
   return Steps([
-    ('المدرب', 'دعا', Tone.good),
+    (t('المدرب', 'Coach'), t('دعا', 'Invited'), Tone.good),
     ...switch (i.state) {
-      'awaiting_club' => const [(club, 'مستنيين الرد', Tone.wait), later],
-      'awaiting_guardian' => const [yes, (guardian, 'مستنيين الرد', Tone.wait)],
-      'accepted' => const [yes, (guardian, 'وافق', Tone.good)],
-      'club_declined' => const [(club, 'ما أكدش', Tone.bad), later],
-      'guardian_declined' => const [yes, (guardian, 'اعتذر', Tone.bad)],
-      'cancelled' => const [(club, off, Tone.quiet), (guardian, off, Tone.quiet)],
-      _ => const [(club, new_, Tone.quiet), (guardian, new_, Tone.quiet)],
+      'awaiting_club' => [(club, t('مستنيين الرد', 'Waiting'), Tone.wait), later],
+      'awaiting_guardian' => [yes, (guardian, t('مستنيين الرد', 'Waiting'), Tone.wait)],
+      'accepted' => [yes, (guardian, t('وافق', 'Said yes'), Tone.good)],
+      'club_declined' => [(club, t('ما أكدش', 'Not confirmed'), Tone.bad), later],
+      'guardian_declined' => [yes, (guardian, t('اعتذر', 'Said no'), Tone.bad)],
+      'cancelled' => [(club, off, Tone.quiet), (guardian, off, Tone.quiet)],
+      _ => [(club, new_, Tone.quiet), (guardian, new_, Tone.quiet)],
     },
   ]);
 }
@@ -278,7 +279,7 @@ class _InviteFormState extends State<InviteForm> {
   late final _old = widget.change?.details;
   late final _venue = TextEditingController(text: _old?.venue),
       _handover = TextEditingController(text: _old?.handover),
-      _cost = TextEditingController(text: _old?.costNote ?? 'مفيش');
+      _cost = TextEditingController(text: _old?.costNote ?? t('مفيش', 'None'));
   late DateTime? _at = _old?.startsAt;
 
   @override
@@ -296,9 +297,9 @@ class _InviteFormState extends State<InviteForm> {
         initialDate: start.isBefore(now) ? now : start,
         firstDate: now,
         lastDate: now.add(const Duration(days: 120)),
-        helpText: 'يوم التمرينة');
+        helpText: t('يوم التمرينة', 'Day of the tryout'));
     if (date == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(start), helpText: 'الساعة');
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(start), helpText: t('الساعة', 'Time'));
     if (time != null) setState(() => _at = DateTime(date.year, date.month, date.day, time.hour, time.minute));
   }
 
@@ -326,34 +327,34 @@ class _InviteFormState extends State<InviteForm> {
           minLines: 1,
           maxLines: 3,
           decoration: InputDecoration(hintText: hint, counterText: ''),
-          validator: (v) => v!.trim().isEmpty ? 'اكتب $label' : null));
+          validator: (v) => v!.trim().isEmpty ? t('اكتب $label', 'Fill this in') : null));
 
   @override
   Widget build(BuildContext context) => KeepTyped(typed: () => _venue.text != (_old?.venue ?? '') || _handover.text != (_old?.handover ?? '') || _at != _old?.startsAt, child: Scaffold(
-        appBar: AppBar(title: Text(widget.change == null ? 'دعوة ${widget.playerName}' : 'تغيير الدعوة')),
+        appBar: AppBar(title: Text(widget.change == null ? t('دعوة ${widget.playerName}', 'Invite ${widget.playerName}') : t('تغيير الدعوة', 'Change the invitation'))),
         body: Form(
           key: _form,
           child: Screen(
-            bottom: ActionButton(widget.change == null ? 'ابعت الدعوة للنادي' : 'ابعت التغيير للنادي', _send),
+            bottom: ActionButton(widget.change == null ? t('ابعت الدعوة للنادي', 'Send to the club') : t('ابعت التغيير للنادي', 'Send the change to the club'), _send),
             children: [
               if (widget.change != null)
-                const Note('النادي وولي الأمر لازم يوافقوا من تاني.', title: 'أي تغيير بيلغي التأكيد القديم.'),
+                Note(t('النادي وولي الأمر لازم يوافقوا من تاني.', 'The club and the guardian must agree again.'), title: t('أي تغيير بيلغي التأكيد القديم.', 'Any change cancels the earlier confirmation.')),
               Box(children: [
                 PickField(
-                    label: 'الميعاد',
-                    value: _at == null ? null : '${day(_at!)}، ${clock(_at!)}',
-                    empty: 'اختار اليوم والساعة',
+                    label: t('الميعاد', 'Day and time'),
+                    value: _at == null ? null : t('${day(_at!)}، ${clock(_at!)}', '${day(_at!)}, ${clock(_at!)}'),
+                    empty: t('اختار اليوم والساعة', 'Choose the day and time'),
                     icon: Icons.event_outlined,
                     onTap: _when,
-                    error: _tried && _at == null ? 'اختار اليوم والساعة' : null),
-                _field(_venue, 'المكان بالتفصيل', 'مثال: الصالة المغطاة، بوابة ٢'),
-                _field(_handover, 'مين يستلم اللاعب ويسلّمه', 'مثال: إداري السلة عند البوابة'),
-                _field(_cost, 'أي تكلفة على الأسرة', 'مثال: مفيش'),
-                Text('لو فيه أي مبلغ، اكتبه هنا. الأهل لازم يعرفوه قبل ما يوافقوا.', style: context.text.bodySmall),
+                    error: _tried && _at == null ? t('اختار اليوم والساعة', 'Choose the day and time') : null),
+                _field(_venue, t('المكان بالتفصيل', 'Exact place'), t('مثال: الصالة المغطاة، بوابة ٢', 'Example: indoor hall, gate 2')),
+                _field(_handover, t('مين يستلم اللاعب ويسلّمه', 'Who meets the player and hands them back'), t('مثال: إداري السلة عند البوابة', 'Example: the basketball officer at the gate')),
+                _field(_cost, t('أي تكلفة على الأسرة', 'Any cost to the family'), t('مثال: مفيش', 'Example: none')),
+                Text(t('لو فيه أي مبلغ، اكتبه هنا. الأهل لازم يعرفوه قبل ما يوافقوا.', 'Write any amount here. Families must know it before they say yes.'), style: context.text.bodySmall),
               ]),
-              Box(title: 'إيه اللي هيحصل بعد كده', children: [
-                const Steps([('المدرب', 'بيدعو', Tone.wait), ('النادي', 'يأكد', Tone.quiet), ('ولي الأمر', 'يقرر', Tone.quiet)]),
-                Text('الدعوة بتروح لإداري النادي الأول. لما يأكدها، ولي الأمر يشوفها ويقرر.', style: context.text.bodySmall),
+              Box(title: t('إيه اللي هيحصل بعد كده', 'What happens next'), children: [
+                Steps([(t('المدرب', 'Coach'), t('بيدعو', 'Invites'), Tone.wait), (t('النادي', 'Club'), t('يأكد', 'Confirms'), Tone.quiet), (t('ولي الأمر', 'Guardian'), t('يقرر', 'Decides'), Tone.quiet)]),
+                Text(t('الدعوة بتروح لإداري النادي الأول. لما يأكدها، ولي الأمر يشوفها ويقرر.', 'The invitation goes to the club officer first. Once it is confirmed, the guardian sees it and decides.'), style: context.text.bodySmall),
               ]),
             ],
           ),

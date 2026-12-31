@@ -2,11 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
+import 'language.dart';
 import 'media.dart';
 import 'uploads.dart';
 
 /// Must be the version in pubspec.yaml. A test compares them.
-const appVersion = '0.3.0';
+const appVersion = '0.4.0';
 
 enum Stage { starting, offline, tooOld, signedOut, signedIn }
 
@@ -27,6 +28,9 @@ class Session extends ChangeNotifier {
   late Meta meta;
   Me? me;
 
+  /// The open tab. It stays when the language changes and every screen is drawn again.
+  int tab = 0;
+
   static const _store = FlutterSecureStorage(), _owner = 'owner';
 
   Future<void> start() async {
@@ -38,6 +42,7 @@ class Session extends ChangeNotifier {
       if (api.token == null) return _go(Stage.signedOut);
       me = await api.me();
       await _own(me!);
+      await language.follow(me!.language, api.setLanguage);
       _go(Stage.signedIn);
       await uploads.resume();
     } on ApiError catch (e) {
@@ -62,6 +67,7 @@ class Session extends ChangeNotifier {
     if (!demo) await _store.write(key: tokenKey, value: token);
     api.token = token;
     me = person;
+    await language.follow(person.language, api.setLanguage);
     _go(Stage.signedIn);
     await uploads.resume();
   }
@@ -108,6 +114,7 @@ class Session extends ChangeNotifier {
 
   void _go(Stage next) {
     stage = next;
+    tab = 0;
     notifyListeners();
   }
 }

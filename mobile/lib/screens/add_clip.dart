@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../data/media.dart';
@@ -71,7 +72,7 @@ class _AddClipState extends State<AddClip> {
       await next.initialize();
     } catch (_) {
       await next.dispose();
-      if (mounted) context.say('الموبايل مش قادر يقرا الفيديو ده. جرّب واحد تاني.');
+      if (mounted) context.say(t('الموبايل مش قادر يقرا الفيديو ده. جرّب واحد تاني.', "This phone can't read that video. Try another one."));
       return;
     }
     final old = _preview, before = _file;
@@ -100,7 +101,7 @@ class _AddClipState extends State<AddClip> {
   void _mark(String kind) {
     final at = _preview!.value.position;
     if (at.inMilliseconds < _part.start || at.inMilliseconds > _part.end) {
-      return context.say('اللحظة دي بره الجزء اللي اخترته');
+      return context.say(t('اللحظة دي بره الجزء اللي اخترته', 'This moment is outside the part you chose'));
     }
     setState(() => _moments.add(Moment(kind, at)));
   }
@@ -133,10 +134,10 @@ class _AddClipState extends State<AddClip> {
       taken = true;
       await session.uploads.start(id, small);
       await session.media.forget(_file!);
-      if (mounted) context.say('الرفع بدأ. لو النت قطع هيكمّل لوحده.');
+      if (mounted) context.say(t('الرفع بدأ. لو النت قطع هيكمّل لوحده.', 'The upload has started. If the internet drops, it will carry on by itself.'));
       navigator.pop();
     } on MediaError {
-      if (mounted) context.say('الموبايل ما قدرش يجهّز الفيديو ده. جرّب جزء أقصر أو فيديو تاني.');
+      if (mounted) context.say(t('الموبايل ما قدرش يجهّز الفيديو ده. جرّب جزء أقصر أو فيديو تاني.', "This phone couldn't prepare that video. Try a shorter part or another video."));
     } finally {
       if (!taken && small != null && small.path != _file!.path && small.existsSync()) await small.delete();
       if (mounted) setState(() => _shrinking = null);
@@ -149,23 +150,23 @@ class _AddClipState extends State<AddClip> {
     final p = _preview;
     if (p == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('فيديو جديد')),
+        appBar: AppBar(title: Text(t('فيديو جديد', 'New video'))),
         body: Screen(children: [
-          Box(title: 'فاضل ${ar(room)} دقيقة لـ${widget.player.firstName}', children: [
-            for (final tip in const [
-              'من ماتش أحسن من تمرين',
-              'رقم القميص باين، والموبايل بالعرض',
-              'لقطات بالكورة، ومن غيرها، وتسديد',
-              'لو الفيديو طويل، هتختار الجزء اللي يترفع',
+          Box(title: t('فاضل ${digits(room)} دقيقة لـ${widget.player.firstName}', '${digits(room)} left for ${widget.player.firstName}'), children: [
+            for (final tip in [
+              t('من ماتش أحسن من تمرين', 'A game is better than practice'),
+              t('رقم القميص باين، والموبايل بالعرض', 'Shirt number in view, phone held sideways'),
+              t('لقطات بالكورة، ومن غيرها، وتسديد', 'Moments with the ball, off the ball, and shooting'),
+              t('لو الفيديو طويل، هتختار الجزء اللي يترفع', 'If the video is long, you will choose the part to upload'),
             ])
               Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
                 Icon(Icons.check, color: context.look.accent),
                 Expanded(child: Text(tip)),
               ]),
           ]),
-          MainButton(onPressed: () => _pick(camera: false), icon: Icons.video_library_outlined, child: const Text('اختار من الموبايل')),
+          MainButton(onPressed: () => _pick(camera: false), icon: Icons.video_library_outlined, child: Text(t('اختار من الموبايل', 'Choose from this phone'))),
           OutlinedButton.icon(
-              onPressed: () => _pick(camera: true), icon: const Icon(Icons.videocam_outlined), label: const Text('صوّر دلوقتي')),
+              onPressed: () => _pick(camera: true), icon: const Icon(Icons.videocam_outlined), label: Text(t('صوّر دلوقتي', 'Record now'))),
         ]),
       );
     }
@@ -174,19 +175,19 @@ class _AddClipState extends State<AddClip> {
     return PopScope(
       canPop: _shrinking == null,
       child: Scaffold(
-        appBar: AppBar(title: const Text('فيديو جديد')),
+        appBar: AppBar(title: Text(t('فيديو جديد', 'New video'))),
         body: _shrinking != null
             ? Empty(
-                title: 'بنصغّر الفيديو عشان يترفع أسرع',
-                body: 'ده بيوفّر باقة النت. سيب التطبيق مفتوح شوية.',
+                title: t('بنصغّر الفيديو عشان يترفع أسرع', 'Making the video smaller so it uploads faster'),
+                body: t('ده بيوفّر باقة النت. سيب التطبيق مفتوح شوية.', 'This saves your data. Keep the app open for a little while.'),
                 action: LinearProgressIndicator(value: _shrinking! > 0 ? _shrinking : null, minHeight: 6, borderRadius: Round.bar),
               )
             : Screen(
-                bottom: ActionButton('ارفع ${minutes(length)} دقيقة', _send),
+                bottom: ActionButton(t('ارفع ${minutes(length)} دقيقة', 'Upload ${minutes(length)}'), _send),
                 children: [
                   PlayerFrame(player: p),
-                  Box(title: 'الجزء اللي هيترفع', trailing: Tag(minutes(length)), children: [
-                    if (total > _room) Text('الفيديو أطول من المتاح. اختار أحسن $room دقيقة فيه.'),
+                  Box(title: t('الجزء اللي هيترفع', 'Part to upload'), trailing: Tag(minutes(length)), children: [
+                    if (total > _room) Text(t('الفيديو أطول من المتاح. اختار أحسن $room دقيقة فيه.', 'The video is longer than the time left. Choose its best $room.')),
                     Directionality(
                       textDirection: TextDirection.ltr,
                       child: SliderTheme(
@@ -201,8 +202,8 @@ class _AddClipState extends State<AddClip> {
                       )),
                     ),
                   ]),
-                  Box(title: 'علّم اللحظات المهمة', children: [
-                    const Text('شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.'),
+                  Box(title: t('علّم اللحظات المهمة', 'Mark the key moments'), children: [
+                    Text(t('شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.', 'Play the video and press a moment when it comes. The coach can jump straight to it.')),
                     Wrap(spacing: 10, runSpacing: 10, children: [
                       for (final MapEntry(:key, :value) in moments.entries)
                         ActionChip(avatar: const Icon(Icons.add, size: 18), label: Text(value), onPressed: _moments.length < 20 ? () => _mark(key) : null),
@@ -213,21 +214,21 @@ class _AddClipState extends State<AddClip> {
                           InputChip(
                               label: Text('${moments[m.kind]} ${minutes(m.at)}'),
                               backgroundColor: context.look.tint,
-                              deleteButtonTooltipMessage: 'شيل',
+                              deleteButtonTooltipMessage: t('شيل', 'Remove'),
                               onDeleted: () => setState(() => _moments.remove(m))),
                       ]),
                   ]),
-                  Box(title: 'عن الفيديو', children: [
-                    Pick(label: 'ماتش ولا تمرين؟', options: settings, value: _setting, onChanged: (v) => setState(() => _setting = v), error: _tried && _setting == null ? 'اختار ماتش ولا تمرين' : null),
-                    Labeled('رقم القميص ولونه',
+                  Box(title: t('عن الفيديو', 'About the video'), children: [
+                    Pick(label: t('ماتش ولا تمرين؟', 'Game or practice?'), options: settings, value: _setting, onChanged: (v) => setState(() => _setting = v), error: _tried && _setting == null ? t('اختار ماتش ولا تمرين', 'Choose game or practice') : null),
+                    Labeled(t('رقم القميص ولونه', 'Shirt number and colour'),
                         child: TextField(
                             controller: _jersey,
                             maxLength: 60,
-                            decoration: const InputDecoration(hintText: 'مثال: ٧ أزرق', counterText: ''))),
+                            decoration: InputDecoration(hintText: t('مثال: ٧ أزرق', 'Example: 7 blue'), counterText: ''))),
                     PickField(
-                      label: 'اتصوّر إمتى؟ (اختياري)',
+                      label: t('اتصوّر إمتى؟ (اختياري)', 'When was it recorded? (optional)'),
                       value: _recordedOn == null ? null : shortDate(_recordedOn!),
-                      empty: 'اختار التاريخ',
+                      empty: t('اختار التاريخ', 'Choose the date'),
                       icon: Icons.calendar_today_outlined,
                       onTap: () async {
                         final now = DateTime.now();
@@ -237,8 +238,8 @@ class _AddClipState extends State<AddClip> {
                       },
                     ),
                   ]),
-                  Text('الرفع بيكمّل والتطبيق مقفول. لو الموبايل سألك عن الإشعارات، وافق عشان تشوف وصل لفين.', style: context.text.bodySmall),
-                  TextButton(onPressed: () => _pick(camera: false), child: const Text('اختار فيديو تاني')),
+                  Text(t('الرفع بيكمّل والتطبيق مقفول. لو الموبايل سألك عن الإشعارات، وافق عشان تشوف وصل لفين.', 'The upload carries on with the app closed. If the phone asks about notifications, allow them to see how far it has got.'), style: context.text.bodySmall),
+                  TextButton(onPressed: () => _pick(camera: false), child: Text(t('اختار فيديو تاني', 'Choose another video'))),
                 ],
               ),
       ),

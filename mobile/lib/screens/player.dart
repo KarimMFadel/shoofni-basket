@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../data/uploads.dart';
@@ -25,7 +26,7 @@ class PlayerScreen extends StatelessWidget {
 }
 
 extension on Widget {
-  Widget _scaffold() => Scaffold(appBar: AppBar(title: const Text('كارت اللاعب')), body: this);
+  Widget _scaffold() => Scaffold(appBar: AppBar(title: Text(t('كارت اللاعب', 'Player card'))), body: this);
 }
 
 class _PlayerView extends StatefulWidget {
@@ -93,11 +94,11 @@ class _PlayerViewState extends State<_PlayerView> {
   Future<void> _withdraw(String kind) async {
     final show = kind == 'show_profile';
     final yes = await sure(context,
-        title: 'تسحب الموافقة؟',
+        title: t('تسحب الموافقة؟', 'Withdraw consent?'),
         body: show
-            ? 'الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.'
-            : 'المدرب مش هيقدر يسأل عن ${_player.firstName} في ناديه السابق.',
-        yes: 'اسحب الموافقة');
+            ? t('الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.', 'Coaches will stop seeing the card at once, invitations will be cancelled, and the videos will be deleted for good.')
+            : t('المدرب مش هيقدر يسأل عن ${_player.firstName} في ناديه السابق.', "The coach won't be able to ask about ${_player.firstName} at the previous club."),
+        yes: t('اسحب الموافقة', 'Withdraw consent'));
     if (!yes || !mounted) return;
     await context.api.withdrawConsent(_player.id, kind);
     if (show) {
@@ -110,9 +111,9 @@ class _PlayerViewState extends State<_PlayerView> {
 
   Future<void> _delete() async {
     final yes = await sure(context,
-        title: 'تمسح كارت ${_player.firstName}؟',
-        body: 'الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.',
-        yes: 'امسح الكارت');
+        title: t('تمسح كارت ${_player.firstName}؟', "Delete ${_player.firstName}'s card?"),
+        body: t('الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', "The card, videos and invitations will be deleted for good. This can't be undone."),
+        yes: t('امسح الكارت', 'Delete card'));
     if (!yes || !mounted) return;
     final navigator = Navigator.of(context);
     await context.api.deletePlayer(_player.id); // First: without it the clips must stay.
@@ -130,54 +131,54 @@ class _PlayerViewState extends State<_PlayerView> {
     final room = p.videos.where((v) => v.counts).length < meta.maxClips && left.inSeconds >= 1;
     final waiting = p.status == 'draft' || p.status == 'rejected';
     return Screen(
-      bottom: waiting ? ActionButton('ابعت الكارت للمراجعة', _submit) : null,
+      bottom: waiting ? ActionButton(t('ابعت الكارت للمراجعة', 'Send the card for review'), _submit) : null,
       children: [
         PlayerHead(p,
-            lines: ['${years(ageOn(p.birthDate, DateTime.now()))}، ${p.governorate}'],
+            lines: [t('${years(ageOn(p.birthDate, DateTime.now()))}، ${p.governorate}', '${years(ageOn(p.birthDate, DateTime.now()))}, ${placeName(p.governorate)}')],
             tag: Tag(playerStatuses[p.status] ?? p.status, tone: playerTone(p.status))),
         if (p.heightCm != null) HeightRuler(height: p.heightCm!, note: measured(p)),
         if (p.status == 'rejected' && p.reviewNote.isNotEmpty)
-          Note(p.reviewNote, title: 'المراجع كتب:', tone: Tone.bad),
+          Note(p.reviewNote, title: t('المراجع كتب:', 'The reviewer wrote:'), tone: Tone.bad),
         if (p.status == 'draft')
-          const Note('راجعه، وضيف فيديو لو عندك، وابعته.', title: 'المدربين مش شايفين الكارت لسه', icon: Icons.info_outline),
+          Note(t('راجعه، وضيف فيديو لو عندك، وابعته.', 'Check it, add a video if you have one, and send it.'), title: t('المدربين مش شايفين الكارت لسه', "Coaches can't see the card yet"), icon: Icons.info_outline),
         Box(
-          title: 'الفيديو',
-          trailing: Text('${minutes(used)} من ${minutes(Duration(seconds: meta.maxSeconds))}', style: context.text.titleSmall),
+          title: t('الفيديو', 'Video'),
+          trailing: Text(t('${minutes(used)} من ${minutes(Duration(seconds: meta.maxSeconds))}', '${minutes(used)} of ${minutes(Duration(seconds: meta.maxSeconds))}'), style: context.text.titleSmall),
           children: [
             LinearProgressIndicator(
                 value: (used.inMilliseconds / 1000 / meta.maxSeconds).clamp(0, 1),
                 minHeight: 10,
                 borderRadius: Round.bar),
             if (p.videos.isEmpty)
-              Text('لحد ${ar(meta.maxClips)} فيديوهات، مجموعهم ${minutes(Duration(seconds: meta.maxSeconds))} دقيقة. '
-                  'أحسن فيديو من ماتش، ورقم القميص باين.'),
+              Text(t('لحد ${digits(meta.maxClips)} فيديوهات، مجموعهم ${minutes(Duration(seconds: meta.maxSeconds))} دقيقة. '
+                  'أحسن فيديو من ماتش، ورقم القميص باين.', 'Up to ${digits(meta.maxClips)} videos, ${minutes(Duration(seconds: meta.maxSeconds))} in total. ' 'A game video is best, with the shirt number in view.')),
             ListenableBuilder(
               listenable: _uploads,
               builder: (context, _) => Column(children: [
                 for (final v in p.videos) _ClipRow(player: p, video: v, upload: _uploads.of(v.id), changed: widget.reload),
               ]),
             ),
-            if (room) ActionButton('ضيف فيديو', _addClip, main: false, icon: Icons.add),
+            if (room) ActionButton(t('ضيف فيديو', 'Add video'), _addClip, main: false, icon: Icons.add),
           ],
         ),
-        Box(title: 'عن ${p.firstName}', trailing: TextButton(onPressed: () async {
+        Box(title: t('عن ${p.firstName}', 'About ${p.firstName}'), trailing: TextButton(onPressed: () async {
           final saved = await context.open<String>(PlayerForm(player: p));
           if (saved != null) await widget.reload();
-        }, child: const Text('عدّل')), children: [
+        }, child: Text(t('عدّل', 'Edit'))), children: [
           CardFacts(p),
         ]),
-        Box(title: 'موافقتك', children: [
+        Box(title: t('موافقتك', 'Your consent'), children: [
           for (final MapEntry(key: kind, value: title) in consentTitles.entries)
             Row(spacing: 8, children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(title, style: context.text.bodyLarge),
-                  Text(switch (p.consent(kind)) { null => 'مش موافق', final c => 'موافق لحد ${shortDate(c.expiresAt)}' },
+                  Text(switch (p.consent(kind)) { null => t('مش موافق', 'Not agreed'), final c => t('موافق لحد ${shortDate(c.expiresAt)}', 'Agreed until ${shortDate(c.expiresAt)}') },
                       style: context.text.bodySmall),
                 ]),
               ),
               if (p.consent(kind) == null)
-                TextButton(onPressed: () => _agree(kind), child: const Text('اقرا ووافق'))
+                TextButton(onPressed: () => _agree(kind), child: Text(t('اقرا ووافق', 'Read and agree')))
               else
                 TextButton(
                     onPressed: () async {
@@ -188,17 +189,17 @@ class _PlayerViewState extends State<_PlayerView> {
                       }
                     },
                     style: TextButton.styleFrom(foregroundColor: context.look.bad),
-                    child: const Text('اسحب')),
+                    child: Text(t('اسحب', 'Withdraw'))),
             ]),
         ]),
-        ActionButton('امسح الكارت', _delete, main: false, danger: true),
+        ActionButton(t('امسح الكارت', 'Delete card'), _delete, main: false, danger: true),
       ],
     );
   }
 }
 
 String? measured(PlayerCard card) =>
-    card.heightMeasuredOn == null ? null : 'اتقاس في ${month(DateTime.parse(card.heightMeasuredOn!))}';
+    card.heightMeasuredOn == null ? null : t('اتقاس في ${month(DateTime.parse(card.heightMeasuredOn!))}', 'Measured in ${month(DateTime.parse(card.heightMeasuredOn!))}');
 
 class CardFacts extends StatelessWidget {
   const CardFacts(this.card, {this.more = const [], super.key});
@@ -207,18 +208,18 @@ class CardFacts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Facts([
-        ('مركز تاني', positions[card.secondPosition]),
-        if (card.heightCm == null) ('الطول', height(null)),
-        ('الإيد الأساسية', hands[card.dominantHand]),
-        ('لعب فين', card.experience),
-        ('القيد', '${registrations[card.registration] ?? card.registration} (حسب كلامه)'),
-        ('أقوى حاجة', card.strengths.join('، ')),
-        ('بيحسّن', card.improving),
-        ('إحصائيات', card.stats),
-        ('المحافظة', card.governorate),
-        ('يسافر لحد', card.travel),
-        ('أيامه', card.trainingDays.map((d) => days[d] ?? d).join('، ')),
-        ('مصدر الكلام', sources[card.source]),
+        (t('مركز تاني', 'Second position'), positions[card.secondPosition]),
+        if (card.heightCm == null) (t('الطول', 'Height'), height(null)),
+        (t('الإيد الأساسية', 'Main hand'), hands[card.dominantHand]),
+        (t('لعب فين', 'Played at'), card.experience),
+        (t('القيد', 'Registration'), t('${registrations[card.registration] ?? card.registration} (حسب كلامه)', '${registrations[card.registration] ?? card.registration} (not checked)')),
+        (t('أقوى حاجة', 'Strengths'), card.strengths.join(t('، ', ', '))),
+        (t('بيحسّن', 'Working on'), card.improving),
+        (t('إحصائيات', 'Statistics'), card.stats),
+        (t('المحافظة', 'Governorate'), placeName(card.governorate)),
+        (t('يسافر لحد', 'Can travel to'), card.travel),
+        (t('أيامه', 'Days'), card.trainingDays.map((d) => days[d] ?? d).join(t('، ', ', '))),
+        (t('مصدر الكلام', 'Source'), sources[card.source]),
         ...more,
       ]);
 }
@@ -236,16 +237,16 @@ class _ClipRow extends StatelessWidget {
     final String note;
     if (sending && up != null) {
       note = switch (up.failure) {
-        null => up.progress >= .99 ? 'اترفع، وبنتأكد منه' : 'بنرفع ${ar((up.progress * 100).round())}٪',
-        'signed_out' => 'سجّل دخولك من تاني عشان يكمّل',
-        _ => 'الرفع واقف. هيكمّل من مكانه أول ما تفتح التطبيق والنت شغال',
+        null => up.progress >= .99 ? t('اترفع، وبنتأكد منه', 'Uploaded, and we are checking it') : t('بنرفع ${digits((up.progress * 100).round())}٪', 'Uploading ${digits((up.progress * 100).round())}%'),
+        'signed_out' => t('سجّل دخولك من تاني عشان يكمّل', 'Sign in again so it can carry on'),
+        _ => t('الرفع واقف. هيكمّل من مكانه أول ما تفتح التطبيق والنت شغال', 'The upload is paused. It will carry on when the app is open and the internet works'),
       };
     } else if (sending) {
-      note = 'الرفع اتوقف، أو بدأ من موبايل تاني. كمّله من هناك، أو امسحه وارفع تاني.';
+      note = t('الرفع اتوقف، أو بدأ من موبايل تاني. كمّله من هناك، أو امسحه وارفع تاني.', 'The upload stopped, or began on another phone. Carry on there, or delete it and upload again.');
     } else if (video.status == 'failed') {
       note = videoFailureText(video.failure);
     } else if (video.status == 'rejected' && video.failure.isNotEmpty) {
-      note = 'المراجع كتب: ${video.failure}';
+      note = t('المراجع كتب: ${video.failure}', 'The reviewer wrote: ${video.failure}');
     } else {
       note = videoStatuses[video.status] ?? video.status;
     }
@@ -258,10 +259,10 @@ class _ClipRow extends StatelessWidget {
               backgroundColor: context.look.tint,
               foregroundColor: context.look.accent,
               shape: const RoundedRectangleBorder(borderRadius: Round.control)),
-          tooltip: 'شغّل الفيديو',
+          tooltip: t('شغّل الفيديو', 'Play the video'),
           onPressed: video.playable
               ? () => context.open<void>(Scaffold(
-                  appBar: AppBar(title: Text('فيديو ${player.firstName}')),
+                  appBar: AppBar(title: Text(t('فيديو ${player.firstName}', "${player.firstName}'s video"))),
                   body: Screen(children: [Watch(video)])))
               : null,
           icon: video.status == 'processing'
@@ -271,7 +272,7 @@ class _ClipRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${settings[video.setting] ?? 'فيديو'}، ${minutes(video.length)}', style: context.text.bodyLarge),
+            Text(t('${settings[video.setting] ?? 'فيديو'}، ${minutes(video.length)}', '${settings[video.setting] ?? 'Video'}, ${minutes(video.length)}'), style: context.text.bodyLarge),
             if (sending && up != null && up.failure == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -281,10 +282,10 @@ class _ClipRow extends StatelessWidget {
           ]),
         ),
         IconButton(
-          tooltip: 'امسح الفيديو',
+          tooltip: t('امسح الفيديو', 'Delete video'),
           icon: Icon(Icons.delete_outline, color: context.look.quiet),
           onPressed: () async {
-            if (!await sure(context, title: 'تمسح الفيديو؟', body: 'هيتمسح من عندنا نهائي.', yes: 'امسح') || !context.mounted) return;
+            if (!await sure(context, title: t('تمسح الفيديو؟', 'Delete the video?'), body: t('هيتمسح من عندنا نهائي.', 'We will delete it for good.'), yes: t('امسح', 'Delete')) || !context.mounted) return;
             final uploads = context.session.uploads;
             try {
               await context.api.deleteVideo(video.id);
@@ -308,14 +309,14 @@ class ConsentScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(consentTitles[kind]!)),
+        appBar: AppBar(title: FittedBox(fit: BoxFit.scaleDown, child: Text(consentTitles[kind]!))),
         body: Loader<ConsentText>(
           load: (api) async => (await api.consentTexts()).firstWhere((t) => t.kind == kind),
           builder: (context, text, reload) => Screen(
-            bottom: ActionButton('قريت وموافق', () async {
+            bottom: ActionButton(t('قريت وموافق', 'I have read this and agree'), () async {
               final navigator = Navigator.of(context);
               try {
-                await context.api.grantConsent(player.id, text);
+                await context.api.grantConsent(player.id, text, language: language.value);
               } on ApiError catch (e) {
                 if (e.code == 'consent_text_changed') await reload();
                 rethrow;
@@ -323,10 +324,10 @@ class ConsentScreen extends StatelessWidget {
               navigator.pop(true);
             }),
             children: [
-              Box(title: 'بالنيابة عن ${player.firstName}', children: [
+              Box(title: t('بالنيابة عن ${player.firstName}', 'On behalf of ${player.firstName}'), children: [
                 Text(text.body, style: context.text.bodyLarge!.copyWith(height: 1.8)),
               ]),
-              Text('الموافقة سارية ${ar(text.validDays)} يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', style: context.text.bodySmall),
+              Text(t('الموافقة سارية ${digits(text.validDays)} يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', 'Consent lasts ${digits(text.validDays)} days, and you can withdraw it at any time from the player card.'), style: context.text.bodySmall),
             ],
           ),
         ),

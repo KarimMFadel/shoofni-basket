@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scouting/data/api.dart';
+import 'package:scouting/data/language.dart';
 import 'package:scouting/data/session.dart';
 import 'package:scouting/data/uploads.dart';
 import 'package:scouting/screens/add_clip.dart';
@@ -101,60 +102,60 @@ void main() {
     expect(ended.stage, Stage.signedOut);
   });
 
-  testWidgets('an invitation opened on a small phone warns, and asks again before the yes', (t) async {
-    t.platformDispatcher.textScaleFactorTestValue = 1.6;
-    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-    await openApp(t, size: const Size(320, 568));
-    await t.choose('ولي أمر');
-    await t.choose('الدعوات');
-    await t.choose('ياسين');
-    expect(find.textContaining('اتأكد من النادي نفسه'), findsOneWidget);
-    await t.choose('موافق إن ياسين يروح');
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('الصالة المغطاة، بوابة ٢')), findsOneWidget);
-    await shot(t, '28-small-confirm');
-    await t.tapAt(const Offset(20, 20)); // Beside the sheet: that is not a yes.
-    await t.pumpAndSettle();
-    expect(find.text('مستنية ولي الأمر'), findsOneWidget);
-    await t.pump(const Duration(seconds: 20));
+  inBoth('an invitation opened on a small phone warns, and asks again before the yes', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openApp(tester, size: const Size(320, 568));
+    await tester.choose('ولي أمر');
+    await tester.choose('الدعوات');
+    await tester.choose('ياسين');
+    expect(find.textContaining(t('اتأكد من النادي نفسه', 'Check with the club itself')), findsOneWidget);
+    await tester.pressText(t('موافق إن ياسين يروح', 'Yes, Yassin can go'));
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(w('الصالة المغطاة، بوابة ٢'))), findsOneWidget);
+    await shot(tester, '28-small-confirm');
+    await tester.tapAt(const Offset(20, 20)); // Beside the sheet: that is not a yes.
+    await tester.pumpAndSettle();
+    expect(find.text(w('مستنية ولي الأمر')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 20));
   });
 
-  testWidgets('a form shows what is missing, and asks before losing what was typed', (t) async {
-    await openApp(t);
-    await t.choose('ولي أمر');
-    await t.choose('ضيف لاعب');
-    await t.write('الاسم الأول', 'نور');
-    await t.choose('احفظ الكارت');
-    expect(find.text('اختار تاريخ الميلاد'), findsOneWidget);
-    expect(find.text('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠'), findsOneWidget);
-    await t.goBack();
-    expect(find.text('تخرج من غير حفظ؟'), findsOneWidget);
-    await t.choose('رجوع');
+  inBoth('a form shows what is missing, and asks before losing what was typed', (tester) async {
+    await openApp(tester);
+    await tester.choose('ولي أمر');
+    await tester.choose('ضيف لاعب');
+    await tester.write('الاسم الأول', 'نور');
+    await tester.choose('احفظ الكارت');
+    expect(find.text(w('اختار تاريخ الميلاد')), findsOneWidget);
+    expect(find.text(w('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠')), findsOneWidget);
+    await tester.goBack();
+    expect(find.text(w('تخرج من غير حفظ؟')), findsOneWidget);
+    await tester.choose('رجوع');
     expect(find.text('نور'), findsOneWidget);
-    await t.goBack();
-    await t.choose('اخرج');
-    expect(find.text('ياسين'), findsOneWidget);
-    await t.pump(const Duration(seconds: 20));
+    await tester.goBack();
+    await tester.choose('اخرج');
+    expect(find.text(w('ياسين')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 20));
   });
 
-  testWidgets('a moment outside the part that is sent stays out', (t) async {
-    await openApp(t);
-    await t.choose('ولي أمر');
-    await t.choose('ياسين');
-    await t.choose('ضيف فيديو');
-    await t.choose('اختار من الموبايل');
-    final mark = find.widgetWithText(ActionChip, 'تسديد');
-    await t.ensureVisible(mark);
-    await t.pumpAndSettle();
-    await t.tap(mark);
-    await t.pumpAndSettle();
+  inBoth('a moment outside the part that is sent stays out', (tester) async {
+    await openApp(tester);
+    await tester.choose('ولي أمر');
+    await tester.choose('ياسين');
+    await tester.choose('ضيف فيديو');
+    await tester.choose('اختار من الموبايل');
+    final mark = find.widgetWithText(ActionChip, w('تسديد'));
+    await tester.ensureVisible(mark);
+    await tester.pumpAndSettle();
+    await tester.tap(mark);
+    await tester.pumpAndSettle();
     expect(find.byType(InputChip), findsOneWidget);
-    t.widget<RangeSlider>(find.byType(RangeSlider, skipOffstage: false)).onChanged!(const RangeValues(5500, 12000));
-    await t.pumpAndSettle();
+    tester.widget<RangeSlider>(find.byType(RangeSlider, skipOffstage: false)).onChanged!(const RangeValues(5500, 12000));
+    await tester.pumpAndSettle();
     expect(find.byType(InputChip), findsNothing);
-    await t.tap(find.textContaining('ارفع')); // Says what is missing instead of doing nothing.
-    await t.pumpAndSettle();
+    await tester.tap(find.textContaining(t('ارفع', 'Upload'))); // Says what is missing instead of doing nothing.
+    await tester.pumpAndSettle();
     expect(find.byType(Problem), findsOneWidget);
     expect(find.byType(AddClip), findsOneWidget);
-    await t.pump(const Duration(seconds: 20));
+    await tester.pump(const Duration(seconds: 20));
   });
 }

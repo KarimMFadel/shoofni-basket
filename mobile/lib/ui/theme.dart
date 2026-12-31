@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/language.dart';
+
 /// The colours of one mode. The whole look is in this file and in `court.dart`:
 /// change it here, not in the screens. Orange is for the main action and for
 /// what matters most on a screen.
@@ -70,13 +72,13 @@ class Look extends ThemeExtension<Look> {
   final Color good, goodBack, wait, waitBack, bad, badBack;
 
   /// The main button and what matters most, in both modes: orange at the top
-  /// right, where reading starts, and red at the bottom left.
+  /// where reading starts, and red at the bottom where it ends.
   static const heat = LinearGradient(
-      colors: [Color(0xFFFF7315), Color(0xFFEC3A26)], begin: Alignment.topRight, end: Alignment.bottomLeft);
+      colors: [Color(0xFFFF7315), Color(0xFFEC3A26)], begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd);
   static const onHeat = Color(0xFF0B0705);
 
   /// For words of 28 and up. Smaller ones would be hard to read.
-  LinearGradient get wordHeat => LinearGradient(colors: [wordFrom, wordTo], begin: Alignment.centerRight, end: Alignment.centerLeft);
+  LinearGradient get wordHeat => LinearGradient(colors: [wordFrom, wordTo], begin: AlignmentDirectional.centerStart, end: AlignmentDirectional.centerEnd);
 
   /// One plain shadow, no blur filter, so it costs a cheap phone nothing.
   List<BoxShadow> get shine => [BoxShadow(color: glow, offset: const Offset(0, 6), blurRadius: 24)];
@@ -103,8 +105,18 @@ const body = 'PlexArabic';
 
 /// Headings, names and big numbers. The font has one weight: a bold on top of it
 /// is drawn by the phone, and looks broken.
-TextStyle head(double size, [Color? color]) =>
-    TextStyle(fontFamily: 'Lalezar', fontSize: size, fontWeight: FontWeight.w400, height: 1.3, color: color);
+/// English has its own narrow font, so it is drawn larger. A name typed in Arabic
+/// stays in Lalezar there.
+TextStyle head(double size, [Color? color]) => language.english
+    ? wordmark(size * 1.12, color).copyWith(height: 1.2)
+    : TextStyle(fontFamily: 'Lalezar', fontSize: size, fontWeight: FontWeight.w400, height: 1.3, color: color);
+
+/// The name of the app looks the same in both languages.
+TextStyle wordmark(double size, [Color? color]) => TextStyle(
+    fontFamily: 'BebasNeue', fontFamilyFallback: const ['Lalezar'], fontSize: size, letterSpacing: size * .015, fontWeight: FontWeight.w400, color: color);
+
+/// For gradients drawn by hand, which don't know which way the page reads.
+TextDirection get reading => t(TextDirection.rtl, TextDirection.ltr);
 
 /// Short words on tags, on the court and under icons.
 const tagText = TextStyle(fontFamily: body, fontSize: 15, height: 1.5, fontWeight: FontWeight.w600);
