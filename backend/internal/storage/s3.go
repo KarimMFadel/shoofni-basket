@@ -188,3 +188,12 @@ func (s *S3) EnsureBucket(ctx context.Context) error {
 	}
 	return err
 }
+
+// DropBucket is for tests: it removes the bucket and all it holds.
+func (s *S3) DropBucket(ctx context.Context) error {
+	if err := s.DeletePrefix(ctx, ""); err != nil {
+		return err
+	}
+	_, err := s.client.DeleteBucket(ctx, &s3.DeleteBucketInput{Bucket: &s.bucket})
+	return err
+}

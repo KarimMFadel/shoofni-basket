@@ -115,13 +115,20 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	// Its own bucket too: copied databases share player ids, so in one bucket
+	// erasing a player in one test would erase another test's files.
 	store := storage.New(storage.Config{
-		Endpoint: setting("TEST_S3_ENDPOINT", "http://localhost:8333"), Region: "auto", Bucket: "test",
+		Endpoint: setting("TEST_S3_ENDPOINT", "http://localhost:8333"), Region: "auto", Bucket: strings.ReplaceAll(name, "_", "-"),
 		AccessKey: setting("TEST_S3_ACCESS_KEY", "dev"), SecretKey: setting("TEST_S3_SECRET_KEY", "devsecret"),
 	})
 	if err := store.EnsureBucket(ctx); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := store.DropBucket(ctx); err != nil {
+			t.Error(err)
+		}
+	})
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 	work, err := jobs.New(jobs.Deps{Pool: pool, Store: store, Log: log, MaxPlayerTime: 10 * time.Second})
 	if err != nil {
