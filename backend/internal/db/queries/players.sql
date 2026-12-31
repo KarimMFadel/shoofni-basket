@@ -1,30 +1,34 @@
 -- name: InsertPlayer :one
 INSERT INTO players (guardian_id, first_name, birth_date, category, position, second_position, height_cm,
     height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days,
-    strengths, improving, stats, source)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+    strengths, improving, stats, source, player_user_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 RETURNING *;
 
 -- name: UpdatePlayer :one
 -- An edited card goes back to the reviewer before coaches see it again.
-UPDATE players SET first_name = $3, birth_date = $4, category = $5, position = $6, second_position = $7,
-    height_cm = $8, height_measured_on = $9, dominant_hand = $10, experience = $11, registration = $12,
-    governorate = $13, travel = $14, training_days = $15, strengths = $16, improving = $17, stats = $18,
-    source = $19, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END,
+UPDATE players SET first_name = $2, birth_date = $3, category = $4, position = $5, second_position = $6,
+    height_cm = $7, height_measured_on = $8, dominant_hand = $9, experience = $10, registration = $11,
+    governorate = $12, travel = $13, training_days = $14, strengths = $15, improving = $16, stats = $17,
+    source = $18, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END,
     revision = revision + 1, updated_at = now()
-WHERE id = $1 AND guardian_id = $2 RETURNING *;
+WHERE id = $1 RETURNING *;
 
--- name: PlayersOfGuardian :many
-SELECT * FROM players WHERE guardian_id = $1 ORDER BY id;
+-- name: PlayersOf :many
+-- A guardian's players, or a player's own card.
+SELECT * FROM players WHERE @who::uuid IN (guardian_id, player_user_id) ORDER BY id;
 
--- name: LockPlayersOfGuardian :many
-SELECT id FROM players WHERE guardian_id = $1 ORDER BY id FOR NO KEY UPDATE;
+-- name: MyPlayers :many
+SELECT * FROM players p WHERE @who::uuid IN (p.guardian_id, p.player_user_id) AND is_family(@who, p.guardian_id, p.player_user_id) ORDER BY p.id;
 
--- name: PlayerOfGuardian :one
-SELECT * FROM players WHERE id = $1 AND guardian_id = $2;
+-- name: LockPlayersOf :many
+SELECT id FROM players WHERE @who::uuid IN (guardian_id, player_user_id) ORDER BY id FOR NO KEY UPDATE;
 
--- name: LockPlayerOfGuardian :one
-SELECT * FROM players WHERE id = $1 AND guardian_id = $2 FOR NO KEY UPDATE;
+-- name: MyPlayer :one
+SELECT * FROM players p WHERE p.id = @id AND is_family(@who, p.guardian_id, p.player_user_id);
+
+-- name: LockMyPlayer :one
+SELECT * FROM players p WHERE p.id = @id AND is_family(@who, p.guardian_id, p.player_user_id) FOR NO KEY UPDATE;
 
 -- name: LockPlayer :one
 SELECT * FROM players WHERE id = $1 FOR NO KEY UPDATE;
@@ -33,34 +37,48 @@ SELECT * FROM players WHERE id = $1 FOR NO KEY UPDATE;
 SELECT * FROM players WHERE id = $1;
 
 -- name: DeletePlayer :execrows
-DELETE FROM players WHERE id = $1 AND guardian_id = $2;
+DELETE FROM players WHERE id = $1;
 
 -- name: SetPlayerStatus :execrows
 UPDATE players SET status = @status, review_note = @review_note, updated_at = now()
 WHERE id = @id AND status = ANY(@from_status::text[]);
 
 -- name: PlayersInReview :many
-SELECT * FROM players WHERE status = 'in_review' ORDER BY updated_at LIMIT 100;
+SELECT sqlc.embed(p), g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, (g.verified_at IS NOT NULL)::bool AS guardian_checked,
+    coalesce(a.relation, '')::text AS relation
+FROM players p JOIN users g ON g.id = p.guardian_id LEFT JOIN player_accounts a ON a.id = p.player_user_id
+WHERE p.status = 'in_review' ORDER BY p.updated_at LIMIT 100;
 
 -- name: CurrentConsentTexts :many
 SELECT DISTINCT ON (kind) * FROM consent_texts ORDER BY kind, version DESC;
 
+-- name: GrantOpenAccount :one
+INSERT INTO consents (account_id, kind, version, language, granted_by, expires_at)
+SELECT @account_id::uuid, t.kind, t.version, @language, @granted_by, now() + make_interval(days => t.valid_days)
+FROM consent_texts t
+WHERE t.kind = 'open_account' AND t.version = @version
+  AND t.version = (SELECT max(version) FROM consent_texts l WHERE l.kind = t.kind)
+RETURNING *;
+
+-- name: WithdrawOpenAccount :exec
+UPDATE consents SET withdrawn_at = now() WHERE account_id = @account_id::uuid AND withdrawn_at IS NULL;
+
 -- name: GrantConsent :one
 INSERT INTO consents (player_id, kind, version, language, granted_by, expires_at)
-SELECT @player_id, t.kind, t.version, @language, @granted_by, now() + make_interval(days => t.valid_days)
+SELECT @player_id::uuid, t.kind, t.version, @language, @granted_by, now() + make_interval(days => t.valid_days)
 FROM consent_texts t
 WHERE t.kind = @kind AND t.version = @version
   AND t.version = (SELECT max(version) FROM consent_texts l WHERE l.kind = t.kind)
 RETURNING *;
 
 -- name: WithdrawConsent :execrows
-UPDATE consents SET withdrawn_at = now() WHERE player_id = $1 AND kind = $2 AND withdrawn_at IS NULL;
+UPDATE consents SET withdrawn_at = now() WHERE player_id = @player_id::uuid AND kind = @kind AND withdrawn_at IS NULL;
 
 -- name: ConsentsOfPlayer :many
-SELECT * FROM consents WHERE player_id = $1 ORDER BY id DESC;
+SELECT * FROM consents WHERE player_id = @player_id::uuid ORDER BY id DESC;
 
 -- name: HasConsent :one
-SELECT EXISTS (SELECT 1 FROM consents WHERE player_id = $1 AND kind = $2 AND withdrawn_at IS NULL AND expires_at > now());
+SELECT EXISTS (SELECT 1 FROM consents WHERE player_id = @player_id::uuid AND kind = @kind AND withdrawn_at IS NULL AND expires_at > now());
 
 -- name: InsertVideo :one
 INSERT INTO videos (id, player_id, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments)
@@ -79,8 +97,8 @@ SELECT * FROM videos WHERE player_id = ANY(@player_ids::uuid[]) AND status = 'ap
 -- name: Video :one
 SELECT * FROM videos WHERE id = $1;
 
--- name: VideoOfGuardian :one
-SELECT v.* FROM videos v JOIN players p ON p.id = v.player_id WHERE v.id = $1 AND p.guardian_id = $2;
+-- name: MyVideo :one
+SELECT v.* FROM videos v JOIN players p ON p.id = v.player_id WHERE v.id = @id AND is_family(@who, p.guardian_id, p.player_user_id);
 
 -- name: SetVideoStatus :execrows
 UPDATE videos SET status = @status, failure = @failure WHERE id = @id AND status = ANY(@from_status::text[]);

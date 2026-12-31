@@ -111,7 +111,7 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 	}
 
 	// Ask storage before the transaction, so slow storage can't hold the database.
-	if _, err := s.q.PlayerOfGuardian(ctx, db.PlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID}); err != nil {
+	if _, err := s.q.MyPlayer(ctx, db.MyPlayerParams{ID: in.ID, Who: me.ID}); err != nil {
 		return nil, err
 	}
 	id := uuid.NewV7()
@@ -123,7 +123,8 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 	var v db.Video
 	err = s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
 		// The lock keeps two uploads started together inside the limit.
-		if _, err := q.LockPlayerOfGuardian(ctx, db.LockPlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID}); err != nil {
+		p, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
+		if err != nil {
 			return err
 		}
 		earlier, err := in.made(ctx, q, me.ID, "video", []any{in.ID, in.Body})
@@ -131,12 +132,20 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 			return err
 		}
 		if earlier != nil {
-			v, err = q.VideoOfGuardian(ctx, db.VideoOfGuardianParams{ID: *earlier, GuardianID: me.ID})
+			v, err = q.MyVideo(ctx, db.MyVideoParams{ID: *earlier, Who: me.ID})
 			return err
 		}
 		agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: in.ID, Kind: "show_profile"})
 		if err != nil {
 			return err
+		}
+		// open_account already covers keeping the clips of a player who signed up.
+		if !agreed && p.PlayerUserID != nil {
+			state, err := q.AccountState(ctx, *p.PlayerUserID)
+			if err != nil {
+				return err
+			}
+			agreed = state == "open"
 		}
 		if !agreed {
 			return conflict("consent_needed", "the guardian must agree to show the profile first")
@@ -172,7 +181,7 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 }
 
 func (s *Server) getUpload(ctx context.Context, me db.User, in *ByID) (*Out[Upload], error) {
-	v, err := s.q.VideoOfGuardian(ctx, db.VideoOfGuardianParams{ID: in.ID, GuardianID: me.ID})
+	v, err := s.q.MyVideo(ctx, db.MyVideoParams{ID: in.ID, Who: me.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +224,7 @@ func (s *Server) showUpload(ctx context.Context, v db.Video) (*Out[Upload], erro
 }
 
 func (s *Server) completeVideo(ctx context.Context, me db.User, in *ByID) (*Out[Video], error) {
-	v, err := s.q.VideoOfGuardian(ctx, db.VideoOfGuardianParams{ID: in.ID, GuardianID: me.ID})
+	v, err := s.q.MyVideo(ctx, db.MyVideoParams{ID: in.ID, Who: me.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +286,7 @@ func (s *Server) completeVideo(ctx context.Context, me db.User, in *ByID) (*Out[
 
 func (s *Server) deleteVideo(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
-		v, err := q.VideoOfGuardian(ctx, db.VideoOfGuardianParams{ID: in.ID, GuardianID: me.ID})
+		v, err := q.MyVideo(ctx, db.MyVideoParams{ID: in.ID, Who: me.ID})
 		if err != nil {
 			return err
 		}
@@ -315,7 +324,7 @@ func (s *Server) mayWatch(ctx context.Context, me db.User, v db.Video) error {
 	if actsAsReviewer(ctx, me) {
 		return nil
 	}
-	_, err := s.q.VideoOfGuardian(ctx, db.VideoOfGuardianParams{ID: v.ID, GuardianID: me.ID})
+	_, err := s.q.MyVideo(ctx, db.MyVideoParams{ID: v.ID, Who: me.ID})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}

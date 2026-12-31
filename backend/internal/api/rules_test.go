@@ -22,7 +22,7 @@ import (
 func TestFirstPasskeyOutsideDevelopment(t *testing.T) {
 	w := newWorld(t)
 	d := w.signInWithCodeOnly(seed.Reviewer)
-	h, err := api.New(api.Config{CodesPerAddress: 60, WebOrigins: []string{webOrigin}}, w.pool, w.store, nil, noSender{}, slog.New(slog.DiscardHandler))
+	h, err := api.New(api.Config{CodesPerAddress: 60, WebOrigins: []string{webOrigin}}, w.pool, w.store, nil, &phones{}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

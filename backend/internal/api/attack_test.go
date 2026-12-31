@@ -557,7 +557,7 @@ func TestStorageThatHangs(t *testing.T) {
 	}()
 	hung := storage.New(storage.Config{Endpoint: "http://" + l.Addr().String(), Region: "auto", Bucket: "b", AccessKey: "a", SecretKey: "b"})
 	h, err := api.New(api.Config{Dev: true, MaxClips: 3, MaxPlayerSeconds: 10, MaxUploadBytes: 1 << 20, CodesPerAddress: 20, WebOrigins: []string{webOrigin}},
-		w.pool, hung, nil, noSender{}, slog.New(slog.DiscardHandler))
+		w.pool, hung, nil, &phones{}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -641,11 +641,13 @@ func TestStrangerCannotUseUpMyCodes(t *testing.T) {
 
 type slowSender struct{ sent chan string }
 
-func (s slowSender) SendCode(_ context.Context, phone, _, _ string) error {
+func (s slowSender) SendCode(_ context.Context, _, phone, _, _ string) error {
 	time.Sleep(500 * time.Millisecond)
 	s.sent <- phone
 	return nil
 }
+
+func (s slowSender) SendText(context.Context, string, string) error { return nil }
 
 func TestAnswerTimeDoesNotTellWhoHasAnAccount(t *testing.T) {
 	w := newWorld(t)

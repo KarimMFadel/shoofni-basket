@@ -39,7 +39,7 @@ func TestConsentKeepsTheLanguageThatWasRead(t *testing.T) {
 	}
 	guardian.do("GET", "/consent-texts", nil, 200, &texts)
 	arabic := regexp.MustCompile(`\p{Arabic}`)
-	if len(texts) != 2 {
+	if len(texts) != 3 {
 		t.Fatalf("got %d texts", len(texts))
 	}
 	for _, c := range texts {

@@ -98,6 +98,18 @@ With `SHOTS=folder` it also saves pictures of the screens.
   invitation is then cancelled. The guardian learns who ended it, never the club's free text.
 - Withdrawing the consent hides the card, cancels invitations and erases the videos. A block, a
   suspension and a consent that ran out also take the player off the club's side of an invitation.
+- A player of 13 to 17 can sign up alone. The account waits for the guardian, who gets a link in two
+  ways: a message from us, and one the player shares. The link reads a first name and an age, and
+  declines. Approving always needs a code sent to the guardian's own phone.
+- After that, coaches see the card only once the guardian agreed a second time (`show_profile`) and a
+  reviewer called them and recorded it. The player edits the card and clips, and reads invitations
+  without phones. Consents, answers and blocks are the guardian's.
+- An approval waits for a reviewer when the guardian is a coach, officer or reviewer, has more than 4
+  players, or approved in the browser or session the player signed up in. The guardian's own club never
+  sees the player.
+- No answer in 7 days, a no, or a cancel erases the player's account at once. A keyed hash of the phones
+  stays for 7 days, or 90 after a no, to limit messages. Withdrawing `open_account` erases the account,
+  the card and the clips.
 - An invitation is over at its start time: nothing can be answered or changed. The shared phone
   goes a day later.
 - The reviewer's yes names the revision of the card they read. An edit since then is refused.
@@ -128,12 +140,18 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `MAX_UPLOAD_MB` | 200 | One clip, as uploaded |
 | `REPLY_HOURS` | 72 | How long a coach has to answer. The reminder comes when a third of it is left |
 | `CODES_PER_ADDRESS` | 60 | Login codes in 15 minutes from one network address |
+| `SIGNUPS_PER_ADDRESS` | 20 | Codes to sign up, or to approve, in 15 minutes from one network address |
+| `SIGNUP_MIN_AGE` | 13 | Younger players are added by their guardian. A proposal |
+| `GUARDIAN_WAIT_DAYS` | 7 | How long a guardian has to answer. A proposal |
+| `KEEP_DECLINED_DAYS` | 90 | No messages to a phone that said no. A proposal |
+| `PLAYERS_PER_GUARDIAN` | 4 | With more under one phone, a reviewer looks first. A proposal |
+| `LINK_KEY` | only in development | A secret of 32 characters or more. Makes the guardians' links and hides phones. A new one ends every open link |
 | `KEEP_LINKS_DAYS` | 365 | How long to remember who was given a link to a clip. A placeholder: Karim and the lawyer decide |
 | `WORK_DIR` | a folder in the system's temporary one | Clips are prepared here. Leftovers are removed at start |
 | `BEHIND_PROXY` | empty | `yes` when a proxy sits in front and writes `X-Forwarded-For`. Without a proxy leave it empty, or visitors can fake their address |
 | `MIN_APP_VERSION` | 0.1.0 | Older apps must update |
 | `WEB_DIR` | empty | The website's built folder. The server serves it beside the API |
-| `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The website's addresses, all on one host. Passkeys belong to that host, and in development its pages may upload clips |
+| `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The website's addresses, all on one host. Passkeys belong to that host, and in development its pages may upload clips. The first one is in the guardians' links |
 | `DATABASE_URL`, `S3_*` | see `Makefile` | Database and video store. Any S3-compatible service |
 
 Browsers upload clips straight to the video store. In development the server sets

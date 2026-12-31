@@ -18,27 +18,25 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"scouting/internal/db"
+	"scouting/internal/guardian"
 	"scouting/internal/jobs"
 	"scouting/internal/storage"
 )
 
 type Config struct {
-	Dev              bool // returns login codes in the response and allows cookies over http
-	MaxClips         int
-	MaxPlayerSeconds int // all clips of one player together
-	MaxUploadBytes   int64
-	ReplyHours       int // how long a coach has to answer a need's players
-	MinAppVersion    string
-	CodesPerAddress  int      // login codes in 15 minutes from one network address
-	BehindProxy      bool     // read the visitor's address from X-Forwarded-For
-	WebDir           string   // the built website; empty serves only the API
-	VideoOrigin      string   // where browsers reach the video store
-	WebOrigins       []string // the website's addresses, on one host. Passkeys belong to that host
-}
-
-// CodeSender delivers a login code in Arabic (ar) or English (en). SMS or WhatsApp goes behind this.
-type CodeSender interface {
-	SendCode(ctx context.Context, phone, language, code string) error
+	Dev               bool // returns login codes in the response and allows cookies over http
+	MaxClips          int
+	MaxPlayerSeconds  int // all clips of one player together
+	MaxUploadBytes    int64
+	ReplyHours        int // how long a coach has to answer a need's players
+	MinAppVersion     string
+	CodesPerAddress   int // login codes in 15 minutes from one network address
+	SignUpsPerAddress int // the same for codes to sign up and to approve
+	Guardian          guardian.Rules
+	BehindProxy       bool     // read the visitor's address from X-Forwarded-For
+	WebDir            string   // the built website; empty serves only the API
+	VideoOrigin       string   // where browsers reach the video store
+	WebOrigins        []string // the website's addresses, on one host. Passkeys belong to that host
 }
 
 type Server struct {
@@ -47,15 +45,15 @@ type Server struct {
 	q      *db.Queries
 	store  *storage.S3
 	jobs   *jobs.Client
-	sender CodeSender
+	sender jobs.Sender
 	log    *slog.Logger
 	api    huma.API
 	keys   *webauthn.WebAuthn
-	codes  *addressLimit
+	codes  map[string]*addressLimit // by operation
 	mux    http.Handler
 }
 
-func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, sender CodeSender, log *slog.Logger) (*Server, error) {
+func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, sender jobs.Sender, log *slog.Logger) (*Server, error) {
 	mux := http.NewServeMux()
 	hc := huma.DefaultConfig("Basketball Scouting API", "1")
 	hc.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
@@ -67,7 +65,9 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 	}
 	s := &Server{
 		cfg: cfg, pool: pool, q: db.New(pool), store: store, jobs: jobs, sender: sender, log: log,
-		api: humago.New(mux, hc), codes: &addressLimit{most: cfg.CodesPerAddress},
+		api: humago.New(mux, hc), codes: map[string]*addressLimit{
+			"request-code": {most: cfg.CodesPerAddress}, "signup-code": {most: cfg.SignUpsPerAddress}, "guardian-code": {most: cfg.SignUpsPerAddress},
+		},
 	}
 	if len(cfg.WebOrigins) > 0 {
 		var err error
@@ -82,6 +82,7 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 		}
 	})
 	s.authRoutes()
+	s.signUpRoutes()
 	s.playerRoutes()
 	s.videoRoutes()
 	s.coachRoutes()
@@ -133,7 +134,8 @@ func secureHeaders(next http.Handler) http.Handler {
 type access int
 
 const (
-	public access = iota + 1
+	public     access = iota + 1
+	anyAccount        // also a player whose account isn't open
 	signedIn
 	reviewer          // an account marked as reviewer that passed the second step
 	reviewerFirstStep // the same account before it, to set up and use passkeys
@@ -181,6 +183,7 @@ type userKey struct{}
 type tokenKey struct{}
 type secondStepKey struct{}
 type addressKey struct{}
+type accountKey struct{}
 
 // actsAsReviewer is false until the second step, so test this and not me.IsReviewer.
 func actsAsReviewer(ctx context.Context, me db.User) bool {
@@ -196,25 +199,22 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		s.deny(ctx, fail(http.StatusForbidden, "forbidden", "not allowed"))
 		return
 	}
-	if ctx.Operation().OperationID == "request-code" {
+	if limit := s.codes[ctx.Operation().OperationID]; limit != nil {
 		address := callerAddress(ctx, s.cfg.BehindProxy)
-		if !s.codes.allow(address, time.Now()) {
+		if !limit.allow(address, time.Now()) {
 			s.deny(ctx, errTooManyCodes)
 			return
 		}
 		ctx = huma.WithValue(ctx, addressKey{}, address)
 	}
 	if who == public {
+		if ctx.Operation().OperationID == "approve-guardian-request" {
+			ctx = huma.WithValue(ctx, cameFromKey{}, cameFrom{sessionToken(ctx), readCookie(ctx, deviceCookie)})
+		}
 		next(ctx)
 		return
 	}
-	token, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
-	if !ok {
-		if c, err := huma.ReadCookie(ctx, sessionCookie); err == nil {
-			token = c.Value
-		}
-	}
-	hash := sha256.Sum256([]byte(token))
+	hash := sha256.Sum256([]byte(sessionToken(ctx)))
 	session, err := s.q.SessionUser(ctx.Context(), hash[:])
 	me := session.User
 	switch {
@@ -228,12 +228,26 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 	case (who == reviewer || who == reviewerFirstStep) && !me.IsReviewer:
 		s.deny(ctx, fail(http.StatusForbidden, "forbidden", "not allowed"))
 		return
+	case who != anyAccount && (session.Account == "waiting" || session.Account == "held"):
+		s.deny(ctx, errAwaiting)
+		return
+	case who != anyAccount && session.Account == "closed":
+		s.deny(ctx, errClosed)
+		return
 	case who == reviewer && !session.SecondStep:
 		s.deny(ctx, errSecondStep)
 		return
 	}
 	ctx = huma.WithValue(huma.WithValue(ctx, userKey{}, me), tokenKey{}, hash[:])
+	ctx = huma.WithValue(ctx, accountKey{}, session.Account)
 	next(huma.WithValue(ctx, secondStepKey{}, session.SecondStep))
+}
+
+func sessionToken(ctx huma.Context) string {
+	if token, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer "); ok {
+		return token
+	}
+	return readCookie(ctx, sessionCookie)
 }
 
 func (s *Server) deny(ctx huma.Context, p *Problem) {

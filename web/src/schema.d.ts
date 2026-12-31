@@ -107,6 +107,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/guardian-requests/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve, with the code. Makes the guardian's account if the phone has none */
+        post: operations["approve-guardian-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/guardian-requests/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a code to the guardian's phone, for approving */
+        post: operations["guardian-code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/guardian-requests/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline. The player's account is erased at once */
+        post: operations["decline-guardian-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/guardian-requests/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the link asks. Changes nothing */
+        post: operations["open-guardian-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invitations": {
         parameters: {
             query?: never;
@@ -151,7 +219,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Any side: call it off */
+        /** Guardian, coach or officer: call it off */
         post: operations["cancel-invitation"];
         delete?: never;
         options?: never;
@@ -221,7 +289,7 @@ export interface paths {
         get: operations["get-me"];
         put?: never;
         post?: never;
-        /** Erase the account, its players and their videos */
+        /** Erase the account, its players and their videos. A player's own account goes with its card */
         delete: operations["delete-me"];
         options?: never;
         head?: never;
@@ -467,6 +535,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/player-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Accounts of players I approved */
+        get: operations["list-player-accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/player-accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw the agreement. Closes the account and erases it with the card, videos and invitations */
+        delete: operations["delete-player-account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/player-accounts/{id}/agree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agree to open_account again, before or after it ran out */
+        post: operations["agree-again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/player-accounts/{id}/birth-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Correct the birth date before there is a card. Later, change the card */
+        put: operations["set-birth-date"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/players": {
         parameters: {
             query?: never;
@@ -497,7 +633,7 @@ export interface paths {
         /** Change a card. A published card goes back to review */
         put: operations["change-player"];
         post?: never;
-        /** Erase a player, their videos and invitations */
+        /** Erase a player, their videos and invitations. Also the player's own account, if own_account */
         delete: operations["delete-player"];
         options?: never;
         head?: never;
@@ -584,6 +720,40 @@ export interface paths {
         put?: never;
         /** Tell the reviewer about a person, a card or an invitation */
         post: operations["create-report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Approvals that need a reviewer before the account opens */
+        get: operations["list-held-approvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/approvals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open the account, or erase it */
+        post: operations["decide-held-approval"];
         delete?: never;
         options?: never;
         head?: never;
@@ -686,7 +856,7 @@ export interface paths {
         /** Newest accounts */
         get: operations["list-people"];
         put?: never;
-        /** Add an account. The trial is by invitation, so nobody signs up alone */
+        /** Add an account. Players can also sign up themselves */
         post: operations["create-person"];
         delete?: never;
         options?: never;
@@ -881,6 +1051,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Player: where my account stands */
+        get: operations["get-my-signup"];
+        put?: never;
+        /** Player: open an account that waits for the guardian. Also signs in */
+        post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/signup/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Player: send a code to a new phone. The answer doesn't tell if it has an account */
+        post: operations["signup-code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/signup/guardian-phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Player: correct the guardian's phone, once. The earlier links stop working */
+        put: operations["correct-guardian-phone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/signup/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Player: message the guardian again */
+        post: operations["resend-to-guardian"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/videos/{id}": {
         parameters: {
             query?: never;
@@ -953,6 +1192,56 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgreeAgainRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgreeAgainRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            language: "ar" | "en";
+            /**
+             * Format: int32
+             * @description The version of the open_account text that was read
+             */
+            version: number;
+        };
+        ApproveRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ApproveRequestBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description As in login: approving also signs the guardian in
+             * @enum {string}
+             */
+            client: "app" | "web";
+            code: string;
+            /**
+             * @description The language of that text on the screen
+             * @enum {string}
+             */
+            language: "ar" | "en";
+            /** @description The guardian's. Not used if the phone already has an account */
+            name: string;
+            /** @enum {string} */
+            relation: "father" | "mother" | "other";
+            /**
+             * Format: uuid
+             * @description From the answer to /guardian-requests/code
+             */
+            request_id: string;
+            /** @description What follows # in the link */
+            token: string;
+            /**
+             * Format: int32
+             * @description The version of the open_account text that was read and agreed to
+             */
+            version: number;
+        };
         AuditEntry: {
             /**
              * @description watch: the actor was given a link to the clip
@@ -968,6 +1257,16 @@ export interface components {
             /** Format: uuid */
             entity_id: string;
             state: string;
+        };
+        BirthDateRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/BirthDateRequestBody.json
+             */
+            readonly $schema?: string;
+            /** Format: date */
+            birth_date: string;
         };
         Block: {
             /**
@@ -1051,6 +1350,17 @@ export interface components {
             /** @description How far they can travel */
             travel?: string;
             videos: components["schemas"]["Video"][] | null;
+        };
+        CardGuardian: {
+            /** @description Record the call with /review/people/{id}/verify. A card with own_account can't be published without it */
+            checked: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description To call before the first publication, if the player signed up themselves */
+            phone: string;
+            /** @enum {string} */
+            relation?: "father" | "mother" | "other";
         };
         CloseReportRequestBody: {
             /**
@@ -1165,6 +1475,15 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        CorrectPhoneRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CorrectPhoneRequestBody.json
+             */
+            readonly $schema?: string;
+            guardian_phone: string;
+        };
         Created: {
             /**
              * Format: uri
@@ -1174,6 +1493,18 @@ export interface components {
             readonly $schema?: string;
             /** Format: uuid */
             id: string;
+        };
+        DeclineRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DeclineRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description The guardian doesn't know this player */
+            not_my_child?: boolean;
+            /** @description What follows # in the link */
+            token: string;
         };
         EnrolOptionsRequestBody: {
             /**
@@ -1245,6 +1576,50 @@ export interface components {
             /** @description Let the club's officer see the guardian's phone */
             share_phone?: boolean;
         };
+        GuardianQuestion: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/GuardianQuestion.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            age: number;
+            /** Format: date-time */
+            expires_at: string;
+            first_name: string;
+            /** @description What the guardian agrees to */
+            text: components["schemas"]["ConsentText"];
+        };
+        HeldApproval: {
+            /** Format: int64 */
+            age: number;
+            /** Format: date-time */
+            approved_at: string;
+            first_name: string;
+            guardian_checked: boolean;
+            /** Format: uuid */
+            guardian_id: string;
+            guardian_name: string;
+            guardian_phone: string;
+            /** Format: uuid */
+            id: string;
+            player_phone: string;
+            /** @description club_or_reviewer: the guardian is a coach, officer or reviewer. same_device: approved in the browser the player signed up in */
+            reasons: ("club_or_reviewer" | "many_players" | "same_device")[] | null;
+            /** @enum {string} */
+            relation: "father" | "mother" | "other";
+        };
+        HeldDecisionRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/HeldDecisionRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description false erases the player's account */
+            approve: boolean;
+        };
         Invitation: {
             /**
              * Format: uri
@@ -1253,10 +1628,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Which side the signed-in person is on
+             * @description Which side the signed-in person is on. player can only read
              * @enum {string}
              */
-            as: "guardian" | "coach" | "officer";
+            as: "guardian" | "player" | "coach" | "officer";
             club: components["schemas"]["InvitationClub"];
             coach_name: string;
             confirmed_by: components["schemas"]["Officer"] | null;
@@ -1290,7 +1665,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            /** @description The guardian can call it to check the invitation */
+            /** @description The guardian can call it to check the invitation. Empty for the player */
             official_phone: string;
         };
         InvitationDetails: {
@@ -1372,6 +1747,16 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             language: "ar" | "en";
+        };
+        LinkBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LinkBody.json
+             */
+            readonly $schema?: string;
+            /** @description What follows # in the link */
+            token: string;
         };
         LoginRequestBody: {
             /**
@@ -1465,6 +1850,11 @@ export interface components {
             name: string;
             phone: string;
             /**
+             * @description Only for a player who signed up. Until it is open, only /signup works
+             * @enum {string}
+             */
+            player_account?: "waiting" | "held" | "open" | "closed";
+            /**
              * @description Only for reviewers: what is left before the review pages open
              * @enum {string}
              */
@@ -1490,6 +1880,11 @@ export interface components {
             max_upload_bytes: number;
             /** @description An older app must ask the user to update */
             min_app_version: string;
+            /**
+             * Format: int64
+             * @description Younger players are added by their guardian
+             */
+            min_signup_age: number;
         };
         Moment: {
             /** Format: int32 */
@@ -1513,6 +1908,40 @@ export interface components {
             reason: string;
             /** @enum {string} */
             status: "open" | "closed";
+        };
+        MySignUp: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MySignUp.json
+             */
+            readonly $schema?: string;
+            /** @description The guardian's phone can be corrected once */
+            can_correct: boolean;
+            /**
+             * Format: date-time
+             * @description Then the account is erased
+             */
+            expires_at?: string;
+            /** @description Mostly hidden. This and the rest only while waiting */
+            guardian_phone?: string;
+            /**
+             * Format: date-time
+             * @description Our last message to the guardian. Left out if we sent none: share the link instead
+             */
+            message_sent_at?: string;
+            /**
+             * Format: date-time
+             * @description When another message may be asked for. Left out if none are left
+             */
+            next_message_at?: string;
+            /** @description For the share button, so the player sends it from their own WhatsApp */
+            share_link?: string;
+            /**
+             * @description held: a reviewer looks at the approval first. closed: the guardian's agreement ended or an account was stopped
+             * @enum {string}
+             */
+            state: "waiting" | "held" | "open" | "closed";
         };
         Need: {
             /**
@@ -1692,7 +2121,7 @@ export interface components {
             mandates: components["schemas"]["Mandate"][] | null;
             name: string;
             phone: string;
-            /** @description As a guardian */
+            /** @description As a guardian, or the player's own card */
             players: components["schemas"]["Player"][] | null;
             suspended: boolean;
             verified: boolean;
@@ -1730,6 +2159,8 @@ export interface components {
             improving?: string;
             /** @enum {string} */
             information_source: "player" | "former_coach" | "match_video";
+            /** @description The player signed up themselves, so deleting the card erases that account too */
+            own_account: boolean;
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /**
@@ -1756,6 +2187,27 @@ export interface components {
             /** @description How far they can travel */
             travel?: string;
             videos: components["schemas"]["Video"][] | null;
+        };
+        PlayerAccount: {
+            /**
+             * Format: date-time
+             * @description Then the account closes, until the guardian agrees again
+             */
+            agreed_until: string;
+            /** @description null once there is a card, which holds it */
+            birth_date: string | null;
+            first_name: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The card, once the player filled it in
+             */
+            player_id: string | null;
+            /** @enum {string} */
+            relation: "father" | "mother" | "other";
+            /** @enum {string} */
+            state: "held" | "open" | "closed";
         };
         PlayerInput: {
             /**
@@ -1802,6 +2254,63 @@ export interface components {
             training_days?: ("sat" | "sun" | "mon" | "tue" | "wed" | "thu" | "fri")[] | null;
             /** @description How far they can travel */
             travel?: string;
+        };
+        PlayerToReview: {
+            /**
+             * Format: date
+             * @description Coaches only ever see the age
+             */
+            birth_date: string;
+            /** @enum {string} */
+            category: "boys" | "girls";
+            consents: components["schemas"]["Consent"][] | null;
+            /** @enum {string} */
+            dominant_hand?: "right" | "left" | "both";
+            /** @description Where they played, and in which seasons */
+            experience: string;
+            first_name: string;
+            governorate: string;
+            guardian: components["schemas"]["CardGuardian"];
+            /**
+             * Format: int32
+             * @description null means not known
+             */
+            height_cm: number | null;
+            /** Format: date */
+            height_measured_on?: string;
+            /** Format: uuid */
+            id: string;
+            improving?: string;
+            /** @enum {string} */
+            information_source: "player" | "former_coach" | "match_video";
+            /** @description The player signed up themselves, so deleting the card erases that account too */
+            own_account: boolean;
+            /** @enum {string} */
+            position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            /**
+             * @description As the player says it, not checked with the federation
+             * @enum {string}
+             */
+            registration: "free" | "registered" | "unsure";
+            review_note: string;
+            /**
+             * Format: int32
+             * @description Goes up with every edit. The reviewer sends back the one they read
+             */
+            revision: number;
+            /** @enum {string} */
+            second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            /** @description The number, its season and its source */
+            stats?: string;
+            /** @enum {string} */
+            status: "draft" | "in_review" | "published" | "rejected";
+            strengths?: string[] | null;
+            /** @description Made-up player. Always true for now */
+            synthetic: boolean;
+            training_days?: ("sat" | "sun" | "mon" | "tue" | "wed" | "thu" | "fri")[] | null;
+            /** @description How far they can travel */
+            travel?: string;
+            videos: components["schemas"]["Video"][] | null;
         };
         Problem: {
             /**
@@ -1981,9 +2490,14 @@ export interface components {
              * @example https://example.com/schemas/ReviewQueue.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int32
+             * @description Waiting in /review/approvals, without those of my own family
+             */
+            held_approvals: number;
             /** Format: int32 */
             open_reports: number;
-            players: components["schemas"]["Player"][] | null;
+            players: components["schemas"]["PlayerToReview"][] | null;
             videos: components["schemas"]["VideoToReview"][] | null;
         };
         ReviewRequestBody: {
@@ -1996,6 +2510,48 @@ export interface components {
             approve: boolean;
             /** @description Shown to the guardian. Needed for a no */
             reason?: string;
+        };
+        SignUpCodeRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SignUpCodeRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            language: "ar" | "en";
+            /** @example +201900000100 */
+            phone: string;
+        };
+        SignUpRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SignUpRequestBody.json
+             */
+            readonly $schema?: string;
+            /** Format: date */
+            birth_date: string;
+            /**
+             * @description As in login
+             * @enum {string}
+             */
+            client: "app" | "web";
+            code: string;
+            first_name: string;
+            guardian_phone: string;
+            /**
+             * @description Of the screen. The guardian's message uses it too
+             * @enum {string}
+             */
+            language: "ar" | "en";
+            /** @description The player's own */
+            phone: string;
+            /**
+             * Format: uuid
+             * @description From the answer to /signup/code
+             */
+            request_id: string;
         };
         Upload: {
             /**
@@ -2322,6 +2878,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConsentText"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "approve-guardian-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResultBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "guardian-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeSent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "decline-guardian-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclineRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "open-guardian-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardianQuestion"];
                 };
             };
             /** @description Error */
@@ -3088,6 +3775,130 @@ export interface operations {
             };
         };
     };
+    "list-player-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerAccount"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "delete-player-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "agree-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgreeAgainRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "set-birth-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BirthDateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "list-my-players": {
         parameters: {
             query?: never;
@@ -3433,6 +4244,68 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MyReport"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "list-held-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldApproval"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "decide-held-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeldDecisionRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -4020,6 +4893,164 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-my-signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySignUp"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    signup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUpRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResultBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "signup-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUpCodeRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeSent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "correct-guardian-phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectPhoneRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySignUp"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "resend-to-guardian": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySignUp"];
+                };
             };
             /** @description Error */
             default: {

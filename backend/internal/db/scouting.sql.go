@@ -354,7 +354,7 @@ func (q *Queries) InvitationProblem(ctx context.Context, id uuid.UUID) (string, 
 }
 
 const invitationsFor = `-- name: InvitationsFor :many
-SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, (p.guardian_id = $1 OR family_agrees(p.id, i.coach_id, i.club_id)
+SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, (is_family($1, p.guardian_id, p.player_user_id) OR family_agrees(p.id, i.coach_id, i.club_id)
         AND (p.status = 'published' OR i.over_at IS NULL AND i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted')))::bool AS shows_player,
     p.first_name, p.category, p.guardian_id, p.position, p.height_cm, p.registration, p.governorate,
     date_part('year', age((now() AT TIME ZONE 'Africa/Cairo')::date, p.birth_date))::int AS player_age,
@@ -364,6 +364,7 @@ SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision,
               ORDER BY m.id DESC LIMIT 1), '')::text AS officer_title,
     coalesce(g.phone, '')::text AS guardian_phone,
     (p.guardian_id = $1)::bool AS as_guardian,
+    is_family($1, p.guardian_id, p.player_user_id)::bool AS as_family,
     (i.coach_id = $1 AND has_mandate(i.coach_id, i.club_id, 'coach'))::bool AS as_coach,
     (has_mandate($1, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, $1, NULL))::bool AS as_officer
 FROM invitations i
@@ -373,7 +374,7 @@ JOIN clubs c ON c.id = i.club_id
 JOIN users coach ON coach.id = i.coach_id
 LEFT JOIN users o ON o.id = i.club_decided_by
 WHERE ($2::uuid IS NULL OR i.id = $2)
-  AND ((p.guardian_id = $1 AND i.shown_to_guardian)
+  AND (($1 IN (p.guardian_id, p.player_user_id) AND i.shown_to_guardian AND is_family($1, p.guardian_id, p.player_user_id))
     OR (i.coach_id = $1 AND has_mandate(i.coach_id, i.club_id, 'coach'))
     OR (has_mandate($1, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, $1, NULL) AND i.starts_at > now() - interval '7 days'))
 ORDER BY i.id DESC LIMIT 200
@@ -402,6 +403,7 @@ type InvitationsForRow struct {
 	OfficerTitle  string
 	GuardianPhone string
 	AsGuardian    bool
+	AsFamily      bool
 	AsCoach       bool
 	AsOfficer     bool
 }
@@ -409,7 +411,7 @@ type InvitationsForRow struct {
 // Everything the invitation screen needs, for whichever side the user is on.
 // Officers only see invitations of clubs they can act for right now, and never one of a
 // family that blocked them, also if they were blocked as a coach.
-// Guardians only see what the club has confirmed. The club's side sees the player while
+// The family only sees what the club has confirmed. The club's side sees the player while
 // the family agrees and the invitation is live. After it ended, a card that went back to
 // review is hidden from them too, as in the coach's list.
 func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) ([]InvitationsForRow, error) {
@@ -460,6 +462,7 @@ func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) 
 			&i.OfficerTitle,
 			&i.GuardianPhone,
 			&i.AsGuardian,
+			&i.AsFamily,
 			&i.AsCoach,
 			&i.AsOfficer,
 		); err != nil {
@@ -476,7 +479,7 @@ func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) 
 const invitationsOfPerson = `-- name: InvitationsOfPerson :many
 SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, p.first_name, c.name AS club_name, coach.name AS coach_name
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
-WHERE $1::uuid IN (i.coach_id, i.club_decided_by, p.guardian_id)
+WHERE $1::uuid IN (i.coach_id, i.club_decided_by, p.guardian_id, p.player_user_id)
 ORDER BY i.id DESC LIMIT 100
 `
 
@@ -806,7 +809,7 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 }
 
 const playersForNeed = `-- name: PlayersForNeed :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, r.decision, r.note AS response_note, r.updated_at AS responded_at,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
             AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club
 FROM needs n
@@ -860,6 +863,7 @@ func (q *Queries) PlayersForNeed(ctx context.Context, id uuid.UUID) ([]PlayersFo
 			&i.Player.CreatedAt,
 			&i.Player.UpdatedAt,
 			&i.Player.Revision,
+			&i.Player.PlayerUserID,
 			&i.Decision,
 			&i.ResponseNote,
 			&i.RespondedAt,

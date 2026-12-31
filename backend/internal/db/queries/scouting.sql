@@ -113,17 +113,17 @@ WHERE need_id = $1 AND player_id = $2 AND starts_at < now() AND over_at IS NULL
 -- For the reviewer: whichever side the person is on.
 SELECT sqlc.embed(i), p.first_name, c.name AS club_name, coach.name AS coach_name
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
-WHERE @person::uuid IN (i.coach_id, i.club_decided_by, p.guardian_id)
+WHERE @person::uuid IN (i.coach_id, i.club_decided_by, p.guardian_id, p.player_user_id)
 ORDER BY i.id DESC LIMIT 100;
 
 -- name: InvitationsFor :many
 -- Everything the invitation screen needs, for whichever side the user is on.
 -- Officers only see invitations of clubs they can act for right now, and never one of a
 -- family that blocked them, also if they were blocked as a coach.
--- Guardians only see what the club has confirmed. The club's side sees the player while
+-- The family only sees what the club has confirmed. The club's side sees the player while
 -- the family agrees and the invitation is live. After it ended, a card that went back to
 -- review is hidden from them too, as in the coach's list.
-SELECT sqlc.embed(i), (p.guardian_id = @viewer OR family_agrees(p.id, i.coach_id, i.club_id)
+SELECT sqlc.embed(i), (is_family(@viewer, p.guardian_id, p.player_user_id) OR family_agrees(p.id, i.coach_id, i.club_id)
         AND (p.status = 'published' OR i.over_at IS NULL AND i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted')))::bool AS shows_player,
     p.first_name, p.category, p.guardian_id, p.position, p.height_cm, p.registration, p.governorate,
     date_part('year', age((now() AT TIME ZONE 'Africa/Cairo')::date, p.birth_date))::int AS player_age,
@@ -133,6 +133,7 @@ SELECT sqlc.embed(i), (p.guardian_id = @viewer OR family_agrees(p.id, i.coach_id
               ORDER BY m.id DESC LIMIT 1), '')::text AS officer_title,
     coalesce(g.phone, '')::text AS guardian_phone,
     (p.guardian_id = @viewer)::bool AS as_guardian,
+    is_family(@viewer, p.guardian_id, p.player_user_id)::bool AS as_family,
     (i.coach_id = @viewer AND has_mandate(i.coach_id, i.club_id, 'coach'))::bool AS as_coach,
     (has_mandate(@viewer, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, @viewer, NULL))::bool AS as_officer
 FROM invitations i
@@ -142,7 +143,7 @@ JOIN clubs c ON c.id = i.club_id
 JOIN users coach ON coach.id = i.coach_id
 LEFT JOIN users o ON o.id = i.club_decided_by
 WHERE (sqlc.narg('id')::uuid IS NULL OR i.id = sqlc.narg('id'))
-  AND ((p.guardian_id = @viewer AND i.shown_to_guardian)
+  AND ((@viewer IN (p.guardian_id, p.player_user_id) AND i.shown_to_guardian AND is_family(@viewer, p.guardian_id, p.player_user_id))
     OR (i.coach_id = @viewer AND has_mandate(i.coach_id, i.club_id, 'coach'))
     OR (has_mandate(@viewer, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, @viewer, NULL) AND i.starts_at > now() - interval '7 days'))
 ORDER BY i.id DESC LIMIT 200;

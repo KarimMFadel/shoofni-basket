@@ -5,11 +5,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 	"time"
 	"uuid"
 
@@ -24,6 +24,7 @@ type Meta struct {
 	MaxClips         int    `json:"max_clips"`
 	MaxPlayerSeconds int    `json:"max_player_seconds" doc:"All clips of one player together"`
 	MaxUploadBytes   int64  `json:"max_upload_bytes"`
+	MinSignUpAge     int    `json:"min_signup_age" doc:"Younger players are added by their guardian"`
 }
 
 type CodeRequest struct {
@@ -62,9 +63,10 @@ type Me struct {
 	IsReviewer bool      `json:"is_reviewer"`
 	Language   *string   `json:"language,omitempty" enum:"ar,en" doc:"Left out until the person chooses one"`
 	// Left out for everyone else, so older apps see the same answer as before.
-	ReviewerStep string    `json:"reviewer_step,omitempty" enum:"enrol,verify,done" doc:"Only for reviewers: what is left before the review pages open"`
-	Verified     bool      `json:"verified" doc:"A reviewer checked this person's identity"`
-	Mandates     []Mandate `json:"mandates" doc:"The clubs this person may act for now"`
+	ReviewerStep  string    `json:"reviewer_step,omitempty" enum:"enrol,verify,done" doc:"Only for reviewers: what is left before the review pages open"`
+	Verified      bool      `json:"verified" doc:"A reviewer checked this person's identity"`
+	Mandates      []Mandate `json:"mandates" doc:"The clubs this person may act for now"`
+	PlayerAccount string    `json:"player_account,omitempty" enum:"waiting,held,open,closed" doc:"Only for a player who signed up. Until it is open, only /signup works"`
 }
 
 type Mandate struct {
@@ -111,28 +113,31 @@ const (
 	codesHereNow   = 3 // in 15 minutes
 	codesHereToday = 12
 	codesLately    = 15 // in 2 hours, from everywhere
+	// For signing up and approving, where the phone may belong to a stranger.
+	strangerCodesHereToday = 6
+	strangerCodesToday     = 10
 )
 
 func (s *Server) authRoutes() {
 	handle(s, public, "account", "get-meta", "GET", "/meta", "Limits and versions the clients need",
 		func(context.Context, db.User, *Empty) (*Out[Meta], error) {
-			return out(Meta{s.cfg.MinAppVersion, s.cfg.MaxClips, s.cfg.MaxPlayerSeconds, s.cfg.MaxUploadBytes}), nil
+			return out(Meta{s.cfg.MinAppVersion, s.cfg.MaxClips, s.cfg.MaxPlayerSeconds, s.cfg.MaxUploadBytes, s.cfg.Guardian.MinAge}), nil
 		})
 	handle(s, public, "account", "request-code", "POST", "/auth/code", "Send a login code", s.requestCode)
 	handle(s, public, "account", "login", "POST", "/auth/login", "Sign in with a code", s.login)
-	handle(s, signedIn, "account", "logout", "POST", "/auth/logout", "Sign out", s.logout)
-	handle(s, signedIn, "account", "get-me", "GET", "/me", "The signed-in person and what they may do",
+	handle(s, anyAccount, "account", "logout", "POST", "/auth/logout", "Sign out", s.logout)
+	handle(s, anyAccount, "account", "get-me", "GET", "/me", "The signed-in person and what they may do",
 		func(ctx context.Context, me db.User, _ *Empty) (*Out[Me], error) {
 			m, err := s.showMe(ctx, me)
 			return out(m), err
 		})
-	handle(s, signedIn, "account", "set-language", "PUT", "/me/language", "Remember the person's language on every device",
+	handle(s, anyAccount, "account", "set-language", "PUT", "/me/language", "Remember the person's language on every device",
 		func(ctx context.Context, me db.User, in *LanguageRequest) (*Empty, error) {
 			return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
 				return q.SetLanguage(ctx, db.SetLanguageParams{ID: me.ID, Language: in.Body.Language})
 			})
 		})
-	handle(s, signedIn, "account", "delete-me", "DELETE", "/me", "Erase the account, its players and their videos", s.deleteMe)
+	handle(s, anyAccount, "account", "delete-me", "DELETE", "/me", "Erase the account, its players and their videos. A player's own account goes with its card", s.deleteMe)
 	handle(s, signedIn, "account", "list-notifications", "GET", "/notifications", "Latest notifications", s.listNotifications)
 	handle(s, signedIn, "account", "read-notifications", "POST", "/notifications/read", "Mark all as read",
 		func(ctx context.Context, me db.User, _ *Empty) (*Empty, error) {
@@ -147,26 +152,36 @@ func hashCode(phone, code string) []byte {
 
 // The answer is the same whether or not the phone has an account.
 func (s *Server) requestCode(ctx context.Context, _ db.User, in *CodeRequest) (*Out[CodeSent], error) {
+	return s.newCode(ctx, "login", in.Body.Phone, "")
+}
+
+// newCode sends a code to sign in (login), to open a player's account (signup) or to
+// approve one (approve). language is for a phone without an account.
+func (s *Server) newCode(ctx context.Context, purpose, phone, language string) (*Out[CodeSent], error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
 		return nil, err
 	}
-	phone, code := in.Body.Phone, fmt.Sprintf("%06d", n)
+	code, lifetime, stranger := fmt.Sprintf("%06d", n), codeLifetime, purpose != "login"
+	if stranger {
+		lifetime = signUpCodeLifetime
+	}
 	address, _ := ctx.Value(addressKey{}).(string)
-	sent := CodeSent{ExpiresInSeconds: int(codeLifetime.Seconds())}
+	sent := CodeSent{ExpiresInSeconds: int(lifetime.Seconds())}
 	err = s.tx(ctx, db.User{}, func(_ pgx.Tx, q *db.Queries) error {
 		if err := q.LockPhone(ctx, phone); err != nil {
 			return err
 		}
-		recent, err := q.CountCodes(ctx, db.CountCodesParams{Phone: phone, Address: address})
+		recent, err := q.CountCodes(ctx, db.CountCodesParams{Phone: phone, Address: address, Purpose: purpose})
 		if err != nil {
 			return err
 		}
-		if recent.HereNow >= codesHereNow || recent.HereToday >= codesHereToday || recent.Lately >= codesLately {
+		if recent.HereNow >= codesHereNow || recent.HereToday >= codesHereToday || recent.Lately >= codesLately ||
+			stranger && (recent.HereToday >= strangerCodesHereToday || recent.Today >= strangerCodesToday) {
 			return errTooManyCodes
 		}
 		sent.RequestID, err = q.InsertCode(ctx, db.InsertCodeParams{
-			Phone: phone, CodeHash: hashCode(phone, code), ExpiresAt: time.Now().Add(codeLifetime), Address: address,
+			Phone: phone, CodeHash: hashCode(phone, code), ExpiresAt: time.Now().Add(lifetime), Address: address, Purpose: purpose,
 		})
 		return err
 	})
@@ -178,83 +193,107 @@ func (s *Server) requestCode(ctx context.Context, _ db.User, in *CodeRequest) (*
 	}
 	// Not waited for, so the time to answer doesn't tell who has an account. Not a
 	// saved job either, because that would keep the code itself in the database.
-	go s.sendCode(context.WithoutCancel(ctx), phone, code)
+	go s.sendCode(context.WithoutCancel(ctx), purpose, phone, language, code)
 	return out(sent), nil
 }
 
-func (s *Server) sendCode(ctx context.Context, phone, code string) {
+func (s *Server) sendCode(ctx context.Context, purpose, phone, language, code string) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	u, err := s.q.UserByPhone(ctx, phone)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return
+		if purpose == "login" {
+			return
+		}
+		err = nil
 	}
 	if err == nil {
-		language := "ar"
 		if u.Language != nil {
 			language = *u.Language
 		}
-		err = s.sender.SendCode(ctx, phone, language, code)
+		if language == "" {
+			language = "ar"
+		}
+		err = s.sender.SendCode(ctx, purpose, phone, language, code)
 	}
 	if err != nil {
-		s.log.ErrorContext(ctx, "login code not sent", "error", err)
+		s.log.ErrorContext(ctx, "code not sent", "purpose", purpose, "error", err)
 	}
 }
 
-func (s *Server) login(ctx context.Context, _ db.User, in *LoginRequest) (*LoginResult, error) {
-	wrong := fail(http.StatusUnauthorized, "wrong_code", "the code is wrong or too old")
-	// Outside the transaction below, so a wrong guess still counts.
-	code, err := s.q.TryCode(ctx, db.TryCodeParams{Phone: in.Body.Phone, RequestID: in.Body.RequestID})
+var errWrongCode = fail(http.StatusUnauthorized, "wrong_code", "the code is wrong or too old")
+
+// tryCode checks a code. Call it outside a transaction, so a wrong guess still counts.
+func (s *Server) tryCode(ctx context.Context, purpose, phone, code string, request uuid.UUID) (uuid.UUID, error) {
+	row, err := s.q.TryCode(ctx, db.TryCodeParams{Phone: phone, RequestID: request, Purpose: purpose})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, wrong
+		return uuid.UUID{}, errWrongCode
 	}
 	if err != nil {
-		return nil, err
+		return uuid.UUID{}, err
 	}
-	if subtle.ConstantTimeCompare(code.CodeHash, hashCode(in.Body.Phone, in.Body.Code)) != 1 {
-		return nil, wrong
+	if subtle.ConstantTimeCompare(row.CodeHash, hashCode(phone, code)) != 1 {
+		return uuid.UUID{}, errWrongCode
+	}
+	return row.ID, nil
+}
+
+// useCode makes sure a checked code works once.
+func useCode(ctx context.Context, q *db.Queries, code uuid.UUID) error {
+	used, err := q.ConsumeCode(ctx, code)
+	if err == nil && used == 0 {
+		return errWrongCode
+	}
+	return err
+}
+
+func (s *Server) login(ctx context.Context, _ db.User, in *LoginRequest) (*LoginResult, error) {
+	code, err := s.tryCode(ctx, "login", in.Body.Phone, in.Body.Code, in.Body.RequestID)
+	if err != nil {
+		return nil, err
 	}
 	me, err := s.q.UserByPhone(ctx, in.Body.Phone)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, wrong
+		return nil, errWrongCode
 	}
-	if err != nil {
-		return nil, err
-	}
-
-	lifetime := 90 * 24 * time.Hour
-	if me.IsReviewer {
-		lifetime = 12 * time.Hour
-	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return nil, err
-	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
-	hash := sha256.Sum256([]byte(token))
-	err = s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		used, err := q.ConsumeCode(ctx, code.ID)
-		if err != nil {
-			return err
-		}
-		if used == 0 {
-			return wrong
-		}
-		return q.InsertSession(ctx, db.InsertSessionParams{TokenHash: hash[:], UserID: me.ID, Client: in.Body.Client, ExpiresAt: time.Now().Add(lifetime)})
-	})
 	if err != nil {
 		return nil, err
 	}
 	res := &LoginResult{}
-	if res.Body.Me, err = s.showMe(ctx, me); err != nil {
+	err = s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		if err := useCode(ctx, q, code); err != nil {
+			return err
+		}
+		return s.startSession(ctx, q, me, in.Body.Client, res)
+	})
+	if err != nil {
 		return nil, err
 	}
-	if in.Body.Client == "web" {
-		res.SetCookie = []http.Cookie{s.cookie(token, int(lifetime.Seconds()))}
-	} else {
-		res.Body.Token = token
+	res.Body.Me, err = s.showMe(ctx, me)
+	return res, err
+}
+
+// startSession signs me in and puts the token in the answer: a cookie for the website.
+func (s *Server) startSession(ctx context.Context, q *db.Queries, me db.User, client string, res *LoginResult) error {
+	lifetime := 90 * 24 * time.Hour
+	if me.IsReviewer {
+		lifetime = 12 * time.Hour
 	}
-	return res, nil
+	token, err := newSecret()
+	if err != nil {
+		return err
+	}
+	hash := sha256.Sum256([]byte(token))
+	if err := q.InsertSession(ctx, db.InsertSessionParams{TokenHash: hash[:], UserID: me.ID, Client: client, ExpiresAt: time.Now().Add(lifetime)}); err != nil {
+		return err
+	}
+	if client != "web" {
+		res.Body.Token = token
+		return nil
+	}
+	// A transaction that ran twice after a deadlock leaves only the last one.
+	res.SetCookie = append(slices.DeleteFunc(res.SetCookie, func(c http.Cookie) bool { return c.Name == sessionCookie }), s.cookie(token, int(lifetime.Seconds())))
+	return nil
 }
 
 func (s *Server) cookie(value string, maxAge int) http.Cookie {
@@ -278,6 +317,13 @@ func (s *Server) showMe(ctx context.Context, u db.User) (Me, error) {
 	if u.Phone != nil {
 		m.Phone = *u.Phone
 	}
+	state, err := s.q.AccountState(ctx, u.ID)
+	if err != nil {
+		return Me{}, err
+	}
+	if state != "adult" {
+		m.PlayerAccount = state
+	}
 	if u.IsReviewer {
 		if m.ReviewerStep, err = s.reviewerStep(ctx, u); err != nil {
 			return Me{}, err
@@ -294,7 +340,13 @@ func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, er
 	if me.IsReviewer && !actsAsReviewer(ctx, me) {
 		return nil, errSecondStep // a stolen phone number must not remove the reviewer
 	}
+	if accountOf(ctx) == "closed" {
+		return nil, errClosed
+	}
 	return nil, s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
+		if isPlayer(ctx) {
+			return s.deletePlayerMe(ctx, tx, q, me)
+		}
 		if me.IsReviewer {
 			left, err := q.LockReviewers(ctx)
 			if err != nil {
@@ -308,7 +360,16 @@ func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, er
 		if _, err := q.LockUser(ctx, me.ID); err != nil {
 			return err
 		}
-		players, err := q.PlayersOfGuardian(ctx, me.ID)
+		accounts, err := q.AccountsOfGuardian(ctx, me.ID)
+		if err != nil {
+			return err
+		}
+		for _, a := range accounts {
+			if err := s.eraseAccount(ctx, tx, q, a.ID); err != nil {
+				return err
+			}
+		}
+		players, err := q.PlayersOf(ctx, me.ID)
 		if err != nil {
 			return err
 		}
@@ -317,24 +378,50 @@ func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, er
 				return err
 			}
 		}
-		if err := q.DeleteUserSessions(ctx, me.ID); err != nil {
-			return err
-		}
 		if err := q.RevokeUserMandates(ctx, me.ID); err != nil {
 			return err
 		}
 		if err := jobs.RecheckInvitations(ctx, q, nil); err != nil {
 			return err
 		}
-		for _, forget := range []func(context.Context, uuid.UUID) error{
-			q.DeletePasskeysOf, q.DeletePasskeyCode, q.DeleteBlocksOf, q.ForgetReportNotes, q.EraseUser,
-		} {
-			if err := forget(ctx, me.ID); err != nil {
-				return err
-			}
-		}
-		return nil
+		return eraseUser(ctx, q, me.ID)
 	})
+}
+
+// deletePlayerMe erases a player's own account. Before it opened, that cancels the request.
+func (s *Server) deletePlayerMe(ctx context.Context, tx pgx.Tx, q *db.Queries, me db.User) error {
+	a, err := q.LockPlayerAccount(ctx, me.ID)
+	if err != nil {
+		return err
+	}
+	if a.GuardianID == nil {
+		return eraseUnopened(ctx, q, me.ID)
+	}
+	if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "player_account_erased"}); err != nil {
+		return err
+	}
+	return s.eraseAccount(ctx, tx, q, me.ID)
+}
+
+// eraseUser forgets who a person was. Their players must be erased first.
+func eraseUser(ctx context.Context, q *db.Queries, id uuid.UUID) error {
+	users, err := q.UsersByID(ctx, []uuid.UUID{id})
+	if err != nil {
+		return err
+	}
+	if len(users) == 1 && users[0].Phone != nil {
+		if err := q.ForgetCodes(ctx, *users[0].Phone); err != nil {
+			return err
+		}
+	}
+	for _, forget := range []func(context.Context, uuid.UUID) error{
+		q.DeleteUserSessions, q.DeletePasskeysOf, q.DeletePasskeyCode, q.DeleteBlocksOf, q.ForgetReportNotes, q.EraseUser,
+	} {
+		if err := forget(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Server) listNotifications(ctx context.Context, me db.User, _ *Empty) (*Out[[]Notification], error) {

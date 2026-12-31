@@ -22,6 +22,7 @@ import (
 
 	"scouting/internal/api"
 	"scouting/internal/db"
+	"scouting/internal/guardian"
 	"scouting/internal/jobs"
 	"scouting/internal/seed"
 	"scouting/internal/storage"
@@ -50,6 +51,13 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 		MaxUploadBytes: int64(number("MAX_UPLOAD_MB", 200)) << 20, ReplyHours: number("REPLY_HOURS", 72),
 		// Many homes share one address on Egyptian mobile networks, so this is generous.
 		CodesPerAddress: number("CODES_PER_ADDRESS", 60), BehindProxy: os.Getenv("BEHIND_PROXY") == "yes",
+		SignUpsPerAddress: number("SIGNUPS_PER_ADDRESS", 20),
+		// Proposals, not Karim's decisions.
+		Guardian: guardian.Rules{
+			MinAge: number("SIGNUP_MIN_AGE", 13), WaitDays: number("GUARDIAN_WAIT_DAYS", 7), DeclinedDays: number("KEEP_DECLINED_DAYS", 90),
+			PlayersEach: number("PLAYERS_PER_GUARDIAN", 4), PerRequest: 3, PerPhone: 3, PerPlayer: 6, NotMyChildMax: 2, ResendAfter: time.Hour,
+			Key: []byte(env("LINK_KEY", "only for development")),
+		},
 	}
 	if command == "openapi" {
 		server, err := api.New(cfg, nil, nil, nil, nil, log)
@@ -107,6 +115,9 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	if !cfg.Dev {
 		return errors.New("there is no SMS or WhatsApp sender yet, so only APP_ENV=dev can run")
 	}
+	if !cfg.Dev && len(os.Getenv("LINK_KEY")) < 32 {
+		return errors.New("LINK_KEY must be a secret of 32 characters or more: it makes the guardians' links")
+	}
 	for _, program := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(program); err != nil {
 			return fmt.Errorf("clips can't be prepared without FFmpeg: %w", err)
@@ -133,6 +144,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	}
 	cfg.WebDir, cfg.VideoOrigin = os.Getenv("WEB_DIR"), public.Scheme+"://"+public.Host
 	cfg.WebOrigins = strings.Split(env("WEB_ORIGINS", "http://localhost:8080,http://localhost:5173"), ",")
+	cfg.Guardian.Site = cfg.WebOrigins[0]
 	store := storage.New(storage.Config{
 		Endpoint: os.Getenv("S3_ENDPOINT"), PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"), Region: env("S3_REGION", "auto"),
 		Bucket: env("S3_BUCKET", "videos"), AccessKey: os.Getenv("S3_ACCESS_KEY"), SecretKey: os.Getenv("S3_SECRET_KEY"),
@@ -140,7 +152,9 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	if err := store.EnsureBucket(ctx, cfg.WebOrigins...); err != nil {
 		return fmt.Errorf("storage: %w", err)
 	}
+	sender := logSender{log}
 	work, err := jobs.New(jobs.Deps{
+		Sender: sender, Guardian: cfg.Guardian,
 		Pool: pool, Store: store, Log: log, MaxPlayerTime: time.Duration(cfg.MaxPlayerSeconds) * time.Second, WorkDir: workDir,
 		// A year is a placeholder. Karim and the lawyer decide.
 		KeepLinksDays: number("KEEP_LINKS_DAYS", 365),
@@ -148,7 +162,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	if err != nil {
 		return err
 	}
-	server, err := api.New(cfg, pool, store, work, logSender{log}, log)
+	server, err := api.New(cfg, pool, store, work, sender, log)
 	if err != nil {
 		return err
 	}
@@ -183,8 +197,13 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 // logSender stands in for SMS during development.
 type logSender struct{ log *slog.Logger }
 
-func (l logSender) SendCode(_ context.Context, phone, language, code string) error {
-	l.log.Info("login code", "phone", phone, "language", language, "code", code)
+func (l logSender) SendCode(_ context.Context, purpose, phone, language, code string) error {
+	l.log.Info("login code", "purpose", purpose, "phone", phone, "language", language, "code", code)
+	return nil
+}
+
+func (l logSender) SendText(_ context.Context, phone, text string) error {
+	l.log.Info("message", "phone", phone, "text", text)
 	return nil
 }
 

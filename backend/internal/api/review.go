@@ -15,9 +15,23 @@ import (
 )
 
 type ReviewQueue struct {
-	Players     []Player        `json:"players"`
-	Videos      []VideoToReview `json:"videos"`
-	OpenReports int32           `json:"open_reports"`
+	Players       []PlayerToReview `json:"players"`
+	HeldApprovals int32            `json:"held_approvals" doc:"Waiting in /review/approvals, without those of my own family"`
+	Videos        []VideoToReview  `json:"videos"`
+	OpenReports   int32            `json:"open_reports"`
+}
+
+type PlayerToReview struct {
+	Player
+	Guardian CardGuardian `json:"guardian"`
+}
+
+type CardGuardian struct {
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
+	Phone    string    `json:"phone" doc:"To call before the first publication, if the player signed up themselves"`
+	Checked  bool      `json:"checked" doc:"Record the call with /review/people/{id}/verify. A card with own_account can't be published without it"`
+	Relation string    `json:"relation,omitempty" enum:"father,mother,other"`
 }
 
 type VideoToReview struct {
@@ -47,7 +61,7 @@ type ReviewPlayerRequest struct {
 // PersonDetails is where the reviewer finds a player or an invitation without a report.
 type PersonDetails struct {
 	Person
-	Players     []Player           `json:"players" doc:"As a guardian"`
+	Players     []Player           `json:"players" doc:"As a guardian, or the player's own card"`
 	Invitations []InvitationToRead `json:"invitations" doc:"On any side, newest first"`
 }
 
@@ -154,7 +168,7 @@ func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "list-people", "GET", "/review/people", "Newest accounts",
 		s.listPeople)
 	handle(s, reviewer, "review", "get-person", "GET", "/review/people/{id}", "One account with its players and invitations", s.getPerson)
-	handle(s, reviewer, "review", "create-person", "POST", "/review/people", "Add an account. The trial is by invitation, so nobody signs up alone", s.createPerson)
+	handle(s, reviewer, "review", "create-person", "POST", "/review/people", "Add an account. Players can also sign up themselves", s.createPerson)
 	handle(s, reviewer, "review", "verify-person", "POST", "/review/people/{id}/verify", "Record that the person's identity was checked", s.verifyPerson)
 	handle(s, reviewer, "review", "suspend-person", "POST", "/review/people/{id}/suspend", "Stop an account on every device at once", s.suspendPerson)
 	handle(s, reviewer, "review", "unsuspend-person", "POST", "/review/people/{id}/unsuspend", "Let the person sign in again", s.unsuspendPerson)
@@ -174,15 +188,18 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 	if err != nil {
 		return nil, err
 	}
-	queue := ReviewQueue{Players: []Player{}}
+	queue := ReviewQueue{Players: []PlayerToReview{}}
 	for _, r := range rows {
-		p, err := s.showPlayer(ctx, r)
+		p, err := s.showPlayer(ctx, r.Player)
 		if err != nil {
 			return nil, err
 		}
-		queue.Players = append(queue.Players, p.Body)
+		queue.Players = append(queue.Players, PlayerToReview{p.Body, CardGuardian{r.Player.GuardianID, r.GuardianName, r.GuardianPhone, r.GuardianChecked, r.Relation}})
 	}
 	if queue.OpenReports, err = s.q.CountOpenReportsFor(ctx, me.ID); err != nil {
+		return nil, err
+	}
+	if queue.HeldApprovals, err = s.q.CountHeldFor(ctx, me.ID); err != nil {
 		return nil, err
 	}
 	videos, err := s.q.VideosInReview(ctx)
@@ -214,6 +231,15 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewPlayerR
 		if p.Revision != in.Body.Revision {
 			return errCardChanged
 		}
+		if in.Body.Approve && p.PlayerUserID != nil {
+			g, err := q.UsersByID(ctx, []uuid.UUID{p.GuardianID})
+			if err != nil {
+				return err
+			}
+			if len(g) == 0 || g[0].VerifiedAt == nil {
+				return conflict("guardian_not_checked", "call the guardian and record it first")
+			}
+		}
 		n, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: p.ID, Status: status, ReviewNote: in.Body.Reason, FromStatus: []string{"in_review"}})
 		if err != nil {
 			return err
@@ -226,7 +252,7 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewPlayerR
 				return err
 			}
 		}
-		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: kind, PlayerID: &p.ID})
+		return q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: kind, PlayerID: p.ID})
 	})
 }
 
@@ -266,7 +292,7 @@ func (s *Server) hidePlayer(ctx context.Context, me db.User, in *ReasonRequest) 
 		if err := callOffAll(ctx, q, p.ID); err != nil {
 			return err
 		}
-		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: "player_sent_back", PlayerID: &p.ID})
+		return q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: "player_sent_back", PlayerID: p.ID})
 	})
 }
 
@@ -312,11 +338,7 @@ func (s *Server) reviewVideo(ctx context.Context, me db.User, in *ReviewRequest)
 				return err
 			}
 		}
-		p, err := q.Player(ctx, v.PlayerID)
-		if err != nil {
-			return err
-		}
-		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: kind, PlayerID: &p.ID})
+		return q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: kind, PlayerID: v.PlayerID})
 	})
 }
 
@@ -342,7 +364,7 @@ func (s *Server) getPerson(ctx context.Context, _ db.User, in *ByID) (*Out[Perso
 		return nil, err
 	}
 	d := PersonDetails{Person: people[0], Players: []Player{}}
-	players, err := s.q.PlayersOfGuardian(ctx, in.ID)
+	players, err := s.q.PlayersOf(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -424,7 +446,7 @@ func (s *Server) suspendPerson(ctx context.Context, me db.User, in *ByID) (*Empt
 		if err := q.DeleteUserSessions(ctx, in.ID); err != nil {
 			return err
 		}
-		if _, err := q.LockPlayersOfGuardian(ctx, in.ID); err != nil {
+		if _, err := q.LockPlayersOf(ctx, in.ID); err != nil {
 			return err
 		}
 		return jobs.RecheckInvitations(ctx, q, nil)
@@ -453,9 +475,19 @@ func (s *Server) createMandate(ctx context.Context, me db.User, in *MandateReque
 		return nil, invalid("bad_mandate_end", "a mandate ends within a year")
 	}
 	var m db.Mandate
-	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) (err error) {
+	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		state, err := q.AccountState(ctx, b.UserID)
+		if err != nil {
+			return err
+		}
+		if state != "adult" {
+			return conflict("player_account", "a player can't act for a club")
+		}
 		m, err = q.InsertMandate(ctx, db.InsertMandateParams{UserID: b.UserID, ClubID: b.ClubID, Kind: b.Kind, Title: b.Title, ValidUntil: b.ValidUntil})
-		return err
+		if err != nil {
+			return err
+		}
+		return jobs.RecheckInvitations(ctx, q, nil) // no trial of their own child at this club
 	})
 	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23503" {
 		return nil, errNotFound

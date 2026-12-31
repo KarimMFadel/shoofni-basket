@@ -19,6 +19,7 @@ import (
 	"github.com/riverqueue/river/rivertype"
 
 	"scouting/internal/db"
+	"scouting/internal/guardian"
 	"scouting/internal/storage"
 )
 
@@ -31,8 +32,10 @@ type Deps struct {
 	Log           *slog.Logger
 	MaxPlayerTime time.Duration // all clips of one player together
 	WorkDir       string        // clips are prepared here. Nothing else may use it
-	KeepLinksDays int           // how long to remember who was given a link to a clip
-	limits        *limits       // only tests set it
+	Sender        Sender
+	Guardian      guardian.Rules
+	KeepLinksDays int     // how long to remember who was given a link to a clip
+	limits        *limits // only tests set it
 }
 
 const videoQueue = "video"
@@ -67,6 +70,7 @@ func New(d Deps) (*Client, error) {
 	river.AddWorker(workers, &processVideo{Deps: d})
 	river.AddWorker(workers, &eraseFiles{Deps: d})
 	river.AddWorker(workers, &cleanUp{Deps: d})
+	river.AddWorker(workers, &messageGuardian{Deps: d})
 	return river.NewClient(riverpgxv5.New(d.Pool), &river.Config{
 		Logger:       d.Log,
 		ErrorHandler: errorLog{d.Log},
@@ -131,8 +135,8 @@ func (w *eraseFiles) Work(ctx context.Context, job *river.Job[EraseFiles]) error
 }
 
 // CleanUp drops expired logins and abandoned uploads, picks up clips whose job
-// was lost, reminds coaches whose time to answer is running out, ends invitations
-// after the trial's time, and stops those whose mandate or consent ran out by date.
+// was lost, reminds guardians and coaches whose time to answer is running out, erases
+// accounts no guardian approved, ends invitations after the trial's time, and stops those whose mandate or consent ran out by date.
 type CleanUp struct{}
 
 func (CleanUp) Kind() string { return "clean_up" }
@@ -176,6 +180,9 @@ func (w *cleanUp) Work(ctx context.Context, _ *river.Job[CleanUp]) error {
 			return err
 		}
 		if err := q.DeleteOldKeys(ctx); err != nil {
+			return err
+		}
+		if err := w.waitingAccounts(ctx, tx, q); err != nil {
 			return err
 		}
 		if err := q.RemindCoaches(ctx); err != nil {
@@ -240,21 +247,15 @@ func CallOff(ctx context.Context, q *db.Queries, i db.Invitation) error {
 }
 
 // NotifyAll tells the coach, the club's officers and, if they already know
-// about the invitation, the guardian. It leaves out the person who acted.
+// about the invitation, the family. It leaves out the person who acted.
 func NotifyAll(ctx context.Context, q *db.Queries, i db.Invitation, kind string, except uuid.UUID) error {
-	people := []uuid.UUID{i.CoachID}
-	if i.ShownToGuardian {
-		player, err := q.Player(ctx, i.PlayerID)
-		if err != nil {
+	if i.CoachID != except {
+		if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: i.CoachID, Kind: kind, PlayerID: &i.PlayerID, InvitationID: &i.ID}); err != nil {
 			return err
 		}
-		people = append(people, player.GuardianID)
 	}
-	for _, p := range people {
-		if p == except {
-			continue
-		}
-		if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p, Kind: kind, PlayerID: &i.PlayerID, InvitationID: &i.ID}); err != nil {
+	if i.ShownToGuardian {
+		if err := q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: kind, PlayerID: i.PlayerID, InvitationID: &i.ID, ExceptID: except}); err != nil {
 			return err
 		}
 	}

@@ -8,19 +8,20 @@ SELECT * FROM users WHERE phone = @phone::text AND suspended_at IS NULL;
 SELECT pg_advisory_xact_lock(hashtextextended(@phone::text, 0));
 
 -- name: CountCodes :one
+-- Each purpose counts alone, so sign-up codes can't use up the owner's login codes.
 SELECT (count(*) FILTER (WHERE address = @address AND created_at > now() - interval '15 minutes'))::int AS here_now,
     (count(*) FILTER (WHERE address = @address))::int AS here_today,
-    (count(*) FILTER (WHERE created_at > now() - interval '2 hours'))::int AS lately
-FROM login_codes WHERE phone = @phone AND created_at > now() - interval '1 day';
+    (count(*) FILTER (WHERE created_at > now() - interval '2 hours'))::int AS lately, count(*)::int AS today
+FROM login_codes WHERE phone = @phone AND purpose = @purpose AND created_at > now() - interval '1 day';
 
 -- name: InsertCode :one
-INSERT INTO login_codes (phone, code_hash, expires_at, address) VALUES ($1, $2, $3, $4) RETURNING id;
+INSERT INTO login_codes (phone, code_hash, expires_at, address, purpose) VALUES ($1, $2, $3, $4, $5) RETURNING id;
 
 -- name: TryCode :one
 -- Counts the attempt before the code is compared, so parallel guesses can't go over the limit.
 -- Only the code of this request, so codes and guesses of somebody else don't get in the way.
 UPDATE login_codes SET attempts = attempts + 1
-WHERE id = @request_id AND phone = @phone
+WHERE id = @request_id AND phone = @phone AND purpose = @purpose
   AND consumed_at IS NULL AND expires_at > now() AND attempts < 5
 RETURNING id, code_hash;
 
@@ -31,7 +32,7 @@ UPDATE login_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL
 INSERT INTO sessions (token_hash, user_id, client, expires_at) VALUES ($1, $2, $3, $4);
 
 -- name: SessionUser :one
-SELECT sqlc.embed(u), (s.passkey_at IS NOT NULL)::bool AS second_step FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT sqlc.embed(u), (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL;
 
 -- name: DeleteSession :exec

@@ -39,7 +39,7 @@ type Club struct {
 
 type Consent struct {
 	ID          uuid.UUID
-	PlayerID    uuid.UUID
+	PlayerID    *uuid.UUID
 	Kind        string
 	Version     int32
 	GrantedBy   uuid.UUID
@@ -47,6 +47,7 @@ type Consent struct {
 	ExpiresAt   time.Time
 	WithdrawnAt *time.Time
 	Language    string
+	AccountID   *uuid.UUID
 }
 
 type ConsentText struct {
@@ -55,6 +56,22 @@ type ConsentText struct {
 	BodyAr    string
 	ValidDays int32
 	BodyEn    string
+}
+
+type GuardianRequest struct {
+	ID            uuid.UUID
+	AccountID     uuid.UUID
+	GuardianPhone string
+	Language      string
+	LinkVersion   int32
+	SentHash      []byte
+	SharedHash    []byte
+	Messages      int32
+	LastMessageAt *time.Time
+	RemindedAt    *time.Time
+	CorrectedAt   *time.Time
+	ExpiresAt     time.Time
+	CreatedAt     time.Time
 }
 
 type Invitation struct {
@@ -91,6 +108,7 @@ type LoginCode struct {
 	ConsumedAt *time.Time
 	CreatedAt  time.Time
 	Address    string
+	Purpose    string
 }
 
 type Mandate struct {
@@ -154,6 +172,13 @@ type PasskeyCode struct {
 	ExpiresAt time.Time
 }
 
+type PhoneMark struct {
+	ID        uuid.UUID
+	Kind      string
+	PhoneHash []byte
+	CreatedAt time.Time
+}
+
 type Player struct {
 	ID               uuid.UUID
 	GuardianID       uuid.UUID
@@ -180,6 +205,18 @@ type Player struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Revision         int32
+	PlayerUserID     *uuid.UUID
+}
+
+type PlayerAccount struct {
+	ID         uuid.UUID
+	BirthDate  *time.Time
+	GuardianID *uuid.UUID
+	Relation   string
+	Held       []string
+	DeviceHash []byte
+	CreatedAt  time.Time
+	ApprovedAt *time.Time
 }
 
 type Report struct {

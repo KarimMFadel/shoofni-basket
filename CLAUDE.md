@@ -17,6 +17,12 @@
 - Lock order: users, players, invitations (`lockInvitation`). Whoever acts for a club takes `LockMandates` before them. `db.InTx` may run its function again after
   a deadlock, so nothing in it may touch storage or anything else outside the database.
 - What the club's side reads of a player in an invitation goes through `family_agrees`, and an officer the family blocked reads nothing (`is_blocked` with the viewer).
+- "My player" is `is_family` (the guardian, or the player while the account is open): use `MyPlayer`, `MyVideo`,
+  `LockMyPlayer`. What only the guardian may do also checks `p.GuardianID == me.ID`. Tell both with `NotifyFamily`.
+- `account_state` says what a player's account may do. `handle` with `signedIn` lets in only adults and open
+  accounts; `anyAccount` is for what a waiting player needs.
+- Never tell a player whether the guardian's phone has an account, declined before, or reached a limit.
+- Job arguments hold ids, never phones or names: finished jobs stay in the database for a day.
 - Call `jobs.RecheckInvitations` after anything that takes a right away.
 - After changing SQL or the API: `make generate`, then `make test`. Commit `openapi.yaml`.
 - Never edit a migration that is saved in the shared copy: people already run it. Add a new one.

@@ -222,7 +222,7 @@ func block(ctx context.Context, q *db.Queries, me db.User, r db.InvitationsForRo
 		row.CoachID = &r.Invitation.CoachID
 	}
 	// Waits for an invitation that is being sent right now, so the check below sees it.
-	if _, err := q.LockPlayersOfGuardian(ctx, me.ID); err != nil {
+	if _, err := q.LockPlayersOf(ctx, me.ID); err != nil {
 		return db.Block{}, err
 	}
 	b, err := q.SaveBlock(ctx, row)

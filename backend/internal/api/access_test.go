@@ -26,7 +26,15 @@ func TestEveryOperationChecksWhoIsAsking(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&doc); err != nil {
 		t.Fatal(err)
 	}
-	public := map[string]bool{"get-meta": true, "request-code": true, "login": true}
+	public := map[string]bool{"get-meta": true, "request-code": true, "login": true, "signup-code": true, "signup": true,
+		"open-guardian-request": true, "decline-guardian-request": true, "guardian-code": true, "approve-guardian-request": true}
+	waitingMay := map[string]bool{"get-me": true, "logout": true, "set-language": true, "delete-me": true,
+		"get-my-signup": true, "correct-guardian-phone": true, "resend-to-guardian": true}
+	waiting, held, closed := w.signUp(1, stranger1), w.signUp(2, stranger2), w.signUp(3, stranger3)
+	held.approve(nil)
+	closed.approve(nil)
+	w.sql("UPDATE player_accounts SET held = '{same_device}' WHERE id = $1", held.me().ID)
+	w.sql("UPDATE consents SET expires_at = now() WHERE account_id = $1", closed.me().ID)
 	operations := 0
 	for path, methods := range doc.Paths {
 		path = strings.NewReplacer("/v1", "", "{id}", "00000000-0000-0000-0000-000000000000",
@@ -39,6 +47,13 @@ func TestEveryOperationChecksWhoIsAsking(t *testing.T) {
 			method = strings.ToUpper(method)
 			device{w: w}.refused(method, path, nil, 401, "signed_out")
 			device{w: w, token: "guess"}.refused(method, path, nil, 401, "signed_out")
+			if strings.HasPrefix(path, "/review/") || strings.HasPrefix(path, "/passkeys") {
+				waiting.refused(method, path, nil, 403, "forbidden")
+			} else if !waitingMay[op.OperationID] {
+				waiting.refused(method, path, nil, 403, "guardian_approval_needed")
+				held.refused(method, path, nil, 403, "guardian_approval_needed")
+				closed.refused(method, path, nil, 403, "account_closed")
+			}
 			if strings.HasPrefix(path, "/review/") || strings.HasPrefix(path, "/passkeys") {
 				coach.refused(method, path, nil, 403, "forbidden")
 			}

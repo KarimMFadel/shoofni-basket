@@ -60,25 +60,33 @@ func (q *Queries) ConsumeCode(ctx context.Context, id uuid.UUID) (int64, error) 
 const countCodes = `-- name: CountCodes :one
 SELECT (count(*) FILTER (WHERE address = $1 AND created_at > now() - interval '15 minutes'))::int AS here_now,
     (count(*) FILTER (WHERE address = $1))::int AS here_today,
-    (count(*) FILTER (WHERE created_at > now() - interval '2 hours'))::int AS lately
-FROM login_codes WHERE phone = $2 AND created_at > now() - interval '1 day'
+    (count(*) FILTER (WHERE created_at > now() - interval '2 hours'))::int AS lately, count(*)::int AS today
+FROM login_codes WHERE phone = $2 AND purpose = $3 AND created_at > now() - interval '1 day'
 `
 
 type CountCodesParams struct {
 	Address string
 	Phone   string
+	Purpose string
 }
 
 type CountCodesRow struct {
 	HereNow   int32
 	HereToday int32
 	Lately    int32
+	Today     int32
 }
 
+// Each purpose counts alone, so sign-up codes can't use up the owner's login codes.
 func (q *Queries) CountCodes(ctx context.Context, arg CountCodesParams) (CountCodesRow, error) {
-	row := q.db.QueryRow(ctx, countCodes, arg.Address, arg.Phone)
+	row := q.db.QueryRow(ctx, countCodes, arg.Address, arg.Phone, arg.Purpose)
 	var i CountCodesRow
-	err := row.Scan(&i.HereNow, &i.HereToday, &i.Lately)
+	err := row.Scan(
+		&i.HereNow,
+		&i.HereToday,
+		&i.Lately,
+		&i.Today,
+	)
 	return i, err
 }
 
@@ -190,7 +198,7 @@ func (q *Queries) InsertClub(ctx context.Context, arg InsertClubParams) (Club, e
 }
 
 const insertCode = `-- name: InsertCode :one
-INSERT INTO login_codes (phone, code_hash, expires_at, address) VALUES ($1, $2, $3, $4) RETURNING id
+INSERT INTO login_codes (phone, code_hash, expires_at, address, purpose) VALUES ($1, $2, $3, $4, $5) RETURNING id
 `
 
 type InsertCodeParams struct {
@@ -198,6 +206,7 @@ type InsertCodeParams struct {
 	CodeHash  []byte
 	ExpiresAt time.Time
 	Address   string
+	Purpose   string
 }
 
 func (q *Queries) InsertCode(ctx context.Context, arg InsertCodeParams) (uuid.UUID, error) {
@@ -206,6 +215,7 @@ func (q *Queries) InsertCode(ctx context.Context, arg InsertCodeParams) (uuid.UU
 		arg.CodeHash,
 		arg.ExpiresAt,
 		arg.Address,
+		arg.Purpose,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -614,13 +624,14 @@ func (q *Queries) RevokeUserMandates(ctx context.Context, userID uuid.UUID) erro
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, (s.passkey_at IS NOT NULL)::bool AS second_step FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL
 `
 
 type SessionUserRow struct {
 	User       User
 	SecondStep bool
+	Account    string
 }
 
 func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (SessionUserRow, error) {
@@ -637,6 +648,7 @@ func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (SessionUse
 		&i.User.CreatedAt,
 		&i.User.Language,
 		&i.SecondStep,
+		&i.Account,
 	)
 	return i, err
 }
@@ -702,7 +714,7 @@ func (q *Queries) TakeKey(ctx context.Context, arg TakeKeyParams) (int64, error)
 
 const tryCode = `-- name: TryCode :one
 UPDATE login_codes SET attempts = attempts + 1
-WHERE id = $1 AND phone = $2
+WHERE id = $1 AND phone = $2 AND purpose = $3
   AND consumed_at IS NULL AND expires_at > now() AND attempts < 5
 RETURNING id, code_hash
 `
@@ -710,6 +722,7 @@ RETURNING id, code_hash
 type TryCodeParams struct {
 	RequestID uuid.UUID
 	Phone     string
+	Purpose   string
 }
 
 type TryCodeRow struct {
@@ -720,7 +733,7 @@ type TryCodeRow struct {
 // Counts the attempt before the code is compared, so parallel guesses can't go over the limit.
 // Only the code of this request, so codes and guesses of somebody else don't get in the way.
 func (q *Queries) TryCode(ctx context.Context, arg TryCodeParams) (TryCodeRow, error) {
-	row := q.db.QueryRow(ctx, tryCode, arg.RequestID, arg.Phone)
+	row := q.db.QueryRow(ctx, tryCode, arg.RequestID, arg.Phone, arg.Purpose)
 	var i TryCodeRow
 	err := row.Scan(&i.ID, &i.CodeHash)
 	return i, err

@@ -213,11 +213,7 @@ func (w *processVideo) fail(ctx context.Context, v db.Video, reason string) erro
 			return err
 		}
 		if n == 1 {
-			p, err := q.Player(ctx, v.PlayerID)
-			if err != nil {
-				return err
-			}
-			if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: "video_failed", PlayerID: &p.ID}); err != nil {
+			if err := q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: "video_failed", PlayerID: v.PlayerID}); err != nil {
 				return err
 			}
 		} else if _, err := q.Video(ctx, v.ID); !errors.Is(err, pgx.ErrNoRows) {

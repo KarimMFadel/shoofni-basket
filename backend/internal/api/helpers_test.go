@@ -22,6 +22,7 @@ import (
 
 	"scouting/internal/api"
 	"scouting/internal/db"
+	"scouting/internal/guardian"
 	"scouting/internal/jobs"
 	"scouting/internal/seed"
 	"scouting/internal/storage"
@@ -75,16 +76,50 @@ var prepare = sync.OnceValue(func() error {
 })
 
 type world struct {
-	t     *testing.T
-	url   string
-	pool  *pgxpool.Pool
-	store *storage.S3
-	key   *securityKey // the seeded reviewer's
+	t      *testing.T
+	url    string
+	pool   *pgxpool.Pool
+	store  *storage.S3
+	key    *securityKey // the seeded reviewer's
+	phones *phones
+	work   *jobs.Client
 }
 
-type noSender struct{}
+// phones keeps what was sent, instead of sending it.
+type phones struct {
+	mu   sync.Mutex
+	sent []message
+}
 
-func (noSender) SendCode(context.Context, string, string, string) error { return nil }
+type message struct{ phone, text string }
+
+func (p *phones) SendCode(_ context.Context, purpose, phone, language, _ string) error {
+	return p.SendText(context.Background(), phone, "code:"+purpose+":"+language)
+}
+
+func (p *phones) SendText(_ context.Context, phone, text string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sent = append(p.sent, message{phone, text})
+	return nil
+}
+
+// texts are the messages, without codes, that reached one phone.
+func (p *phones) texts(phone string) (list []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, m := range p.sent {
+		if m.phone == phone && !strings.HasPrefix(m.text, "code:") {
+			list = append(list, m.text)
+		}
+	}
+	return list
+}
+
+var signUpRules = guardian.Rules{
+	MinAge: 13, WaitDays: 7, DeclinedDays: 90, PlayersEach: 4, PerRequest: 3, PerPhone: 3, PerPlayer: 6, NotMyChildMax: 2,
+	ResendAfter: time.Hour, Key: []byte("a key for tests"), Site: webOrigin,
+}
 
 var createDatabase sync.Mutex // PostgreSQL copies a template for one caller at a time
 
@@ -133,7 +168,8 @@ func newWorld(t *testing.T) *world {
 		}
 	})
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
-	work, err := jobs.New(jobs.Deps{Pool: pool, Store: store, Log: log, MaxPlayerTime: 10 * time.Second, WorkDir: t.TempDir(), KeepLinksDays: 365})
+	sent := &phones{}
+	work, err := jobs.New(jobs.Deps{Sender: sent, Guardian: signUpRules, Pool: pool, Store: store, Log: log, MaxPlayerTime: 10 * time.Second, WorkDir: t.TempDir(), KeepLinksDays: 365})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,14 +178,14 @@ func newWorld(t *testing.T) *world {
 	}
 	t.Cleanup(func() { _ = work.StopAndCancel(ctx) })
 	handler, err := api.New(api.Config{
-		Dev: true, MinAppVersion: "0.1.0", MaxClips: 3, MaxPlayerSeconds: 10, MaxUploadBytes: 50 << 20, ReplyHours: 72, CodesPerAddress: 20, WebOrigins: []string{webOrigin},
-	}, pool, store, work, noSender{}, log)
+		Dev: true, MinAppVersion: "0.1.0", MaxClips: 3, MaxPlayerSeconds: 10, MaxUploadBytes: 50 << 20, ReplyHours: 72, CodesPerAddress: 20, SignUpsPerAddress: 200, Guardian: signUpRules, WebOrigins: []string{webOrigin},
+	}, pool, store, work, sent, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	return &world{t, srv.URL, pool, store, newSecurityKey()}
+	return &world{t, srv.URL, pool, store, newSecurityKey(), sent, work}
 }
 
 // device is one signed-in phone.

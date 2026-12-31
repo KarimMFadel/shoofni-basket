@@ -28,7 +28,7 @@ type Invitation struct {
 	ID           uuid.UUID          `json:"id"`
 	State        string             `json:"state" enum:"awaiting_club,awaiting_guardian,accepted,club_declined,guardian_declined,cancelled"`
 	Revision     int32              `json:"revision"`
-	As           string             `json:"as" enum:"guardian,coach,officer" doc:"Which side the signed-in person is on"`
+	As           string             `json:"as" enum:"guardian,player,coach,officer" doc:"Which side the signed-in person is on. player can only read"`
 	Details      *InvitationDetails `json:"details" doc:"null for the guardian unless the club confirmed exactly these, whatever happened after"`
 	EndedBy      string             `json:"ended_by,omitempty" enum:"guardian,coach,officer,reviewer,system" doc:"Who declined it or called it off. system: it lost the family's agreement or the coach's mandate"`
 	EndReason    string             `json:"end_reason" doc:"no_longer_allowed, or their own words. The guardian never gets the coach's or officer's words, only ended_by"`
@@ -45,7 +45,7 @@ type Invitation struct {
 type InvitationClub struct {
 	ID            uuid.UUID `json:"id"`
 	Name          string    `json:"name"`
-	OfficialPhone string    `json:"official_phone" doc:"The guardian can call it to check the invitation"`
+	OfficialPhone string    `json:"official_phone" doc:"The guardian can call it to check the invitation. Empty for the player"`
 }
 
 type Officer struct {
@@ -114,7 +114,7 @@ func (s *Server) invitationRoutes() {
 	handle(s, signedIn, "invitation", "change-invitation", "PUT", "/invitations/{id}/details", "Coach: change the details. Every earlier yes is void", s.changeInvitation)
 	handle(s, signedIn, "invitation", "club-decision", "POST", "/invitations/{id}/club-decision", "Officer: confirm or decline for the club", s.clubDecision)
 	handle(s, signedIn, "invitation", "guardian-decision", "POST", "/invitations/{id}/guardian-decision", "Guardian: accept or decline", s.guardianDecision)
-	handle(s, signedIn, "invitation", "cancel-invitation", "POST", "/invitations/{id}/cancel", "Any side: call it off", s.cancelInvitation)
+	handle(s, signedIn, "invitation", "cancel-invitation", "POST", "/invitations/{id}/cancel", "Guardian, coach or officer: call it off", s.cancelInvitation)
 }
 
 func showInvitation(r db.InvitationsForRow) Invitation {
@@ -134,8 +134,14 @@ func showInvitation(r db.InvitationsForRow) Invitation {
 		v.ConfirmedBy = &Officer{r.OfficerName, r.OfficerTitle}
 	}
 	switch {
-	case r.AsGuardian:
+	case r.AsFamily:
 		v.As = "guardian"
+		if !r.AsGuardian { // reads what the guardian reads, without phones or the guardian's own words
+			v.As, v.Club.OfficialPhone = "player", ""
+			if i.EndedBy == "guardian" {
+				v.EndReason = ""
+			}
+		}
 		// A change clears the club's yes, and it stays cleared if the coach then cancels.
 		if i.ClubDecidedAt == nil || i.State == "club_declined" {
 			v.Details = nil
@@ -275,9 +281,9 @@ func (s *Server) act(ctx context.Context, me db.User, id uuid.UUID, side string,
 		if err != nil {
 			return err
 		}
-		mine := map[string]bool{"guardian": r.AsGuardian, "coach": r.AsCoach, "officer": r.AsOfficer, "any": true}
+		mine := map[string]bool{"guardian": r.AsGuardian, "coach": r.AsCoach, "officer": r.AsOfficer, "any": r.AsGuardian || r.AsCoach || r.AsOfficer}
 		if !mine[side] {
-			return fail(403, "wrong_side", "this step belongs to the "+side)
+			return fail(403, "wrong_side", "this step belongs to somebody else: "+side)
 		}
 		if r.Invitation.StartsAt.Before(time.Now()) {
 			return errInvitationMoved // the trial took place, or its time passed

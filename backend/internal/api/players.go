@@ -39,7 +39,7 @@ type PlayerInput struct {
 	BirthDate string `json:"birth_date" format:"date" doc:"Coaches only ever see the age"`
 }
 
-// Player is what the guardian and the reviewer see.
+// Player is what the family and the reviewer see.
 type Player struct {
 	ID uuid.UUID `json:"id"`
 	PlayerInput
@@ -49,6 +49,7 @@ type Player struct {
 	Synthetic  bool      `json:"synthetic" doc:"Made-up player. Always true for now"`
 	Consents   []Consent `json:"consents"`
 	Videos     []Video   `json:"videos"`
+	OwnAccount bool      `json:"own_account" doc:"The player signed up themselves, so deleting the card erases that account too"`
 }
 
 type Consent struct {
@@ -101,7 +102,7 @@ func (s *Server) playerRoutes() {
 	handle(s, signedIn, "guardian", "create-player", "POST", "/players", "Add a player card", s.createPlayer)
 	handle(s, signedIn, "guardian", "get-player", "GET", "/players/{id}", "One of my players", s.getPlayer)
 	handle(s, signedIn, "guardian", "change-player", "PUT", "/players/{id}", "Change a card. A published card goes back to review", s.changePlayer)
-	handle(s, signedIn, "guardian", "delete-player", "DELETE", "/players/{id}", "Erase a player, their videos and invitations", s.deletePlayer)
+	handle(s, signedIn, "guardian", "delete-player", "DELETE", "/players/{id}", "Erase a player, their videos and invitations. Also the player's own account, if own_account", s.deletePlayer)
 	handle(s, signedIn, "guardian", "submit-player", "POST", "/players/{id}/submit", "Send the card to the reviewer. Needs the show_profile consent", s.submitPlayer)
 	handle(s, signedIn, "guardian", "list-consent-texts", "GET", "/consent-texts", "The current consent texts", s.listConsentTexts)
 	handle(s, signedIn, "guardian", "grant-consent", "POST", "/players/{id}/consents", "Agree to one text", s.grantConsent)
@@ -170,18 +171,26 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			return err
 		}
 		if earlier != nil {
-			p, err = q.PlayerOfGuardian(ctx, db.PlayerOfGuardianParams{ID: *earlier, GuardianID: me.ID})
+			p, err = q.MyPlayer(ctx, db.MyPlayerParams{ID: *earlier, Who: me.ID})
 			return err
 		}
-		mine, err := q.LockPlayersOfGuardian(ctx, me.ID)
-		if err != nil {
-			return err
-		}
-		if len(mine) >= maxPlayers {
-			return conflict("too_many_players", "this account has the most players it can have")
+		guardian, account := me.ID, (*uuid.UUID)(nil)
+		if isPlayer(ctx) {
+			if guardian, err = ownCard(ctx, q, me, d.birth); err != nil {
+				return err
+			}
+			account = &me.ID
+		} else {
+			mine, err := q.PlayersUnderGuardian(ctx, me.ID)
+			if err != nil {
+				return err
+			}
+			if mine >= maxPlayers {
+				return errTooManyPlayers
+			}
 		}
 		p, err = q.InsertPlayer(ctx, db.InsertPlayerParams{
-			GuardianID: me.ID, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
+			GuardianID: guardian, PlayerUserID: account, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
 			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
@@ -189,12 +198,39 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 		if err != nil {
 			return err
 		}
+		if account != nil { // the next step, agreeing to show it, is the guardian's
+			if err := q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: "player_card_added", PlayerID: p.ID, ExceptID: me.ID}); err != nil {
+				return err
+			}
+		}
 		return in.keep(ctx, q, me.ID, "player", p.ID)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return s.showPlayer(ctx, p)
+}
+
+var errTooManyPlayers = conflict("too_many_players", "this account has the most players it can have")
+
+// ownCard checks that a player may make their card now, and moves the birth date the
+// guardian approved onto it. It returns the guardian.
+func ownCard(ctx context.Context, q *db.Queries, me db.User, birth time.Time) (uuid.UUID, error) {
+	a, err := q.LockPlayerAccount(ctx, me.ID)
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	// Again under the lock: the guardian may have withdrawn since the request came in.
+	if state, err := q.AccountState(ctx, me.ID); err != nil || state != "open" {
+		return uuid.UUID{}, errors.Join(err, errClosed)
+	}
+	if a.BirthDate == nil {
+		return uuid.UUID{}, conflict("card_exists", "this account already has its card")
+	}
+	if !birth.Equal(*a.BirthDate) {
+		return uuid.UUID{}, errGuardianOnly
+	}
+	return *a.GuardianID, q.MoveBirthDate(ctx, me.ID)
 }
 
 func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerRequest) (*Out[Player], error) {
@@ -205,8 +241,25 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 	}
 	var p db.Player
 	err = s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		before, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
+		if err != nil {
+			return err
+		}
+		if !d.birth.Equal(before.BirthDate) {
+			if before.GuardianID != me.ID {
+				return errGuardianOnly
+			}
+			if before.PlayerUserID != nil && ageToday(d.birth) < s.cfg.Guardian.MinAge {
+				return errAge // too young for an account of their own
+			}
+		}
+		if before.GuardianID != me.ID && before.Status == "published" {
+			if err := q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: "player_changed_card", PlayerID: before.ID, ExceptID: me.ID}); err != nil {
+				return err
+			}
+		}
 		p, err = q.UpdatePlayer(ctx, db.UpdatePlayerParams{
-			ID: in.ID, GuardianID: me.ID, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
+			ID: in.ID, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
 			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
@@ -220,7 +273,7 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 }
 
 func (s *Server) listPlayers(ctx context.Context, me db.User, _ *Empty) (*Out[[]Player], error) {
-	rows, err := s.q.PlayersOfGuardian(ctx, me.ID)
+	rows, err := s.q.MyPlayers(ctx, me.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +289,7 @@ func (s *Server) listPlayers(ctx context.Context, me db.User, _ *Empty) (*Out[[]
 }
 
 func (s *Server) getPlayer(ctx context.Context, me db.User, in *ByID) (*Out[Player], error) {
-	p, err := s.q.PlayerOfGuardian(ctx, db.PlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID})
+	p, err := s.q.MyPlayer(ctx, db.MyPlayerParams{ID: in.ID, Who: me.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +309,7 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout)},
 		Revision: p.Revision, Status: p.Status, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
 		Consents: each(consents, showConsent),
-		Videos:   each(videos, showVideo),
+		Videos:   each(videos, showVideo), OwnAccount: p.PlayerUserID != nil,
 	}), nil
 }
 
@@ -275,11 +328,17 @@ func showCard(p db.Player) PlayerCard {
 
 func (s *Server) deletePlayer(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
-		p, err := q.LockPlayerOfGuardian(ctx, db.LockPlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID})
+		p, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
 		if err != nil {
 			return err
 		}
-		return s.erasePlayer(ctx, tx, q, p)
+		if p.PlayerUserID == nil {
+			return s.erasePlayer(ctx, tx, q, p)
+		}
+		if p.GuardianID != me.ID {
+			return s.deletePlayerMe(ctx, tx, q, me)
+		}
+		return s.eraseAccount(ctx, tx, q, *p.PlayerUserID)
 	})
 }
 
@@ -289,7 +348,7 @@ func (s *Server) erasePlayer(ctx context.Context, tx pgx.Tx, q *db.Queries, p db
 	if err := s.endConsent(ctx, tx, q, p, "show_profile"); err != nil {
 		return err
 	}
-	if _, err := q.DeletePlayer(ctx, db.DeletePlayerParams{ID: p.ID, GuardianID: p.GuardianID}); err != nil {
+	if _, err := q.DeletePlayer(ctx, p.ID); err != nil {
 		return err
 	}
 	_, err := s.jobs.InsertTx(ctx, tx, jobs.EraseFiles{Prefix: jobs.PlayerPrefix(p.ID)}, nil)
@@ -298,7 +357,7 @@ func (s *Server) erasePlayer(ctx context.Context, tx pgx.Tx, q *db.Queries, p db
 
 func (s *Server) submitPlayer(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		if _, err := q.LockPlayerOfGuardian(ctx, db.LockPlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID}); err != nil {
+		if _, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID}); err != nil {
 			return err
 		}
 		agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: in.ID, Kind: "show_profile"})
@@ -318,25 +377,30 @@ func (s *Server) submitPlayer(ctx context.Context, me db.User, in *ByID) (*Empty
 
 func (s *Server) listConsentTexts(ctx context.Context, _ db.User, _ *Empty) (*Out[[]ConsentText], error) {
 	rows, err := s.q.CurrentConsentTexts(ctx)
-	return out(each(rows, func(t db.ConsentText) ConsentText {
-		return ConsentText{t.Kind, t.Version, t.BodyAr, t.BodyEn, t.ValidDays}
-	})), err
+	return out(each(rows, showText)), err
+}
+
+func showText(t db.ConsentText) ConsentText {
+	return ConsentText{t.Kind, t.Version, t.BodyAr, t.BodyEn, t.ValidDays}
 }
 
 func (s *Server) grantConsent(ctx context.Context, me db.User, in *GrantRequest) (*Out[Consent], error) {
 	var c db.Consent
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		if _, err := q.LockPlayerOfGuardian(ctx, db.LockPlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID}); err != nil {
+		p, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
+		if err != nil {
 			return err
+		}
+		if p.GuardianID != me.ID {
+			return errGuardianOnly
 		}
 		// A new yes replaces the old one, which stays on record as ended.
 		if _, err := q.WithdrawConsent(ctx, db.WithdrawConsentParams{PlayerID: in.ID, Kind: in.Body.Kind}); err != nil {
 			return err
 		}
-		var err error
 		c, err = q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: in.ID, Kind: in.Body.Kind, Version: in.Body.Version, Language: in.Body.Language, GrantedBy: me.ID})
 		if err == pgx.ErrNoRows {
-			return conflict("consent_text_changed", "the text changed; read the current version first")
+			return errTextChanged
 		}
 		return err
 	})
@@ -348,9 +412,12 @@ func (s *Server) grantConsent(ctx context.Context, me db.User, in *GrantRequest)
 
 func (s *Server) withdrawConsent(ctx context.Context, me db.User, in *WithdrawRequest) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
-		p, err := q.LockPlayerOfGuardian(ctx, db.LockPlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID})
+		p, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
 		if err != nil {
 			return err
+		}
+		if p.GuardianID != me.ID {
+			return errGuardianOnly
 		}
 		return s.endConsent(ctx, tx, q, p, in.Kind)
 	})
