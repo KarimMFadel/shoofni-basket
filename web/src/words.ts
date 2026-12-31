@@ -2,8 +2,7 @@
 import { PasskeyProblem } from './passkey';
 import { ApiError, Offline, type Block, type ReportAbout, type ReportReason, type Decision, type Invitation, type Mandate, type Player } from './api';
 
-/** No name is chosen yet. This is a placeholder, and index.html repeats it. */
-export const siteName = 'منصة السلة';
+export { siteName } from './name';
 
 export type Tone = 'quiet' | 'good' | 'wait' | 'bad';
 export type Words = Readonly<Record<string, string>>;
