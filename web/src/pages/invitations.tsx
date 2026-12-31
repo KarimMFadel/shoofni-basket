@@ -123,7 +123,7 @@ export function InvitationPage() {
               <Call who={t('ولي الأمر', 'the guardian')} phone={i.guardian_phone} />
             </Box>
           )}
-          {guardian && (
+          {guardian && !off && (
             <p className="quiet">
               {t('الدعوة مش وعد بالضم، ومفيش حاجة هتحصل من غير موافقتك.', 'An invitation is not a promise of a place, and nothing happens without your yes.')}
             </p>
