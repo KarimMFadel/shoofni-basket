@@ -25,7 +25,8 @@
 
 ## Mobile
 
-- The interface is Egyptian Arabic, right to left, with Arabic digits (`ar()`).
+- The interface is Egyptian Arabic, right to left, with Arabic digits. The website also
+  has an English version (`digits()` in `web/src/format.ts` follows the language).
   All words for values and errors of the API are in `lib/data/labels.dart`.
 - `lib/data/api.dart` is written by hand, not generated: generated clients fail
   on fields and values they don't know, which would break installed apps each
@@ -46,12 +47,17 @@
   state library: ask Karim before adding a big dependency, and give a plain reason.
 - `src/schema.d.ts` is generated: `npm run api` after the backend's `openapi.yaml`
   changes, then `npm run check`. `src/api.ts` is the only file that calls the server.
+- Arabic and English stand side by side: `t('عربي', 'English')` from `src/lang.ts`. Every
+  text a person sees goes through it. Arabic is the default. Governorates are stored in
+  Arabic whatever the language; `governorateName` translates them for the page.
 - All words for values and errors of the API are in `src/words.ts`, the same as the
   app's `labels.dart`. Change both.
 - The look is in `src/theme.css`: colours, type, spacing. `src/style.css` uses only
   those names, and "start" and "end" instead of left and right.
-- The name in `src/words.ts` (`siteName`) and `index.html` is a placeholder. Youssef
-  doesn't want a name tied to scouting.
+- The look is Youssef's dark orange design with a light one beside it. The person's choice
+  is in `src/mode.ts`. `look()` in the browser tests checks both, on a phone and a computer.
+- The name, CourtScout, is temporary and stands only in `src/name.ts`. Youssef has not
+  chosen it.
 - The server sends a strict Content-Security-Policy: no inline scripts or styles, and
   nothing from other sites. Test with `npm run e2e`, which goes through that server.
 - Clips: `shrink.ts` cuts and shrinks in the browser, `uploads.ts` sends. The server

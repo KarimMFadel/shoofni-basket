@@ -14,19 +14,39 @@ import { Facts, Go, Tag, Way } from '../ui/parts';
 const steps: [IconName, string, string][] = [
   ['id', t('الكارت والفيديو', 'Card and video'), t('المركز والطول والسن، وفيديو قصير.', 'Position, height and age, and a short video.')],
   ['msg', t('المدرب يرد', 'The coach answers'), t('بيشوف اللي مناسب لاحتياجه بس، ويقول رأيه.', 'They see only who fits their need, and say what they think.')],
-  ['club', t('النادي يأكد', 'The club confirms'), t('إداري النادي يأكد الميعاد والمكان ومين هيستقبل اللاعب.', 'The club officer confirms the time, the place and who will receive the player.')],
+  [
+    'club',
+    t('النادي يأكد', 'The club confirms'),
+    t('إداري النادي يأكد الميعاد والمكان ومين هيستقبل اللاعب.', 'The club officer confirms the time, the place and who will receive the player.'),
+  ],
   ['ok', t('إنت تقرر', 'You decide'), t('توافق أو ترفض. من غير موافقتك مفيش تمرينة.', 'Say yes or no. Without your yes there is no tryout.')],
 ];
 const forCoaches: [IconName, string, string][] = [
   ['find', t('على مقاس احتياجك', 'Made to your need'), t('المركز والسن والطول.', 'Position, age and height.')],
-  ['vid', t('اللحظة على طول', 'Straight to the moment'), t('دوس على «تسديد» أو «من غير كورة» والفيديو يروح لها.', 'Press "Shooting" or "Off the ball" and the video goes there.')],
+  [
+    'vid',
+    t('اللحظة على طول', 'Straight to the moment'),
+    t('دوس على «تسديد» أو «من غير كورة» والفيديو يروح لها.', 'Press "Shooting" or "Off the ball" and the video goes there.'),
+  ],
   ['save', t('احفظ وارجع', 'Save and come back'), t('اللي محتاج تفكير يفضل عندك في الاحتياج.', 'Whoever needs more thought stays with your need.')],
-  ['club', t('الدعوة عن طريق النادي', 'Invitations go through the club'), t('الإداري يأكدها، وبعدها ولي الأمر يقرر.', 'The officer confirms, then the guardian decides.')],
+  [
+    'club',
+    t('الدعوة عن طريق النادي', 'Invitations go through the club'),
+    t('الإداري يأكدها، وبعدها ولي الأمر يقرر.', 'The officer confirms, then the guardian decides.'),
+  ],
 ];
 const safety: [IconName, string, string][] = [
-  ['lock', t('الكارت مش منشور للناس', "The card isn't public"), t('بيشوفه بس المدربين اللي راجعنا شغلهم في النادي، ولو احتياجهم مناسب.', 'Only coaches whose work at the club we checked can see it, and only if their need fits.')],
+  [
+    'lock',
+    t('الكارت مش منشور للناس', "The card isn't public"),
+    t('بيشوفه بس المدربين اللي راجعنا شغلهم في النادي، ولو احتياجهم مناسب.', 'Only coaches whose work at the club we checked can see it, and only if their need fits.'),
+  ],
   ['eyeoff', t('رقمك مش ظاهر', 'Your number is hidden'), t('ما يوصلش للنادي غير لو وافقت تشاركه.', 'The club gets it only if you agree to share it.')],
-  ['undo', t('تقدر تسحب موافقتك', 'You can withdraw your consent'), t('الكارت يختفي من عند المدربين، والفيديو يتمسح من عندنا.', 'The card disappears from coaches, and we delete the video.')],
+  [
+    'undo',
+    t('تقدر تسحب موافقتك', 'You can withdraw your consent'),
+    t('الكارت يختفي من عند المدربين، والفيديو يتمسح من عندنا.', 'The card disappears from coaches, and we delete the video.'),
+  ],
 ];
 /** Drawings, not people. Real cards never show here. */
 const examples: [image: string, name: string, city: string, age: string, height: string, position: string, clip: string][] = [
@@ -77,7 +97,12 @@ export function Home() {
             <h1>
               {t('لاقي فرصة لابنك أو بنتك', 'Find your child a chance')} <em>{t('في نادي سلة', 'at a basketball club')}</em>
             </h1>
-            <p>{t('اعمل كارت لاعب معاه فيديو قصير، والمدرب اللي محتاج نفس المركز يشوفه. لو فيه دعوة لتمرينة، النادي يأكدها وإنت اللي تقرر.', "Make a player card with a short video, and a coach who needs that position sees it. If there's an invitation to a tryout, the club confirms it and you decide.")}</p>
+            <p>
+              {t(
+                'اعمل كارت لاعب معاه فيديو قصير، والمدرب اللي محتاج نفس المركز يشوفه. لو فيه دعوة لتمرينة، النادي يأكدها وإنت اللي تقرر.',
+                "Make a player card with a short video, and a coach who needs that position sees it. If there's an invitation to a tryout, the club confirms it and you decide.",
+              )}
+            </p>
             <div className="cta">
               <Go to="/login?next=/players/new" look="main">
                 {t('أنا ولي أمر: اعمل كارت لاعب', "I'm a parent: make a player card")}
@@ -131,7 +156,12 @@ export function Home() {
             <h2>
               {t('كل اللي المدرب محتاجه', 'All a coach needs')} <em>{t('في نظرة', 'at a glance')}</em>
             </h2>
-            <p className="quiet">{t('دي أمثلة مرسومة. الكروت الحقيقية مش بتظهر هنا، وبيشوفها بس المدربين اللي راجعنا شغلهم في النادي.', 'These are drawn examples. Real cards never show here, and only coaches whose work at the club we checked can see them.')}</p>
+            <p className="quiet">
+              {t(
+                'دي أمثلة مرسومة. الكروت الحقيقية مش بتظهر هنا، وبيشوفها بس المدربين اللي راجعنا شغلهم في النادي.',
+                'These are drawn examples. Real cards never show here, and only coaches whose work at the club we checked can see them.',
+              )}
+            </p>
           </div>
           <div className="samples">
             {examples.map(([image, name, city, age, tall, position, clip]) => (
@@ -162,7 +192,9 @@ export function Home() {
                   </div>
                   <div>
                     <dt>{t('الطول', 'Height')}</dt>
-                    <dd>{tall} {t('سم', 'cm')}</dd>
+                    <dd>
+                      {tall} {t('سم', 'cm')}
+                    </dd>
                   </div>
                 </dl>
               </article>
@@ -178,7 +210,12 @@ export function Home() {
             <h2>
               {t('اكتب احتياجك،', 'Write your need,')} <em>{t('وشوف المناسبين بس', 'see only who fits')}</em>
             </h2>
-            <p className="quiet lead">{t('مركز وسن وطول، من غير ما تلف على كروت مش ليك. ولو لاعب عجبك، ادعيه لتمرينة عن طريق ناديك.', "Position, age and height, without going through cards that aren't for you. If you like a player, invite them to a tryout through your club.")}</p>
+            <p className="quiet lead">
+              {t(
+                'مركز وسن وطول، من غير ما تلف على كروت مش ليك. ولو لاعب عجبك، ادعيه لتمرينة عن طريق ناديك.',
+                "Position, age and height, without going through cards that aren't for you. If you like a player, invite them to a tryout through your club.",
+              )}
+            </p>
             <Go to="/login?next=/needs/new" look="main">
               {t('اكتب احتياجك', 'Write your need')}
               <Icon name="go" />
@@ -205,7 +242,7 @@ export function Home() {
             <Facts
               of={[
                 [t('المكان', 'Place'), t('الصالة المغطاة، بوابة ٢', 'Indoor hall, gate 2')],
-                [t('هيستقبل مريم', 'Receives Mariam'), t('إدارية السلة عند البوابة', 'Basketball officer at the gate')],
+                [t('هيستقبل مريم', 'Who receives Mariam'), t('إدارية السلة عند البوابة', 'Basketball officer at the gate')],
                 [t('تكلفة التمرينة', 'Cost of the tryout'), t('مفيش', 'None')],
               ]}
             />

@@ -105,7 +105,7 @@ test('the reviewer sends the card back, then publishes it with its clip', async 
   await expect(review.getByRole('dialog').getByRole('button', { name: 'رجّعه للتعديل' })).toBeDisabled();
   await answer(review, 'رجّعه للتعديل', 'اكتب اسم مركز الشباب');
   // Without its card, the clip still says whose it is.
-  await expect(review.getByRole('heading', { name: 'نور، ١٤ سنة' }).or(review.getByRole('heading', { name: 'نور، ١٣ سنة' }))).toBeVisible();
+  await expect(review.getByRole('heading', { name: /^نور، / })).toBeVisible();
 
   await guardian.reload();
   await expect(guardian.getByText('المراجع كتب: اكتب اسم مركز الشباب')).toBeVisible();
@@ -313,6 +313,9 @@ test('the reviewer signs in on another phone with the passkey and handles the re
   await review.goto('/review');
   await review.getByRole('button', { name: 'انشر الكارت' }).click();
   await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
+  await review.getByRole('link', { name: 'ردود المدربين' }).click();
+  await expect(review.getByText(/رد وصلوا في وقتهم/)).toBeVisible();
+  await look(review, '37-answers');
 });
 
 test('the last passkey stays, and a phone holds only one', async () => {

@@ -1,14 +1,40 @@
 import { useState } from 'react';
 import { Link, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router';
-import { api, ApiError, consentOf, type AuditEntry, type Club, type MandateInput, type Person, type Player, type Report, type VideoToReview } from '../api';
-import { addMonths, ageOn, digits, dayAndTime, height, phoneToWire, shortDate, wireDate, wireDay, years } from '../format';
+import {
+  api,
+  ApiError,
+  consentOf,
+  type AuditEntry,
+  type Club,
+  type MandateInput,
+  type NeedNumbers,
+  type Person,
+  type Player,
+  type Report,
+  type VideoToReview,
+} from '../api';
+import { addMonths, ageOn, comma, digits, dayAndTime, height, phoneToWire, remaining, shortDate, wireDate, wireDay, years } from '../format';
 import { t } from '../lang';
 import { askText, say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { NotFound, Page, useSession } from '../ui/page';
 import { Act, Box, CardFacts, Empty, Facts, Field, Form, Go, Line, Phone, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
-import { auditWords, categories, consentTitles, governorateName, governorates, invitationStates, mandateKinds, reportAbout, reportOutcomes, reportReasons, type Words } from '../words';
+import {
+  auditWords,
+  categories,
+  consentTitles,
+  decisions,
+  governorateName,
+  governorates,
+  invitationStates,
+  mandateKinds,
+  positions,
+  reportAbout,
+  reportOutcomes,
+  reportReasons,
+  type Words,
+} from '../words';
 
 /** Yes and no under one card or clip. A no always says why, because the guardian has to fix it. */
 function Decide({ what, yes, no, send }: { what: string; yes: string; no: string; send: (approve: boolean, reason?: string) => Promise<unknown> }) {
@@ -29,7 +55,12 @@ function Decide({ what, yes, no, send }: { what: string; yes: string; no: string
         look="bad"
         aria-label={`${no}: ${what}`}
         does={async () => {
-          const reason = await askText({ title: t(`${no}: ليه؟`, `${no}: why?`), yes: no, bad: true, text: { hint: t('ولي الأمر هيقرا ده، فاكتب يصلّح إيه', 'The guardian will read this, so write what to fix'), needed: true } });
+          const reason = await askText({
+            title: t(`${no}: ليه؟`, `${no}: why?`),
+            yes: no,
+            bad: true,
+            text: { hint: t('ولي الأمر هيقرا ده، فاكتب يصلّح إيه', 'The guardian will read this, so write what to fix'), needed: true },
+          });
           if (reason) await step(false, reason);
         }}
       >
@@ -42,7 +73,12 @@ function Decide({ what, yes, no, send }: { what: string; yes: string; no: string
 const Clip = ({ v, of }: { v: VideoToReview; of: string }) => (
   <>
     <Watch video={v} />
-    <Decide what={t(`فيديو ${of}`, `${of}'s video`)} yes={t('اقبل الفيديو', 'Accept the video')} no={t('ارفض الفيديو', 'Refuse the video')} send={(ok, why) => api.reviewVideo(v.id, ok, why)} />
+    <Decide
+      what={t(`فيديو ${of}`, `${of}'s video`)}
+      yes={t('اقبل الفيديو', 'Accept the video')}
+      no={t('ارفض الفيديو', 'Refuse the video')}
+      send={(ok, why) => api.reviewVideo(v.id, ok, why)}
+    />
   </>
 );
 
@@ -52,13 +88,26 @@ export function Queue() {
   const alone = videos.filter((v) => !players.some((p) => p.id === v.player_id));
   return (
     <Page title={t('المراجعة', 'Review')}>
-      <Go to="/review/reports" look={open_reports ? 'bad' : ''}><Icon name="flag" />{open_reports ? t(`بلاغات مفتوحة: ${digits(open_reports)}`, `Open reports: ${digits(open_reports)}`) : t('البلاغات', 'Reports')}</Go>
+      <div className="pair">
+        <Go to="/review/reports" look={open_reports ? 'bad' : ''}>
+          <Icon name="flag" />
+          {open_reports ? t(`بلاغات مفتوحة: ${digits(open_reports)}`, `Open reports: ${digits(open_reports)}`) : t('البلاغات', 'Reports')}
+        </Go>
+        <Go to="/review/trial">
+          <Icon name="list" />
+          {t('ردود المدربين', "Coaches' answers")}
+        </Go>
+      </div>
       {!players.length && !videos.length && (
         <Empty title={t('مفيش حاجة مستنية', 'Nothing is waiting')}>
           <p>{t('أي كارت أو فيديو جديد هيظهر هنا.', 'Any new card or video shows here.')}</p>
         </Empty>
       )}
-      {!!players.length && <h2>{t('كروت:', 'Cards:')} {digits(players.length)}</h2>}
+      {!!players.length && (
+        <h2>
+          {t('كروت:', 'Cards:')} {digits(players.length)}
+        </h2>
+      )}
       {players.map((p) => (
         <Box key={p.id}>
           <PlayerLine of={p} facts={[years(ageOn(p.birth_date)), height(p.height_cm), categories[p.category]]} />
@@ -66,11 +115,22 @@ export function Queue() {
             of={p}
             more={[
               [t('تاريخ الميلاد', 'Date of birth'), wireDay(p.birth_date)],
-              [t('موافق على', 'Agreed to'), (Object.keys(consentTitles) as (keyof typeof consentTitles)[]).filter((kind) => consentOf(p, kind)).map((kind) => consentTitles[kind]).join(t('، ', ', '))],
+              [
+                t('موافق على', 'Agreed to'),
+                (Object.keys(consentTitles) as (keyof typeof consentTitles)[])
+                  .filter((kind) => consentOf(p, kind))
+                  .map((kind) => consentTitles[kind])
+                  .join(t('، ', ', ')),
+              ],
             ]}
           />
           <Link to={`/history/${p.id}`}>{t('سجل الكارت', 'Card history')}</Link>
-          <Decide what={t(`كارت ${p.first_name}`, `${p.first_name}'s card`)} yes={t('انشر الكارت', 'Publish the card')} no={t('رجّعه للتعديل', 'Send back for changes')} send={(ok, why) => api.reviewPlayer(p.id, ok, why)} />
+          <Decide
+            what={t(`كارت ${p.first_name}`, `${p.first_name}'s card`)}
+            yes={t('انشر الكارت', 'Publish the card')}
+            no={t('رجّعه للتعديل', 'Send back for changes')}
+            send={(ok, why) => api.reviewPlayer(p.id, ok, why)}
+          />
           {videos
             .filter((v) => v.player_id === p.id)
             .map((v) => (
@@ -78,7 +138,11 @@ export function Queue() {
             ))}
         </Box>
       ))}
-      {!!alone.length && <h2>{t('فيديوهات لكروت اتراجعت قبل كده:', 'Videos for cards already reviewed:')} {digits(alone.length)}</h2>}
+      {!!alone.length && (
+        <h2>
+          {t('فيديوهات لكروت اتراجعت قبل كده:', 'Videos for cards already reviewed:')} {digits(alone.length)}
+        </h2>
+      )}
       {alone.map((v) => (
         <Box key={v.id} title={t(`${v.first_name}، ${years(v.age)}`, `${v.first_name}, ${years(v.age)}`)}>
           <Clip v={v} of={v.first_name} />
@@ -93,7 +157,12 @@ const Who = ({ of: p, name }: { of: Person | null; name?: string }) =>
   p?.id && p.name ? (
     <>
       <Link to={`/people/${p.id}`}>{p.name}</Link> <Phone>{digits(p.phone)}</Phone>
-      {p.suspended && <> <Tag tone="bad">{t('موقوف', 'Suspended')}</Tag></>}
+      {p.suspended && (
+        <>
+          {' '}
+          <Tag tone="bad">{t('موقوف', 'Suspended')}</Tag>
+        </>
+      )}
     </>
   ) : (
     name
@@ -101,12 +170,18 @@ const Who = ({ of: p, name }: { of: Person | null; name?: string }) =>
 
 /** Reports, open ones first. The reviewer acts on the account, the card or the invitation, then closes the report. */
 export function Reports() {
-  const list = useLoaderData<Report[]>(), { revalidate } = useRevalidator();
+  const list = useLoaderData<Report[]>(),
+    { revalidate } = useRevalidator();
   /** What the reviewer writes here is read by the people concerned, who must not learn of the report. */
   async function act(title: string, yes: string, done: string, work: (reason: string) => Promise<unknown>, already: Words = {}) {
     const reason = await askText({
-      title, yes, bad: true,
-      body: t('السبب هيظهر لأصحاب الشأن، فما تكتبش إن فيه بلاغ ولا مين بلّغ.', "The people concerned will see the reason, so don't write that there is a report or who sent it."),
+      title,
+      yes,
+      bad: true,
+      body: t(
+        'السبب هيظهر لأصحاب الشأن، فما تكتبش إن فيه بلاغ ولا مين بلّغ.',
+        "The people concerned will see the reason, so don't write that there is a report or who sent it.",
+      ),
       text: { hint: t('السبب', 'Reason'), needed: true },
     });
     if (!reason) return;
@@ -120,7 +195,11 @@ export function Reports() {
     await revalidate();
   }
   async function close(r: Report, outcome: 'acted' | 'no_action') {
-    const note = await askText({ title: t(`تقفل البلاغ ${reportOutcomes[outcome]}؟`, `Close the report: ${reportOutcomes[outcome].toLowerCase()}?`), yes: t('اقفل البلاغ', 'Close the report'), text: { hint: t('عملت إيه وليه. المراجعين بس اللي بيقروه', 'What you did and why. Only reviewers read it'), needed: true, max: 1000 } });
+    const note = await askText({
+      title: t(`تقفل البلاغ ${reportOutcomes[outcome]}؟`, `Close the report: ${reportOutcomes[outcome].toLowerCase()}?`),
+      yes: t('اقفل البلاغ', 'Close the report'),
+      text: { hint: t('عملت إيه وليه. المراجعين بس اللي بيقروه', 'What you did and why. Only reviewers read it'), needed: true, max: 1000 },
+    });
     if (!note) return;
     try {
       await api.closeReport(r.id, outcome, note);
@@ -132,7 +211,9 @@ export function Reports() {
     <Page title={t('البلاغات', 'Reports')} back="/review">
       {!list.length && <Empty title={t('مفيش بلاغات', 'No reports')} />}
       {list.map((r) => {
-        const i = r.invitation, open = r.status === 'open', { invitation_id, player_id } = r;
+        const i = r.invitation,
+          open = r.status === 'open',
+          { invitation_id, player_id } = r;
         return (
           <Box key={r.id} title={reportReasons[r.reason]} end={<Tag tone={open ? 'wait' : 'quiet'}>{open ? t('مفتوح', 'Open') : t('اتقفل', 'Closed')}</Tag>}>
             {r.note && <p>«{r.note}»</p>}
@@ -142,7 +223,14 @@ export function Reports() {
                 [t('مين', 'Who'), r.about !== 'invitation' && <Who of={r.reported} name={r.reported_name} />],
                 [t('اللي بلّغ', 'Reported by'), <Who of={r.reporter} />],
                 [t('وصل', 'Received'), dayAndTime(r.created_at)],
-                [t('اتقفل', 'Closed'), r.closed_at && t(`${dayAndTime(r.closed_at)}، ${r.outcome ? reportOutcomes[r.outcome] : ''}`, `${dayAndTime(r.closed_at)}, ${r.outcome ? reportOutcomes[r.outcome] : ''}`)],
+                [
+                  t('اتقفل', 'Closed'),
+                  r.closed_at &&
+                    t(
+                      `${dayAndTime(r.closed_at)}، ${r.outcome ? reportOutcomes[r.outcome] : ''}`,
+                      `${dayAndTime(r.closed_at)}, ${r.outcome ? reportOutcomes[r.outcome] : ''}`,
+                    ),
+                ],
                 [t('ملاحظة القفل', 'Closing note'), r.outcome_note],
               ]}
             />
@@ -165,19 +253,46 @@ export function Reports() {
             )}
             {open && (
               <>
-                {r.reported?.id && <p className="quiet">{t('عشان توقف حساب أو تسحب تفويض، افتح صفحة الشخص.', "To suspend an account or withdraw an authorisation, open the person's page.")}</p>}
+                {r.reported?.id && (
+                  <p className="quiet">
+                    {t('عشان توقف حساب أو تسحب تفويض، افتح صفحة الشخص.', "To suspend an account or withdraw an authorisation, open the person's page.")}
+                  </p>
+                )}
                 {invitation_id && (
-                  <Act look="bad" does={() => act(t('تلغي الدعوة دي؟', 'Cancel this invitation?'), t('الغي الدعوة', 'Cancel the invitation'), t('الدعوة اتلغت.', 'The invitation is cancelled.'), (reason) => api.callOff(invitation_id, reason), { invitation_changed: t('الدعوة دي خلصت أو اتلغت قبل كده.', 'This invitation is already over or cancelled.') })}>
+                  <Act
+                    look="bad"
+                    does={() =>
+                      act(
+                        t('تلغي الدعوة دي؟', 'Cancel this invitation?'),
+                        t('الغي الدعوة', 'Cancel the invitation'),
+                        t('الدعوة اتلغت.', 'The invitation is cancelled.'),
+                        (reason) => api.callOff(invitation_id, reason),
+                        { invitation_changed: t('الدعوة دي خلصت أو اتلغت قبل كده.', 'This invitation is already over or cancelled.') },
+                      )
+                    }
+                  >
                     {t('الغي الدعوة', 'Cancel the invitation')}
                   </Act>
                 )}
                 {player_id && (
-                  <Act look="bad" does={() => act(t('تخفي كارت اللاعب؟', "Hide the player's card?"), t('اخفي الكارت', 'Hide the card'), t('الكارت اتخفى عن المدربين.', 'The card is hidden from coaches.'), (reason) => api.hidePlayer(player_id, reason))}>
+                  <Act
+                    look="bad"
+                    does={() =>
+                      act(
+                        t('تخفي كارت اللاعب؟', "Hide the player's card?"),
+                        t('اخفي الكارت', 'Hide the card'),
+                        t('الكارت اتخفى عن المدربين.', 'The card is hidden from coaches.'),
+                        (reason) => api.hidePlayer(player_id, reason),
+                      )
+                    }
+                  >
                     {t('اخفي كارت اللاعب', "Hide the player's card")}
                   </Act>
                 )}
                 <div className="pair">
-                  <Act look="main" does={() => close(r, 'acted')}>{t('اتصرفت، اقفله', 'I acted, close it')}</Act>
+                  <Act look="main" does={() => close(r, 'acted')}>
+                    {t('اتصرفت، اقفله', 'I acted, close it')}
+                  </Act>
                   <Act does={() => close(r, 'no_action')}>{t('مش محتاج إجراء', 'No action needed')}</Act>
                 </div>
               </>
@@ -205,23 +320,34 @@ function PersonTags({ of: p }: { of: Person }) {
 }
 
 export function People() {
-  const people = useLoaderData<Person[]>(), [query, setQuery] = useState('');
-  const wanted = query.trim(), number = wanted.replace(/^\+?2?0/, '');
+  const people = useLoaderData<Person[]>(),
+    [query, setQuery] = useState('');
+  const wanted = query.trim(),
+    number = wanted.replace(/^\+?2?0/, '');
   const found = people.filter((p) => !wanted || p.name.includes(wanted) || (/^\d+$/.test(number) && p.phone.includes(number)));
   return (
-    <Page title={t('الحسابات', 'People')} full end={<Go to="/people/new" look="main"><Icon name="plus" />{t('حساب جديد', 'New account')}</Go>}>
+    <Page
+      title={t('الحسابات', 'People')}
+      full
+      end={
+        <Go to="/people/new" look="main">
+          <Icon name="plus" />
+          {t('حساب جديد', 'New account')}
+        </Go>
+      }
+    >
       <Field label={t('دوّر بالاسم أو الموبايل', 'Search by name or mobile')} type="search" inputMode="search" value={query} onChange={setQuery} />
       {!found.length && <Empty title={t('مفيش حساب بالكلام ده', 'No account matches')} />}
       <div className="g2">
-      {found.map((p) => (
-        <Link key={p.id} to={`/people/${p.id}`} className="box">
-          <h2>{p.name}</h2>
-          <p>
-            <Phone>{digits(p.phone)}</Phone>
-          </p>
-          <PersonTags of={p} />
-        </Link>
-      ))}
+        {found.map((p) => (
+          <Link key={p.id} to={`/people/${p.id}`} className="box">
+            <h2>{p.name}</h2>
+            <p>
+              <Phone>{digits(p.phone)}</Phone>
+            </p>
+            <PersonTags of={p} />
+          </Link>
+        ))}
       </div>
     </Page>
   );
@@ -229,11 +355,18 @@ export function People() {
 
 export function NewPerson() {
   const navigate = useNavigate();
-  const [name, setName] = useState(''), [phone, setPhone] = useState(''), [tried, setTried] = useState(false);
+  const [name, setName] = useState(''),
+    [phone, setPhone] = useState(''),
+    [tried, setTried] = useState(false);
   const wire = phoneToWire(phone);
   return (
     <Page title={t('حساب جديد', 'New account')} back="/people">
-      <p>{t('التجربة بالدعوة بس، فالحساب بيتعمل من هنا. ولي الأمر محتاج حساب بس. المدرب والإداري محتاجين كمان مراجعة هوية وتفويض من النادي.', 'The trial is by invitation only, so accounts are made here. A guardian needs only an account. A coach or officer also needs an identity check and an authorisation from the club.')}</p>
+      <p>
+        {t(
+          'التجربة بالدعوة بس، فالحساب بيتعمل من هنا. ولي الأمر محتاج حساب بس. المدرب والإداري محتاجين كمان مراجعة هوية وتفويض من النادي.',
+          'The trial is by invitation only, so accounts are made here. A guardian needs only an account. A coach or officer also needs an identity check and an authorisation from the club.',
+        )}
+      </p>
       <Form
         does={async () => {
           setTried(true);
@@ -245,7 +378,15 @@ export function NewPerson() {
         {(busy) => (
           <>
             <Field label={t('الاسم', 'Name')} maxLength={80} value={name} onChange={setName} error={tried && !name.trim() && t('اكتب الاسم', 'Write the name')} />
-            <Field label={t('رقم الموبايل', 'Mobile number')} type="tel" inputMode="tel" dir="ltr" value={phone} onChange={setPhone} error={tried && !wire && t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678')} />
+            <Field
+              label={t('رقم الموبايل', 'Mobile number')}
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              value={phone}
+              onChange={setPhone}
+              error={tried && !wire && t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678')}
+            />
             <Submit busy={busy}>{t('ضيف الحساب', 'Add the account')}</Submit>
           </>
         )}
@@ -255,8 +396,10 @@ export function NewPerson() {
 }
 
 export function PersonPage() {
-  const { people, clubs } = useLoaderData<{ people: Person[]; clubs: Club[] }>(), { id } = useParams();
-  const { revalidate } = useRevalidator(), me = useSession().me!;
+  const { people, clubs } = useLoaderData<{ people: Person[]; clubs: Club[] }>(),
+    { id } = useParams();
+  const { revalidate } = useRevalidator(),
+    me = useSession().me!;
   const p = people.find((x) => x.id === id);
   if (!p) return <NotFound />;
   const then = async (work: Promise<unknown>) => {
@@ -271,7 +414,11 @@ export function PersonPage() {
         {!p.verified && (
           <Act
             does={async () => {
-              const yes = await askText({ title: t(`راجعت هوية ${p.name}؟`, `Did you check ${p.name}'s identity?`), body: t('أكّد بس لو شفت إثبات الشخصية بنفسك. ده بيتسجل باسمك.', 'Confirm only if you saw the ID yourself. This is recorded under your name.'), yes: t('أيوه، راجعتها', 'Yes, I checked it') });
+              const yes = await askText({
+                title: t(`راجعت هوية ${p.name}؟`, `Did you check ${p.name}'s identity?`),
+                body: t('أكّد بس لو شفت إثبات الشخصية بنفسك. ده بيتسجل باسمك.', 'Confirm only if you saw the ID yourself. This is recorded under your name.'),
+                yes: t('أيوه، راجعتها', 'Yes, I checked it'),
+              });
               if (yes !== null) await then(api.verifyPerson(p.id));
             }}
           >
@@ -282,7 +429,11 @@ export function PersonPage() {
       </Box>
 
       {p.mandates?.map((m) => (
-        <Box key={m.id} title={m.club_name} end={<Tag tone={m.active ? 'good' : 'wait'}>{m.active ? t('ساري', 'Current') : t('مستني مراجعة الهوية', 'Waiting for the identity check')}</Tag>}>
+        <Box
+          key={m.id}
+          title={m.club_name}
+          end={<Tag tone={m.active ? 'good' : 'wait'}>{m.active ? t('ساري', 'Current') : t('مستني مراجعة الهوية', 'Waiting for the identity check')}</Tag>}
+        >
           <Facts
             of={[
               [t('الصفة', 'Role'), t(`${mandateKinds[m.kind]}، ${m.title}`, `${mandateKinds[m.kind]}, ${m.title}`)],
@@ -292,7 +443,16 @@ export function PersonPage() {
           <Act
             look="bad"
             does={async () => {
-              if (await sure(t('تسحب التفويض؟', 'Withdraw the authorisation?'), t(`${p.name} مش هيقدر يتصرف باسم ${m.club_name} على أي جهاز، والدعوات اللي معتمدة على التفويض هتتأثر.`, `${p.name} won't be able to act for ${m.club_name} on any device, and invitations that depend on it will be affected.`), t('اسحب التفويض', 'Withdraw the authorisation')))
+              if (
+                await sure(
+                  t('تسحب التفويض؟', 'Withdraw the authorisation?'),
+                  t(
+                    `${p.name} مش هيقدر يتصرف باسم ${m.club_name} على أي جهاز، والدعوات اللي معتمدة على التفويض هتتأثر.`,
+                    `${p.name} won't be able to act for ${m.club_name} on any device, and invitations that depend on it will be affected.`,
+                  ),
+                  t('اسحب التفويض', 'Withdraw the authorisation'),
+                )
+              )
                 await then(api.revokeMandate(m.id));
             }}
           >
@@ -309,7 +469,17 @@ export function PersonPage() {
           <Act
             look="bad"
             does={async () => {
-              if (await sure(t(`توقف حساب ${p.name}؟`, `Suspend ${p.name}'s account?`), t('هيخرج من كل أجهزته فورًا، ومش هيقدر يدخل لحد ما ترجّعه.', "They'll be signed out of every device at once, and can't sign in until you restore the account."), t('وقّف الحساب', 'Suspend the account'))) await then(api.suspendPerson(p.id));
+              if (
+                await sure(
+                  t(`توقف حساب ${p.name}؟`, `Suspend ${p.name}'s account?`),
+                  t(
+                    'هيخرج من كل أجهزته فورًا، ومش هيقدر يدخل لحد ما ترجّعه.',
+                    "They'll be signed out of every device at once, and can't sign in until you restore the account.",
+                  ),
+                  t('وقّف الحساب', 'Suspend the account'),
+                )
+              )
+                await then(api.suspendPerson(p.id));
             }}
           >
             {t('وقّف الحساب', 'Suspend the account')}
@@ -323,7 +493,8 @@ export function PersonPage() {
 function NewMandate({ person, clubs, done }: { person: Person; clubs: Club[]; done: () => Promise<void> }) {
   const today = new Date();
   const [f, setF] = useState({ club_id: '', kind: undefined as MandateInput['kind'] | undefined, title: '', until: wireDate(addMonths(today, 6)) });
-  const [open, setOpen] = useState(false), [tried, setTried] = useState(false);
+  const [open, setOpen] = useState(false),
+    [tried, setTried] = useState(false);
   const at = <K extends keyof typeof f>(key: K) => ({
     value: f[key],
     onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value })),
@@ -351,7 +522,9 @@ function NewMandate({ person, clubs, done }: { person: Person; clubs: Club[]; do
   const shown: Partial<typeof wrong> = tried ? wrong : {};
   return (
     <Box title={t('تفويض من نادي', 'Authorisation from a club')}>
-      <p>{t('اتأكد من النادي نفسه على رقمه الرسمي إن', 'Check with the club itself, on its official number, that')} {person.name} {t('بيمثّله.', 'represents it.')}</p>
+      <p>
+        {t('اتأكد من النادي نفسه على رقمه الرسمي إن', 'Check with the club itself, on its official number, that')} {person.name} {t('بيمثّله.', 'represents it.')}
+      </p>
       <Form
         does={async () => {
           setTried(true);
@@ -368,7 +541,12 @@ function NewMandate({ person, clubs, done }: { person: Person; clubs: Club[]; do
       >
         {(busy) => (
           <>
-            <Select label={t('النادي', 'Club')} options={Object.fromEntries(clubs.map((c) => [c.id, t(`${c.name}، ${governorateName(c.governorate)}`, `${c.name}, ${governorateName(c.governorate)}`)]))} error={shown.club_id} {...at('club_id')} />
+            <Select
+              label={t('النادي', 'Club')}
+              options={Object.fromEntries(clubs.map((c) => [c.id, t(`${c.name}، ${governorateName(c.governorate)}`, `${c.name}, ${governorateName(c.governorate)}`)]))}
+              error={shown.club_id}
+              {...at('club_id')}
+            />
             <Pick label={t('بيعمل إيه', 'What they do')} options={mandateKinds} error={shown.kind} {...at('kind')} />
             <Field label={t('الصفة', 'Role')} maxLength={80} placeholder={t('مثال: مدرب الناشئين', 'Example: youth coach')} error={shown.title} {...at('title')} />
             <Field label={t('لحد يوم', 'Until the day of')} type="date" min={wireDate(today)} max={last} error={shown.until} {...at('until')} />
@@ -381,7 +559,8 @@ function NewMandate({ person, clubs, done }: { person: Person; clubs: Club[]; do
 }
 
 export function Clubs() {
-  const clubs = useLoaderData<Club[]>(), { revalidate } = useRevalidator();
+  const clubs = useLoaderData<Club[]>(),
+    { revalidate } = useRevalidator();
   return (
     <Page title={t('الأندية', 'Clubs')} side={<NewClub key={clubs.length} done={revalidate} />}>
       {clubs.map((c) => (
@@ -399,7 +578,8 @@ export function Clubs() {
 }
 
 function NewClub({ done }: { done: () => Promise<void> }) {
-  const [f, setF] = useState({ name: '', governorate: '', official_phone: '' }), [tried, setTried] = useState(false);
+  const [f, setF] = useState({ name: '', governorate: '', official_phone: '' }),
+    [tried, setTried] = useState(false);
   const at = (key: keyof typeof f) => ({ value: f[key], onChange: (value: string) => setF((now) => ({ ...now, [key]: value })) });
   const phone = f.official_phone.replace(/[\s()-]/g, '');
   const wrong = {
@@ -427,7 +607,10 @@ function NewClub({ done }: { done: () => Promise<void> }) {
               type="tel"
               inputMode="tel"
               dir="ltr"
-              hint={t('من مصدر رسمي زي موقع النادي، مش من المدرب. ولي الأمر هيتأكد من الدعوة عليه.', "From an official source such as the club's website, not from the coach. Guardians will check invitations on it.")}
+              hint={t(
+                'من مصدر رسمي زي موقع النادي، مش من المدرب. ولي الأمر هيتأكد من الدعوة عليه.',
+                "From an official source such as the club's website, not from the coach. Guardians will check invitations on it.",
+              )}
               error={shown.official_phone}
               {...at('official_phone')}
             />
@@ -453,12 +636,49 @@ export function History() {
           <div>
             {entries.map((e, i) => (
               <Line key={i} icon="clock" title={`${word(e.entity)}: ${word(e.action)}${e.changed?.length ? ` (${e.changed.map(word).join(t('، ', ', '))})` : ''}`}>
-                {dayAndTime(e.at)}{t('،', ',')} {e.actor_id ? (names.get(e.actor_id) ?? t('حساب قديم', 'Old account')) : t('النظام', 'The system')}
+                {dayAndTime(e.at)}
+                {t('،', ',')} {e.actor_id ? (names.get(e.actor_id) ?? t('حساب قديم', 'Old account')) : t('النظام', 'The system')}
               </Line>
             ))}
           </div>
         </Box>
       )}
+    </Page>
+  );
+}
+
+/** Whether coaches answer in time. Counts only, never what they wrote. */
+export function Trial() {
+  const needs = useLoaderData<NeedNumbers[]>();
+  const answered = needs.reduce((sum, n) => sum + n.answered, 0),
+    inTime = needs.reduce((sum, n) => sum + n.in_time, 0);
+  return (
+    <Page
+      title={t('ردود المدربين', "Coaches' answers")}
+      back="/review"
+      full
+      lead={!!answered && t(`${digits(inTime)} من ${digits(answered)} رد وصلوا في وقتهم.`, `${inTime} of ${answered} answers came in time.`)}
+    >
+      {!needs.length && <Empty title={t('مفيش احتياجات لسه', 'No needs yet')} />}
+      <div className="g2">
+        {needs.map((n) => (
+          <Box
+            key={n.need_id}
+            title={(positions as Words)[n.position]}
+            end={n.open ? <Tag tone={Date.parse(n.reply_by) < Date.now() ? 'bad' : 'wait'}>{remaining(n.reply_by)}</Tag> : <Tag>{t('اتقفل', 'Closed')}</Tag>}
+          >
+            <p className="quiet">{[n.coach_name, n.club_name].join(comma)}</p>
+            <Facts
+              of={[
+                [t('لسه مستنيين رد', 'Still waiting'), digits(n.waiting)],
+                [t('رد عليهم', 'Answered'), digits(n.answered)],
+                [t('منهم في الوقت', 'Of those, in time'), digits(n.in_time)],
+                ...(Object.keys(decisions) as (keyof typeof decisions)[]).map((d): [string, string] => [decisions[d], digits(n[d])]),
+              ]}
+            />
+          </Box>
+        ))}
+      </div>
     </Page>
   );
 }

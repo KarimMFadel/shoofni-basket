@@ -49,7 +49,8 @@ export function Invitations() {
                       </div>
                       <p>{i.details ? <b>{dayAndTime(i.details.starts_at)}</b> : t('الميعاد لسه بيتأكد', 'The time is still being confirmed')}</p>
                       <p className="quiet">
-                        {positionName(i.player.position)}{t('،', ',')} {i.club.name}
+                        {positionName(i.player.position)}
+                        {t('،', ',')} {i.club.name}
                       </p>
                     </div>
                   </Link>
@@ -94,8 +95,11 @@ export function InvitationPage() {
   return (
     <Page
       title={t('دعوة لتمرينة', 'Invitation to a tryout')}
+      short={t('دعوة لتمرينة', 'Invitation')}
       back="/invitations"
-      lead={[i.player.first_name, positionName(i.player.position), years(i.player.age), i.player.height_cm && height(i.player.height_cm)].filter(Boolean).join(t('، ', ', '))}
+      lead={[i.player.first_name, positionName(i.player.position), years(i.player.age), i.player.height_cm && height(i.player.height_cm)]
+        .filter(Boolean)
+        .join(t('، ', ', '))}
       end={<State of={i} />}
       side={
         <>
@@ -111,10 +115,17 @@ export function InvitationPage() {
               <Call who={t('ولي الأمر', 'the guardian')} phone={i.guardian_phone} />
             </Box>
           )}
-          {guardian && <p className="quiet">{t('الدعوة مش وعد بالضم، ومفيش حاجة هتحصل من غير موافقتك.', 'An invitation is not a promise of a place, and nothing happens without your yes.')}</p>}
+          {guardian && (
+            <p className="quiet">
+              {t('الدعوة مش وعد بالضم، ومفيش حاجة هتحصل من غير موافقتك.', 'An invitation is not a promise of a place, and nothing happens without your yes.')}
+            </p>
+          )}
           {live(i) && i.as === 'coach' && <Go to={`/invitations/${i.id}/change`}>{t('غيّر الميعاد أو المكان', 'Change the time or place')}</Go>}
           {live(i) && !waitsForMe(i) && (
-            <Act look="bad" does={() => no(t('تلغي الدعوة؟', 'Cancel the invitation?'), t('الغي الدعوة', 'Cancel the invitation'), (reason) => api.cancelInvitation(i.id, reason))}>
+            <Act
+              look="bad"
+              does={() => no(t('تلغي الدعوة؟', 'Cancel the invitation?'), t('الغي الدعوة', 'Cancel the invitation'), (reason) => api.cancelInvitation(i.id, reason))}
+            >
               {t('الغي الدعوة', 'Cancel the invitation')}
             </Act>
           )}
@@ -138,7 +149,8 @@ export function InvitationPage() {
             <h2>{t('ردك', 'Your answer')}</h2>
             {guardian && (
               <Check checked={sharePhone} onChange={setSharePhone}>
-                {t('إداري النادي يشوف رقمي عشان ينسّق معايا', 'Let the club officer see my number to arrange it')} <span className="quiet">{t('(اختياري)', '(optional)')}</span>
+                {t('إداري النادي يشوف رقمي عشان ينسّق معايا', 'Let the club officer see my number to arrange it')}{' '}
+                <span className="quiet">{t('(اختياري)', '(optional)')}</span>
               </Check>
             )}
             <div className="pair">
@@ -147,8 +159,10 @@ export function InvitationPage() {
               </Act>
               <Act
                 does={() =>
-                  no(guardian ? t('تعتذر عن الدعوة؟', 'Decline the invitation?') : t('ترفض الدعوة؟', 'Refuse the invitation?'), t('ابعت الاعتذار', 'Send the answer'), (reason) =>
-                    guardian ? api.guardianDecision(i, false, { reason }) : api.clubDecision(i, false, reason),
+                  no(
+                    guardian ? t('تعتذر عن الدعوة؟', 'Decline the invitation?') : t('ترفض الدعوة؟', 'Refuse the invitation?'),
+                    t('ابعت الاعتذار', 'Send the answer'),
+                    (reason) => (guardian ? api.guardianDecision(i, false, { reason }) : api.clubDecision(i, false, reason)),
                   )
                 }
               >
@@ -161,18 +175,32 @@ export function InvitationPage() {
     >
       <Box>
         {i.state !== 'cancelled' && <Way club={ways[i.state][0]} guardian={ways[i.state][1]} />}
-        {i.end_reason && <p>{t('السبب:', 'Reason:')} {endReasonText(i.end_reason)}</p>}
+        {i.end_reason && (
+          <p>
+            {t('السبب:', 'Reason:')} {endReasonText(i.end_reason)}
+          </p>
+        )}
         {i.state === 'cancelled' && !i.end_reason && <p>{t('الدعوة دي خلصت، ومفيش تمرينة.', 'This invitation is over, and there is no tryout.')}</p>}
       </Box>
       {guardian ? (
         <Note title={t('اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق.', 'Check with the club itself, on its official number, before you say yes.')}>
-          <p>{t('لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.', "If someone calls from another number, changes the place or asks for money, don't go. Call the club.")}</p>
+          <p>
+            {t(
+              'لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.',
+              "If someone calls from another number, changes the place or asks for money, don't go. Call the club.",
+            )}
+          </p>
           <Call who={t('النادي', 'the club')} phone={i.club.official_phone} />
         </Note>
       ) : (
         waitsForMe(i) && (
           <Note icon="shield" title={t('تأكيدك معناه إن النادي عارف بالتمرينة.', 'Confirming means the club knows about the tryout.')}>
-            <p>{t('راجع الميعاد والمكان، واتأكد إن فيه حد هيستقبل اللاعب ويفضل معاه لحد ما يرجع لأهله.', "Check the time and place, and make sure someone will receive the player and stay with them until they're back with their family.")}</p>
+            <p>
+              {t(
+                'راجع الميعاد والمكان، واتأكد إن فيه حد هيستقبل اللاعب ويفضل معاه لحد ما يرجع لأهله.',
+                "Check the time and place, and make sure someone will receive the player and stay with them until they're back with their family.",
+              )}
+            </p>
           </Note>
         )
       )}
@@ -182,7 +210,11 @@ export function InvitationPage() {
         </Note>
       )}
       <section className="box">
-        <h2 className="quiet">{guardian ? t(`${i.club.name} عايز يشوف ${i.player.first_name}`, `${i.club.name} would like to see ${i.player.first_name}`) : t(`تمرينة في ${i.club.name}`, `Tryout at ${i.club.name}`)}</h2>
+        <h2 className="quiet">
+          {guardian
+            ? t(`${i.club.name} عايز يشوف ${i.player.first_name}`, `${i.club.name} would like to see ${i.player.first_name}`)
+            : t(`تمرينة في ${i.club.name}`, `Tryout at ${i.club.name}`)}
+        </h2>
         {d ? (
           <>
             <p className="when">{dayAndTime(d.starts_at)}</p>
@@ -199,7 +231,10 @@ export function InvitationPage() {
         ) : (
           <p>
             {i.state === 'awaiting_club'
-              ? t('فيه تفاصيل جديدة والنادي لسه بيأكدها. الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.', "There are new details and the club is still confirming them. The old time is off, so don't go until we send you the confirmation.")
+              ? t(
+                  'فيه تفاصيل جديدة والنادي لسه بيأكدها. الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.',
+                  "There are new details and the club is still confirming them. The old time is off, so don't go until we send you the confirmation.",
+                )
               : t('النادي ما أكدش الدعوة دي، فمفيش تمرينة.', "The club didn't confirm this invitation, so there is no tryout.")}
           </p>
         )}
@@ -222,7 +257,12 @@ export function ChangeInvitation() {
   return (
     <Page title={t('تغيير الدعوة', 'Change the invitation')} back={here} full docked>
       <Note>
-        <p>{t('أي تغيير بيلغي التأكيد القديم، والنادي وولي الأمر لازم يوافقوا من تاني', 'Any change cancels the earlier yes, and the club and the guardian must agree again')}</p>
+        <p>
+          {t(
+            'أي تغيير بيلغي التأكيد القديم، والنادي وولي الأمر لازم يوافقوا من تاني',
+            'Any change cancels the earlier yes, and the club and the guardian must agree again',
+          )}
+        </p>
       </Note>
       <DetailsForm
         old={i.details}
@@ -248,7 +288,9 @@ export function DetailsForm({ old, send, children }: { old?: Details | null; sen
   const [tried, setTried] = useState(false);
   const at = (key: keyof typeof f) => ({ value: f[key], onChange: (value: string) => setF((now) => ({ ...now, [key]: value })) });
   const wrong = {
-    starts_at: !f.starts_at ? t('اختار اليوم والساعة', 'Choose the day and time') : Date.parse(f.starts_at) < Date.now() && t('الميعاد لازم يكون لسه ما جاش', 'The time must be in the future'),
+    starts_at: !f.starts_at
+      ? t('اختار اليوم والساعة', 'Choose the day and time')
+      : Date.parse(f.starts_at) < Date.now() && t('الميعاد لازم يكون لسه ما جاش', 'The time must be in the future'),
     venue: !f.venue.trim() && t('اكتب المكان بالتفصيل', 'Write the exact place'),
     handover: !f.handover.trim() && t('اكتب مين يستلم اللاعب ويسلّمه', 'Write who receives the player and hands them back'),
     cost_note: !f.cost_note.trim() && t('اكتب التكلفة، أو «مفيش»', 'Write the cost, or "none"'),
@@ -279,12 +321,27 @@ export function DetailsForm({ old, send, children }: { old?: Details | null; sen
               error={shown.starts_at}
               {...at('starts_at')}
             />
-            <Field label={t('المكان بالتفصيل', 'Exact place')} maxLength={200} placeholder={t('مثال: الصالة المغطاة، بوابة ٢', 'Example: indoor hall, gate 2')} error={shown.venue} {...at('venue')} />
-            <Field label={t('مين يستلم اللاعب ويسلّمه', 'Who receives the player and hands them back')} maxLength={200} placeholder={t('مثال: إداري السلة عند البوابة', 'Example: the basketball officer at the gate')} error={shown.handover} {...at('handover')} />
+            <Field
+              label={t('المكان بالتفصيل', 'Exact place')}
+              maxLength={200}
+              placeholder={t('مثال: الصالة المغطاة، بوابة ٢', 'Example: indoor hall, gate 2')}
+              error={shown.venue}
+              {...at('venue')}
+            />
+            <Field
+              label={t('مين يستلم اللاعب ويسلّمه', 'Who receives the player and hands them back')}
+              maxLength={200}
+              placeholder={t('مثال: إداري السلة عند البوابة', 'Example: the basketball officer at the gate')}
+              error={shown.handover}
+              {...at('handover')}
+            />
             <Field
               label={t('أي تكلفة على الأسرة', 'Any cost to the family')}
               maxLength={200}
-              hint={t('لو فيه أي مبلغ، اكتبه هنا. الأهل لازم يعرفوه قبل ما يوافقوا.', 'If there is any amount, write it here. The family must know it before they agree.')}
+              hint={t(
+                'لو فيه أي مبلغ، اكتبه هنا. الأهل لازم يعرفوه قبل ما يوافقوا.',
+                'If there is any amount, write it here. The family must know it before they agree.',
+              )}
               error={shown.cost_note}
               {...at('cost_note')}
             />
@@ -292,7 +349,12 @@ export function DetailsForm({ old, send, children }: { old?: Details | null; sen
           <div className="side">
             <Box title={t('إيه اللي هيحصل بعد كده', 'What happens next')}>
               <Way club="wait" guardian="quiet" />
-              <p className="quiet">{t('الدعوة بتروح لإداري النادي الأول. لما يأكدها، ولي الأمر يشوفها ويقرر.', 'The invitation goes to the club officer first. Once they confirm it, the guardian sees it and decides.')}</p>
+              <p className="quiet">
+                {t(
+                  'الدعوة بتروح لإداري النادي الأول. لما يأكدها، ولي الأمر يشوفها ويقرر.',
+                  'The invitation goes to the club officer first. Once they confirm it, the guardian sees it and decides.',
+                )}
+              </p>
             </Box>
             <div className="dock">
               <Submit busy={busy}>{children}</Submit>

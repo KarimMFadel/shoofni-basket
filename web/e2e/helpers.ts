@@ -6,6 +6,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 // Made-up people from the backend's seed. Egypt has no 019 numbers.
 export const reviewer = '01900000001', coach = '01900000002', officer = '01900000004', guardian2 = '01900000006';
 
+const port = process.env.E2E_PORT ?? '8091';
 const shots = process.env.SHOTS;
 
 /** One person on their own phone, signed in through the page. */
@@ -44,8 +45,8 @@ export async function fingerprint(page: Page, passkeys: object[] = []) {
 
 /** What whoever runs the server does for a reviewer who lost their passkey. */
 export const enrolCode = (phone: string) =>
-  execFileSync('../backend/tmp/e2e', ['enrol', `+2${phone}`], {
-    env: { ...process.env, APP_ENV: 'dev', DATABASE_URL: (process.env.DATABASE_URL ?? 'postgres://scouting:dev@localhost:5433/scouting').replace(/[^/]*$/, 'scouting_e2e') },
+  execFileSync(`../backend/tmp/e2e-${port}`, ['enrol', `+2${phone}`], {
+    env: { ...process.env, APP_ENV: 'dev', DATABASE_URL: (process.env.DATABASE_URL ?? 'postgres://scouting:dev@localhost:5433/scouting').replace(/[^/]*$/, `scouting_e2e_${port}`) },
     encoding: 'utf8',
   }).trim().split(' ').at(-1)!;
 

@@ -5,15 +5,15 @@
  */
 export type Lang = 'ar' | 'en';
 
-function saved(): Lang {
+function read(key: string) {
   try {
-    return localStorage.getItem('lang') === 'en' ? 'en' : 'ar';
+    return localStorage.getItem(key);
   } catch {
-    return 'ar'; // Storage may be off.
+    return null; // Storage may be off. The site then stays in Arabic.
   }
 }
 
-export const lang = saved();
+export const lang: Lang = read('lang') === 'en' ? 'en' : 'ar';
 
 /** The same words in both languages, side by side, so neither can be forgotten. */
 export const t = <const A, const E>(arabic: A, english: E): A | E => (lang === 'ar' ? arabic : english);
@@ -28,4 +28,28 @@ export function setLang(next: Lang) {
   location.reload();
 }
 
-if (typeof document !== 'undefined') Object.assign(document.documentElement, { lang, dir: t('rtl', 'ltr') });
+/** A visitor's choice. It goes to their account at the next sign-in. */
+export function chooseBeforeSignIn(next: Lang) {
+  try {
+    localStorage.setItem('lang-chosen', next);
+  } catch {
+    // See read().
+  }
+  setLang(next);
+}
+
+let followed: string | undefined;
+/** Once for each person who signs in here: their own language, unless they have just chosen another. */
+export function followAccount(me: { id: string; language?: Lang }, save: (language: Lang) => Promise<unknown>) {
+  if (followed === me.id) return;
+  followed = me.id;
+  const chosen = !!read('lang-chosen');
+  if (chosen || !me.language) {
+    save(lang).then(
+      () => chosen && localStorage.removeItem('lang-chosen'),
+      () => {}, // Tried again when the site opens next.
+    );
+  } else setLang(me.language);
+}
+
+if (typeof document !== 'undefined') Object.assign(document.documentElement, { lang: t('ar-EG', 'en'), dir: t('rtl', 'ltr') });

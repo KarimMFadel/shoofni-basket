@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useLoaderData, useRevalidator, useSearchParams } from 'react-router';
 import { api, type Notice } from '../api';
 import { digits, dayAndTime, phoneToWire, safeNext, shortDate } from '../format';
-import { t } from '../lang';
+import { lang, setLang, t } from '../lang';
 import { mode, setMode } from '../mode';
 import { uploads } from '../uploads';
-import { sure } from '../ui/ask';
+import { say, sure } from '../ui/ask';
 import { Icon, type IconName } from '../ui/icon';
 import { Brand, Open, Page, useSession } from '../ui/page';
 import { Act, Box, Empty, Facts, Field, Form, Line, Note, Phone, Pick, Submit, Tag } from '../ui/parts';
-import { mandateKinds, modes, notices } from '../words';
+import { errorText, mandateKinds, modes, notices } from '../words';
 import { siteName } from '../name';
 
 export function Login() {
@@ -88,7 +88,9 @@ export function Login() {
                   <>
                     {devCode && (
                       <Note icon="lock">
-                        <p>{t('نسخة تطوير، الكود:', 'Development version, the code is:')} {digits(devCode)}</p>
+                        <p>
+                          {t('نسخة تطوير، الكود:', 'Development version, the code is:')} {digits(devCode)}
+                        </p>
                       </Note>
                     )}
                     <Field
@@ -113,7 +115,12 @@ export function Login() {
               </Form>
             )}
           </div>
-          <p className="quiet center">{t('الحسابات بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.', "Accounts are by invitation for now. If you don't have one, contact whoever invited you.")}</p>
+          <p className="quiet center">
+            {t(
+              'الحسابات بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.',
+              "Accounts are by invitation for now. If you don't have one, contact whoever invited you.",
+            )}
+          </p>
         </div>
       </div>
     </Open>
@@ -144,7 +151,14 @@ export function Account() {
             <Act
               look="text bad"
               does={async () => {
-                const yes = await sure(t('تمسح حسابك؟', 'Delete your account?'), t('هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.', "We'll delete your account, the players' cards and their videos, and cancel their invitations. This can't be undone."), t('امسح كل حاجة', 'Delete everything'));
+                const yes = await sure(
+                  t('تمسح حسابك؟', 'Delete your account?'),
+                  t(
+                    'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
+                    "We'll delete your account, the players' cards and their videos, and cancel their invitations. This can't be undone.",
+                  ),
+                  t('امسح كل حاجة', 'Delete everything'),
+                );
                 if (yes) await leave(api.deleteMe);
               }}
             >
@@ -158,7 +172,11 @@ export function Account() {
         <Facts of={[[t('الموبايل', 'Mobile'), <Phone>{digits(me.phone)}</Phone>]]} />
       </Box>
       {me.mandates?.map((m) => (
-        <Box key={m.id} title={m.club_name} end={<Tag tone={m.active ? 'good' : 'wait'}>{m.active ? t('ساري', 'Current') : t('مستني مراجعة الهوية', 'Waiting for the identity check')}</Tag>}>
+        <Box
+          key={m.id}
+          title={m.club_name}
+          end={<Tag tone={m.active ? 'good' : 'wait'}>{m.active ? t('ساري', 'Current') : t('مستني مراجعة الهوية', 'Waiting for the identity check')}</Tag>}
+        >
           <Facts
             of={[
               [t('الصفة', 'Role'), t(`${mandateKinds[m.kind]}، ${m.title}`, `${mandateKinds[m.kind]}, ${m.title}`)],
@@ -168,6 +186,20 @@ export function Account() {
         </Box>
       ))}
       <Box>
+        <Pick
+          label={t('اللغة (Language)', 'Language (اللغة)')}
+          options={{ ar: 'العربية', en: 'English' }}
+          value={lang}
+          onChange={async (l) => {
+            if (!l || l === lang) return;
+            try {
+              await api.setLanguage(l);
+              setLang(l);
+            } catch (error) {
+              say(errorText(error));
+            }
+          }}
+        />
         <Pick label={t('شكل الموقع', 'Look of the site')} options={modes} value={look} onChange={(m) => m && setMode(m)} />
       </Box>
       <Box>
@@ -186,7 +218,8 @@ export function Account() {
   );
 }
 
-const noticeIcon = (kind: string): IconName => (kind.startsWith('report') ? 'flag' : kind.startsWith('invitation') ? 'cal' : kind.startsWith('video') ? 'vid' : 'id');
+const noticeIcon = (kind: string): IconName =>
+  kind.startsWith('report') ? 'flag' : kind === 'answers_due' ? 'clock' : kind.startsWith('invitation') ? 'cal' : kind.startsWith('video') ? 'vid' : 'id';
 
 export function Notices() {
   const list = useLoaderData<Notice[]>();
@@ -210,9 +243,11 @@ export function Notices() {
                     ? '/review/reports'
                     : n.kind === 'report_closed'
                       ? '/reports'
-                      : n.invitation_id
-                        ? `/invitations/${n.invitation_id}`
-                        : (n.player_id && `/players/${n.player_id}`) || undefined
+                      : n.need_id
+                        ? `/needs/${n.need_id}`
+                        : n.invitation_id
+                          ? `/invitations/${n.invitation_id}`
+                          : (n.player_id && `/players/${n.player_id}`) || undefined
                 }
               >
                 {dayAndTime(n.created_at)}

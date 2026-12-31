@@ -17,7 +17,7 @@ import {
   type Video,
 } from '../api';
 import { ageOn, digits, dayAndTime, height, minutes, shortDate, wireDate, years } from '../format';
-import { t } from '../lang';
+import { lang, t } from '../lang';
 import { uploads, type UploadState } from '../uploads';
 import { sure } from '../ui/ask';
 import { CourtPick, Face } from '../ui/art';
@@ -50,7 +50,9 @@ export function Players() {
     return (
       <Page title={t('لاعيبتي', 'My players')}>
         <Empty title={t('لسه مفيش لاعيبة', 'No players yet')}>
-          <p>{t('ضيف كارت اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.', "Add the player's card: position, height and where they played. It takes about 3 minutes.")}</p>
+          <p>
+            {t('ضيف كارت اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.', "Add the player's card: position, height and where they played. It takes about 3 minutes.")}
+          </p>
           <Go to="/players/new" look="main">
             {t('ضيف لاعب', 'Add a player')}
           </Go>
@@ -62,7 +64,11 @@ export function Players() {
     <Page
       title={t('لاعيبتي', 'My players')}
       full
-      lead={waiting.length === 1 ? t(`${waiting[0]!.player.first_name}: فيه دعوة مستنية ردك.`, `${waiting[0]!.player.first_name}: an invitation is waiting for your answer.`) : waiting.length > 1 && t(`فيه ${digits(waiting.length)} دعوات مستنيين ردك.`, `${digits(waiting.length)} invitations are waiting for your answer.`)}
+      lead={
+        waiting.length === 1
+          ? t(`${waiting[0]!.player.first_name}: فيه دعوة مستنية ردك.`, `${waiting[0]!.player.first_name}: an invitation is waiting for your answer.`)
+          : waiting.length > 1 && t(`فيه ${digits(waiting.length)} دعوات مستنيين ردك.`, `${digits(waiting.length)} invitations are waiting for your answer.`)
+      }
       end={
         <Go to="/players/new">
           <Icon name="plus" />
@@ -79,7 +85,13 @@ export function Players() {
               <Face of={p.category} />
               <PlayerLine of={p} facts={facts(p)}>
                 <Status of={p} />
-                {next && <b>{next.details ? t(`دعوة: ${dayAndTime(next.details.starts_at)}`, `Invitation: ${dayAndTime(next.details.starts_at)}`) : t('فيه دعوة، والنادي لسه بيأكدها', 'There is an invitation, and the club is still confirming it')}</b>}
+                {next && (
+                  <b>
+                    {next.details
+                      ? t(`دعوة: ${dayAndTime(next.details.starts_at)}`, `Invitation: ${dayAndTime(next.details.starts_at)}`)
+                      : t('فيه دعوة، والنادي لسه بيأكدها', 'There is an invitation, and the club is still confirming it')}
+                  </b>
+                )}
               </PlayerLine>
               <div className="do">
                 {next && (
@@ -89,7 +101,10 @@ export function Players() {
                 )}
                 <Go to={`/players/${p.id}`} look="small">
                   {t('افتح الكارت', 'Open card')}
-                  <span className="sr"> {t('بتاع', 'for')} {p.first_name}</span>
+                  <span className="sr">
+                    {' '}
+                    {t('بتاع', 'for')} {p.first_name}
+                  </span>
                 </Go>
               </div>
             </article>
@@ -126,7 +141,12 @@ export function PlayerPage() {
     const show = kind === 'show_profile';
     const yes = await sure(
       t('تسحب الموافقة؟', 'Withdraw your consent?'),
-      show ? t('الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.', 'The card disappears from coaches at once, the invitations are cancelled, and the videos are deleted for good.') : t(`المدرب مش هيقدر يسأل عن ${p.first_name} في ناديه السابق.`, `The coach won't be able to ask about ${p.first_name} at the previous club.`),
+      show
+        ? t(
+            'الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.',
+            'The card disappears from coaches at once, the invitations are cancelled, and the videos are deleted for good.',
+          )
+        : t(`المدرب مش هيقدر يسأل عن ${p.first_name} في ناديه السابق.`, `The coach won't be able to ask about ${p.first_name} at the previous club.`),
       t('اسحب الموافقة', 'Withdraw consent'),
     );
     if (!yes) return;
@@ -166,7 +186,9 @@ export function PlayerPage() {
                 <div key={kind} className="row line">
                   <div className="grow">
                     <p>{consentTitles[kind]}</p>
-                    <p className="quiet">{yes ? t(`موافق لحد ${shortDate(yes.expires_at)}`, `You agreed until ${shortDate(yes.expires_at)}`) : t('مش موافق', 'Not agreed')}</p>
+                    <p className="quiet">
+                      {yes ? t(`موافق لحد ${shortDate(yes.expires_at)}`, `You agreed until ${shortDate(yes.expires_at)}`) : t('مش موافق', 'Not agreed')}
+                    </p>
                   </div>
                   {yes ? (
                     <Act look="text bad" does={() => withdraw(kind)}>
@@ -185,7 +207,11 @@ export function PlayerPage() {
           <Act
             look="text bad"
             does={async () => {
-              const yes = await sure(t(`تمسح كارت ${p.first_name}؟`, `Delete ${p.first_name}'s card?`), t('الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', "The card, the videos and the invitations are deleted for good. This can't be undone."), t('امسح الكارت', 'Delete the card'));
+              const yes = await sure(
+                t(`تمسح كارت ${p.first_name}؟`, `Delete ${p.first_name}'s card?`),
+                t('الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', "The card, the videos and the invitations are deleted for good. This can't be undone."),
+                t('امسح الكارت', 'Delete the card'),
+              );
               if (!yes) return;
               await api.deletePlayer(p.id);
               await Promise.all(videos.map((v) => uploads.cancel(v.id)));
@@ -205,20 +231,33 @@ export function PlayerPage() {
       </section>
       {p.status === 'rejected' && p.review_note && (
         <Note tone="bad">
-          <p>{t('المراجع كتب:', 'The reviewer wrote:')} {p.review_note}</p>
+          <p>
+            {t('المراجع كتب:', 'The reviewer wrote:')} {p.review_note}
+          </p>
         </Note>
       )}
       {p.status === 'draft' && (
         <Note icon="id">
-          <p>{t('المدربين مش شايفين الكارت لسه. راجعه، وضيف فيديو لو عندك، وابعته.', "Coaches can't see the card yet. Check it, add a video if you have one, and send it.")}</p>
+          <p>
+            {t(
+              'المدربين مش شايفين الكارت لسه. راجعه، وضيف فيديو لو عندك، وابعته.',
+              "Coaches can't see the card yet. Check it, add a video if you have one, and send it.",
+            )}
+          </p>
         </Note>
       )}
 
-      <Box title={t('الفيديو', 'Video')} end={<span className="quiet">{t(`${minutes(limit - left)} من ${minutes(limit)}`, `${minutes(limit - left)} of ${minutes(limit)}`)}</span>}>
+      <Box
+        title={t('الفيديو', 'Video')}
+        end={<span className="quiet">{t(`${minutes(limit - left)} من ${minutes(limit)}`, `${minutes(limit - left)} of ${minutes(limit)}`)}</span>}
+      >
         <progress value={limit - left} max={limit} aria-label={t('المستخدم من وقت الفيديو', 'Video time used')} />
         {!videos.length && (
           <p>
-            {t(`لحد ${digits(meta.max_clips)} فيديوهات، مجموعهم ${minutes(limit)} دقيقة. أحسن فيديو من ماتش، ورقم القميص باين.`, `Up to ${digits(meta.max_clips)} videos, ${minutes(limit)} minutes in all. A game is best, with the shirt number visible.`)}
+            {t(
+              `لحد ${digits(meta.max_clips)} فيديوهات، مجموعهم ${minutes(limit)} دقيقة. أحسن فيديو من ماتش، ورقم القميص باين.`,
+              `Up to ${digits(meta.max_clips)} videos, ${minutes(limit)} minutes in all. A game is best, with the shirt number visible.`,
+            )}
           </p>
         )}
         <Clips of={videos} />
@@ -246,10 +285,17 @@ export function PlayerPage() {
 
 function clipNote(v: Video, sending: UploadState | undefined) {
   if (v.status === 'uploading') {
-    if (!sending) return t('الرفع بدأ من جهاز أو صفحة تانية، أو الملف اتمسح. كمّله من هناك، أو امسحه وارفع تاني.', 'The upload started on another device or page, or the file was deleted. Go on from there, or delete it and upload again.');
-    if (sending.problem === 'waiting') return t('النت واقف. هيكمّل لوحده من مكانه، سيب الصفحة مفتوحة.', 'The internet is down. It goes on by itself from where it stopped. Keep the page open.');
+    if (!sending)
+      return t(
+        'الرفع بدأ من جهاز أو صفحة تانية، أو الملف اتمسح. كمّله من هناك، أو امسحه وارفع تاني.',
+        'The upload started on another device or page, or the file was deleted. Go on from there, or delete it and upload again.',
+      );
+    if (sending.problem === 'waiting')
+      return t('النت واقف. هيكمّل لوحده من مكانه، سيب الصفحة مفتوحة.', 'The internet is down. It goes on by itself from where it stopped. Keep the page open.');
     if (sending.problem === 'signed_out') return t('سجّل دخولك من تاني عشان يكمّل', 'Sign in again so it can go on');
-    return sending.progress >= 0.99 ? t('اترفع، وبنتأكد منه', "Uploaded, and we're checking it") : t(`بنرفع ${digits(Math.round(sending.progress * 100))}٪. سيب الصفحة مفتوحة.`, `Uploading ${digits(Math.round(sending.progress * 100))}%. Keep the page open.`);
+    return sending.progress >= 0.99
+      ? t('اترفع، وبنتأكد منه', "Uploaded, and we're checking it")
+      : t(`بنرفع ${digits(Math.round(sending.progress * 100))}٪. سيب الصفحة مفتوحة.`, `Uploading ${digits(Math.round(sending.progress * 100))}%. Keep the page open.`);
   }
   if (v.status === 'failed') return videoFailureText(v.failure ?? '');
   if (v.status === 'rejected' && v.failure) return t(`المراجع كتب: ${v.failure}`, `The reviewer wrote: ${v.failure}`);
@@ -262,7 +308,10 @@ function Clips({ of }: { of: Video[] }) {
   const [open, setOpen] = useState<string>();
   return of.map((v) => {
     const up = v.status === 'uploading' ? sending[v.id] : undefined;
-    const name = t(`${(settings as Record<string, string>)[v.setting] ?? 'فيديو'}، ${minutes(v.duration_ms)}`, `${(settings as Record<string, string>)[v.setting] ?? 'Video'}, ${minutes(v.duration_ms)}`);
+    const name = t(
+      `${(settings as Record<string, string>)[v.setting] ?? 'فيديو'}، ${minutes(v.duration_ms)}`,
+      `${(settings as Record<string, string>)[v.setting] ?? 'Video'}, ${minutes(v.duration_ms)}`,
+    );
     return (
       <div key={v.id} className="stack">
         <div className="row">
@@ -314,7 +363,7 @@ export function ConsentPage() {
 
   async function agree() {
     try {
-      await api.grantConsent(player.id, kind!, text!.version);
+      await api.grantConsent(player.id, kind!, text!.version, lang);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'consent_text_changed') await revalidate();
       throw error;
@@ -333,9 +382,12 @@ export function ConsentPage() {
       }
     >
       <Box title={t(`بالنيابة عن ${player.first_name}`, `On behalf of ${player.first_name}`)}>
-        <p className="lines">{text.body}</p>
+        <p className="lines">{t(text.body, text.body_en)}</p>
       </Box>
-      <p className="quiet">{t('الموافقة سارية', 'Your consent lasts')} {digits(text.valid_days)} {t('يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', "days, and you can withdraw it at any time from the player's card.")}</p>
+      <p className="quiet">
+        {t('الموافقة سارية', 'Your consent lasts')} {digits(text.valid_days)}{' '}
+        {t('يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', "days, and you can withdraw it at any time from the player's card.")}
+      </p>
     </Page>
   );
 }
@@ -380,10 +432,13 @@ function PlayerForm({ old }: { old?: Player }) {
     tall = Number(f.height);
   const wrong = {
     first_name: !f.first_name.trim() && t('اكتب الاسم الأول', 'Write the first name'),
-    birth_date: !f.birth_date ? t('اختار تاريخ الميلاد', 'Choose the date of birth') : (age < 6 || age > 17) && t('السن لازم يكون من ٦ لـ ١٧ سنة', 'The age must be from 6 to 17'),
+    birth_date: !f.birth_date
+      ? t('اختار تاريخ الميلاد', 'Choose the date of birth')
+      : (age < 6 || age > 17) && t('السن لازم يكون من ٦ لـ ١٧ سنة', 'The age must be from 6 to 17'),
     category: !f.category && t('اختار بنين ولا بنات', 'Choose boys or girls'),
     position: !f.position && t('اختار المركز', 'Choose the position'),
-    height: !f.heightUnknown && !(Number.isInteger(tall) && tall >= 100 && tall <= 240) && t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240'),
+    height:
+      !f.heightUnknown && !(Number.isInteger(tall) && tall >= 100 && tall <= 240) && t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240'),
     experience: !f.experience.trim() && t('اكتب لعب فين، ولو أول مرة اكتب كده', "Write where they played, or that it's their first time"),
     registration: !f.registration && t('اختار حالة القيد', 'Choose the registration'),
     governorate: !f.governorate && t('اختار المحافظة', 'Choose the governorate'),
@@ -432,7 +487,13 @@ function PlayerForm({ old }: { old?: Player }) {
             <div className="stack">
               <Box title={t('اللاعب', 'Player')}>
                 <div className="stack fields">
-                  <Field label={t('الاسم الأول', 'First name')} maxLength={40} hint={t('الاسم الأول بس. اسم العيلة ما بيتكتبش.', 'First name only. The family name is never written.')} error={shown.first_name} {...at('first_name')} />
+                  <Field
+                    label={t('الاسم الأول', 'First name')}
+                    maxLength={40}
+                    hint={t('الاسم الأول بس. اسم العيلة ما بيتكتبش.', 'First name only. The family name is never written.')}
+                    error={shown.first_name}
+                    {...at('first_name')}
+                  />
                   <Field
                     label={t('تاريخ الميلاد', 'Date of birth')}
                     type="date"
@@ -451,7 +512,14 @@ function PlayerForm({ old }: { old?: Player }) {
               </Box>
               <Box title={t('الجسم', 'Body')}>
                 {!f.heightUnknown && (
-                  <Field label={t('الطول بالسنتي', 'Height in cm')} inputMode="numeric" maxLength={3} hint={t('قيسه النهارده من غير جزمة', 'Measure it today, without shoes')} error={shown.height} {...at('height')} />
+                  <Field
+                    label={t('الطول بالسنتي', 'Height in cm')}
+                    inputMode="numeric"
+                    maxLength={3}
+                    hint={t('قيسه النهارده من غير جزمة', 'Measure it today, without shoes')}
+                    error={shown.height}
+                    {...at('height')}
+                  />
                 )}
                 <Check checked={f.heightUnknown} onChange={at('heightUnknown').onChange}>
                   {t('مش عارف الطول', "I don't know the height")}
@@ -459,15 +527,32 @@ function PlayerForm({ old }: { old?: Player }) {
                 <Pick label={t('الإيد الأساسية', 'Main hand')} optional options={hands} {...at('dominant_hand')} />
               </Box>
               <Box title={t('اللعب', 'Playing')}>
-                <Field label={t('لعب فين وفي أنهي مواسم', 'Where they played, and in which seasons')} lines={2} maxLength={500} placeholder={t('مثال: أكاديمية موسمين', 'Example: an academy, two seasons')} error={shown.experience} {...at('experience')} />
+                <Field
+                  label={t('لعب فين وفي أنهي مواسم', 'Where they played, and in which seasons')}
+                  lines={2}
+                  maxLength={500}
+                  placeholder={t('مثال: أكاديمية موسمين', 'Example: an academy, two seasons')}
+                  error={shown.experience}
+                  {...at('experience')}
+                />
                 <Pick label={t('القيد في الاتحاد', 'Registration with the federation')} options={registrations} error={shown.registration} {...at('registration')} />
                 <div className="stack fields">
                   <Field label={t('أقوى حاجة عنده', 'Greatest strength')} maxLength={100} {...at('strength1')} />
                   <Field label={t('تاني أقوى حاجة', 'Second strength')} maxLength={100} {...at('strength2')} />
                 </div>
                 <Field label={t('حاجة بيشتغل على تحسينها', "Something they're working on")} maxLength={200} {...at('improving')} />
-                <Field label={t('إحصائيات (اختياري)', 'Statistics (optional)')} maxLength={500} placeholder={t('الرقم والموسم ومين حسبه', 'The number, the season and who counted it')} {...at('stats')} />
-                <Pick label={t('المعلومات دي من', 'This information is from')} options={sources} value={f.information_source} onChange={(v) => v && at('information_source').onChange(v)} />
+                <Field
+                  label={t('إحصائيات (اختياري)', 'Statistics (optional)')}
+                  maxLength={500}
+                  placeholder={t('الرقم والموسم ومين حسبه', 'The number, the season and who counted it')}
+                  {...at('stats')}
+                />
+                <Pick
+                  label={t('المعلومات دي من', 'This information is from')}
+                  options={sources}
+                  value={f.information_source}
+                  onChange={(v) => v && at('information_source').onChange(v)}
+                />
               </Box>
             </div>
             <div className="side">

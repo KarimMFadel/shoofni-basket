@@ -4,6 +4,7 @@
  * the site fails `npm run check`. The app can't do this, because old versions of
  * it stay on phones. The site is always as new as the server that sends it.
  */
+import type { Lang } from './lang';
 import type { components, paths } from './schema';
 
 type Schemas = components['schemas'];
@@ -98,6 +99,7 @@ export type ReportReason = ReportInput['reason'];
 /** The spec leaves these as plain text in answers, but they are what ReportInput allows. */
 type Typed<T> = Omit<T, 'about' | 'reason'> & { about: ReportAbout; reason: ReportReason };
 export type MyReport = Typed<Schemas['MyReport']>;
+export type NeedNumbers = Schemas['NeedNumbers'];
 export type Report = Omit<Typed<Schemas['Report']>, 'reported' | 'invitation'> & {
   reported: Person | null;
   invitation: (Omit<Schemas['ReportedInvitation'], 'state'> & Pick<Invitation, 'state'>) | null;
@@ -114,6 +116,7 @@ export const api = {
   login: (phone: string, code: string) => call('post', '/v1/auth/login', { body: { phone, code, client: 'web' } }),
   logout: (everywhere: boolean) => call('post', '/v1/auth/logout', { body: { everywhere } }),
   me: () => call('get', '/v1/me'),
+  setLanguage: (language: Lang) => call('put', '/v1/me/language', { body: { language } }),
   deleteMe: () => call('delete', '/v1/me'),
   notices: () => all(call('get', '/v1/notifications')),
   readNotices: () => call('post', '/v1/notifications/read'),
@@ -138,16 +141,15 @@ export const api = {
   deletePlayer: (id: string) => call('delete', '/v1/players/{id}', { path: { id } }),
   submitPlayer: (id: string) => call('post', '/v1/players/{id}/submit', { path: { id } }),
   consentTexts: () => all(call('get', '/v1/consent-texts')),
-  grantConsent: (id: string, kind: ConsentKind, version: number) =>
-    call('post', '/v1/players/{id}/consents', { path: { id }, body: { kind, version, language: 'ar' } }),
+  grantConsent: (id: string, kind: ConsentKind, version: number, language: Lang) =>
+    call('post', '/v1/players/{id}/consents', { path: { id }, body: { kind, version, language } }),
   withdrawConsent: (id: string, kind: ConsentKind) => call('delete', '/v1/players/{id}/consents/{kind}', { path: { id, kind } }),
 
   startVideo: (player: string, body: VideoInput) => call('post', '/v1/players/{id}/videos', { path: { id: player }, body }),
   upload: (id: string) => call('get', '/v1/videos/{id}/upload', { path: { id } }),
   completeVideo: (id: string) => call('post', '/v1/videos/{id}/complete', { path: { id } }),
   deleteVideo: (id: string) => call('delete', '/v1/videos/{id}', { path: { id } }),
-  watchLink: async (id: string, quality: '480' | '720') =>
-    (await call('get', '/v1/videos/{id}/link', { path: { id }, query: { quality } })).url,
+  watchLink: async (id: string, quality: '480' | '720') => (await call('get', '/v1/videos/{id}/link', { path: { id }, query: { quality } })).url,
 
   needs: () => all(call('get', '/v1/needs')),
   createNeed: (body: NeedInput) => call('post', '/v1/needs', { body }),
@@ -158,8 +160,7 @@ export const api = {
 
   invitations: async () => (await all(call('get', '/v1/invitations'))) as Invitation[],
   invitation: (id: string) => invitation(call('get', '/v1/invitations/{id}', { path: { id } })),
-  invite: (need_id: string, player_id: string, details: Details) =>
-    invitation(call('post', '/v1/invitations', { body: { need_id, player_id, ...details } })),
+  invite: (need_id: string, player_id: string, details: Details) => invitation(call('post', '/v1/invitations', { body: { need_id, player_id, ...details } })),
   changeInvitation: (id: string, body: Details) => invitation(call('put', '/v1/invitations/{id}/details', { path: { id }, body })),
   clubDecision: (i: Invitation, approve: boolean, reason = '') =>
     invitation(call('post', '/v1/invitations/{id}/club-decision', { path: { id: i.id }, body: { revision: i.revision, approve, reason } })),
@@ -170,22 +171,18 @@ export const api = {
         body: { revision: i.revision, accept, share_phone, reason },
       }),
     ),
-  cancelInvitation: (id: string, reason: string) =>
-    invitation(call('post', '/v1/invitations/{id}/cancel', { path: { id }, body: { reason } })),
+  cancelInvitation: (id: string, reason: string) => invitation(call('post', '/v1/invitations/{id}/cancel', { path: { id }, body: { reason } })),
 
   queue: async () => {
     const { players, videos, open_reports } = await call('get', '/v1/review/queue');
     return { players: players ?? [], videos: videos ?? [], open_reports };
   },
-  reviewPlayer: (id: string, approve: boolean, reason = '') =>
-    call('post', '/v1/review/players/{id}', { path: { id }, body: { approve, reason } }),
-  reviewVideo: (id: string, approve: boolean, reason = '') =>
-    call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
+  reviewPlayer: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/players/{id}', { path: { id }, body: { approve, reason } }),
+  reviewVideo: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
+  trial: () => all(call('get', '/v1/review/trial')),
   reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],
-  closeReport: (id: string, outcome: 'acted' | 'no_action', note: string) =>
-    call('post', '/v1/review/reports/{id}/close', { path: { id }, body: { outcome, note } }),
-  callOff: (invitation: string, reason: string) =>
-    call('post', '/v1/review/invitations/{id}/cancel', { path: { id: invitation }, body: { reason } }),
+  closeReport: (id: string, outcome: 'acted' | 'no_action', note: string) => call('post', '/v1/review/reports/{id}/close', { path: { id }, body: { outcome, note } }),
+  callOff: (invitation: string, reason: string) => call('post', '/v1/review/invitations/{id}/cancel', { path: { id: invitation }, body: { reason } }),
   hidePlayer: (id: string, reason: string) => call('post', '/v1/review/players/{id}/hide', { path: { id }, body: { reason } }),
   people: () => all(call('get', '/v1/review/people')),
   createPerson: (name: string, phone: string) => call('post', '/v1/review/people', { body: { name, phone } }),
@@ -202,8 +199,7 @@ export const api = {
 export const live = (i: Invitation) => ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state);
 
 /** Whether the next step belongs to the signed-in person. */
-export const waitsForMe = (i: Invitation) =>
-  (i.state === 'awaiting_club' && i.as === 'officer') || (i.state === 'awaiting_guardian' && i.as === 'guardian');
+export const waitsForMe = (i: Invitation) => (i.state === 'awaiting_club' && i.as === 'officer') || (i.state === 'awaiting_guardian' && i.as === 'guardian');
 
 /** The yes that counts right now, if there is one. */
 export const consentOf = (p: Player, kind: ConsentKind): Consent | undefined =>
@@ -215,5 +211,4 @@ export const playable = (v: Pick<Video, 'status'>) => v.status === 'in_review' |
 export const counts = (v: Video) => v.status !== 'failed' && v.status !== 'rejected';
 
 /** Milliseconds of video this player may still add. */
-export const roomLeft = (p: Player, meta: Meta) =>
-  meta.max_player_seconds * 1000 - (p.videos ?? []).filter(counts).reduce((sum, v) => sum + v.duration_ms, 0);
+export const roomLeft = (p: Player, meta: Meta) => meta.max_player_seconds * 1000 - (p.videos ?? []).filter(counts).reduce((sum, v) => sum + v.duration_ms, 0);

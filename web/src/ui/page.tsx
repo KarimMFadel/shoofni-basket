@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useRouteError, useRouteLoaderData } from 'react-router';
 import { api, type Me, type Meta } from '../api';
-import { t } from '../lang';
+import { chooseBeforeSignIn, t } from '../lang';
 import { dark, setMode } from '../mode';
 import { siteName, wordmark } from '../name';
 import { errorText } from '../words';
@@ -65,6 +65,9 @@ export function Open({
         <div className="in">
           {start}
           <div className="ends">
+            <button type="button" className="square tongue" title={t('English', 'العربية')} lang={t('en', 'ar')} onClick={() => chooseBeforeSignIn(t('en', 'ar'))}>
+              {t('EN', 'ع')}
+            </button>
             <Look />
             {end}
           </div>
@@ -198,7 +201,12 @@ export const Brand = () => (
 export function Look() {
   const now = dark.use();
   return (
-    <button type="button" className="square" aria-label={now ? t('الشكل الفاتح', 'Light look') : t('الشكل الغامق', 'Dark look')} onClick={() => setMode(now ? 'light' : 'dark')}>
+    <button
+      type="button"
+      className="square"
+      aria-label={now ? t('الشكل الفاتح', 'Light look') : t('الشكل الغامق', 'Dark look')}
+      onClick={() => setMode(now ? 'light' : 'dark')}
+    >
       <Icon name={now ? 'sun' : 'moon'} />
     </button>
   );
@@ -218,7 +226,10 @@ function Bell({ at }: { at: string }) {
   return (
     <Link to="/notices" className="square" data-unread={unread || undefined}>
       <Icon name="bell" />
-      <span className="sr">{t('الإشعارات', 'Notifications')}{unread && t(' (فيه جديد)', ' (something new)')}</span>
+      <span className="sr">
+        {t('الإشعارات', 'Notifications')}
+        {unread && t(' (فيه جديد)', ' (something new)')}
+      </span>
     </Link>
   );
 }

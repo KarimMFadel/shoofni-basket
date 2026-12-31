@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate, Outlet, redirect, ScrollRestoration, useLocation, useNavigation, type LoaderFunctionArgs } from 'react-router';
 import { api, ApiError, Offline } from './api';
+import { followAccount } from './lang';
 import { say } from './ui/ask';
 import { Over } from './ui/parts';
 import { NotFound, Problem, useSession, type Session } from './ui/page';
@@ -14,7 +15,10 @@ async function session(): Promise<Session> {
       throw error;
     }),
   ]);
-  if (me) void uploads.resume(me.id);
+  if (me) {
+    void uploads.resume(me.id);
+    followAccount(me, api.setLanguage);
+  }
   return { meta, me };
 }
 
@@ -35,12 +39,14 @@ const signInFor = (path: string) => `/login?next=${encodeURIComponent(path)}`;
 
 /** Everything behind the sign-in. The server checks every request by itself; this only leads the way. */
 function SignedIn() {
-  const { me } = useSession(), { pathname } = useLocation();
+  const { me } = useSession(),
+    { pathname } = useLocation();
   return me ? <Outlet /> : <Navigate to={signInFor(pathname)} replace />;
 }
 
 function Reviewers() {
-  const { me } = useSession(), { pathname } = useLocation();
+  const { me } = useSession(),
+    { pathname } = useLocation();
   return me?.is_reviewer && me.reviewer_step !== 'done' ? <Navigate to={secondStepFor(pathname)} replace /> : <Outlet />;
 }
 
@@ -163,6 +169,7 @@ export const router = createBrowserRouter([
             children: [
               { path: 'review', loader: load(api.queue), lazy: page(review, 'Queue') },
               { path: 'review/reports', loader: load(api.reportsToReview), lazy: page(review, 'Reports') },
+              { path: 'review/trial', loader: load(api.trial), lazy: page(review, 'Trial') },
               { path: 'people', loader: load(api.people), lazy: page(review, 'People') },
               { path: 'people/new', lazy: page(review, 'NewPerson') },
               {
@@ -191,4 +198,3 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = Date.now();
   else if (Date.now() - hiddenAt > 60_000) void router.revalidate();
 });
-
