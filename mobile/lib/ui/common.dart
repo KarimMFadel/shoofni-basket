@@ -129,16 +129,22 @@ class ActionButton extends StatefulWidget {
   State<ActionButton> createState() => _ActionButtonState();
 }
 
+/// True while a button waits for the server. Leaving then would hide the answer.
+int _working = 0;
+bool get working => _working > 0;
+
 class _ActionButtonState extends State<ActionButton> {
   bool _busy = false;
 
   Future<void> _press() async {
     setState(() => _busy = true);
+    _working++;
     try {
       await widget.onPressed!();
     } catch (e) {
       if (mounted) context.say(errorText(e));
     } finally {
+      _working--;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -150,9 +156,12 @@ class _ActionButtonState extends State<ActionButton> {
         ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
         : Text(widget.label, textAlign: TextAlign.center);
     final style = widget.danger ? danger(context.look) : null, icon = _busy ? null : widget.icon;
-    return widget.main && !widget.danger
-        ? MainButton(onPressed: press, icon: icon, child: child)
-        : OutlinedButton.icon(onPressed: press, style: style, icon: icon == null ? null : Icon(icon), label: child);
+    return PopScope(
+      canPop: !_busy,
+      child: widget.main && !widget.danger
+          ? MainButton(onPressed: press, icon: icon, child: child)
+          : OutlinedButton.icon(onPressed: press, style: style, icon: icon == null ? null : Icon(icon), label: child),
+    );
   }
 }
 
@@ -214,8 +223,12 @@ class Facts extends StatelessWidget {
 }
 
 class Screen extends StatelessWidget {
-  const Screen({required this.children, this.bottom, super.key});
+  const Screen({required this.children, this.bottom, this.long = false, super.key});
   final List<Widget> children;
+
+  /// A list that may hold hundreds: builds only what is near the screen. Never
+  /// for a form, which has to check every field.
+  final bool long;
 
   /// Stays in reach while the page scrolls.
   final Widget? bottom;
@@ -224,15 +237,21 @@ class Screen extends StatelessWidget {
   Widget build(BuildContext context) => Column(children: [
         Expanded(
           child: DecoratedBox(
-            // The light that falls on every page from the top right.
+            // The light that falls on every page from the top, where reading starts.
             decoration: BoxDecoration(
                 gradient: RadialGradient(
-                    center: const Alignment(.7, -1.15),
+                    center: const AlignmentDirectional(-.7, -1.15),
                     radius: 1,
                     colors: [context.look.halo, context.look.halo.withValues(alpha: 0)])),
-            // Builds all of the page, also what is out of sight: a form has to check every field.
             child: SizedBox.expand(
-              child: SingleChildScrollView(
+              child: long
+                  ? ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+                      itemCount: children.length,
+                      itemBuilder: (_, i) => children[i],
+                      separatorBuilder: (_, _) => const SizedBox(height: 14))
+                  : SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/language.dart';
 import '../data/labels.dart';
-import 'common.dart' show sure;
+import 'common.dart' show sure, working;
 import 'theme.dart';
 
 /// The name of the app beside its ball. The second word takes the heat.
@@ -291,7 +291,7 @@ class KeepTyped extends StatelessWidget {
   Widget build(BuildContext context) => PopScope(
         canPop: false,
         onPopInvokedWithResult: (popped, _) async {
-          if (popped) return;
+          if (popped || working) return;
           final navigator = Navigator.of(context);
           if (!typed() || await sure(context, title: t('تخرج من غير حفظ؟', 'Leave without saving?'), body: t('اللي كتبته هنا هيضيع.', 'What you wrote here will be lost.'), yes: t('اخرج', 'Leave'))) navigator.pop();
         },

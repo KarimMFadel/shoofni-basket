@@ -194,7 +194,7 @@ class DemoBackend extends http.BaseClient {
       case ('GET', ['meta']):
         return {'min_app_version': '0.1.0', 'max_clips': 3, 'max_player_seconds': 120, 'max_upload_bytes': 200 << 20};
       case ('POST', ['auth', 'code']):
-        return {'expires_in_seconds': 300, 'dev_code': '123456'};
+        return {'request_id': '00000000-0000-4000-8000-000000000000', 'expires_in_seconds': 300, 'dev_code': '123456'};
       case ('POST', ['auth', 'login']):
         final who = _people[body['phone']];
         if (who == null) throw const ApiError(401, 'wrong_code');
@@ -321,7 +321,7 @@ class DemoBackend extends http.BaseClient {
             i.addAll({'state': yes ? 'accepted' : 'guardian_declined', '_share': body['share_phone'] == true, 'end_reason': body['reason'] ?? ''});
             _tell(i, yes ? 'invitation_accepted' : 'invitation_guardian_declined', me);
           case 'cancel':
-            i.addAll({'state': 'cancelled', 'end_reason': body['reason'] ?? ''});
+            i.addAll({'state': 'cancelled', 'end_reason': body['reason'] ?? '', '_ended': _side(i, me)});
             _tell(i, 'invitation_cancelled', me);
         }
         return _showInvitation(i, me);
@@ -451,7 +451,7 @@ class DemoBackend extends http.BaseClient {
           if (v['_player'] == player['id'] && (!approved || v['status'] == 'approved')) _public(v),
       ];
 
-  Json _showPlayer(Json x) => {..._public(x), 'videos': _videosOf(x)};
+  Json _showPlayer(Json x) => {..._public(x), 'revision': 1, 'videos': _videosOf(x)};
 
   Json _showCandidate(Json need, Json x) => {
         ..._public(x)..removeWhere((k, _) => const {'birth_date', 'consents', 'status', 'review_note'}.contains(k)),
@@ -464,16 +464,20 @@ class DemoBackend extends http.BaseClient {
   Json _showInvitation(Json i, String me) {
     final side = _side(i, me) ?? (throw _notFound);
     final player = _players[i['_player']]!;
-    final hidden = side == 'guardian' && (i['state'] == 'awaiting_club' || i['state'] == 'club_declined');
+    final guardian = side == 'guardian', gone = i['end_reason'] == 'no_longer_allowed';
+    final ended = const {'cancelled': 'coach', 'guardian_declined': 'guardian', 'club_declined': 'officer'}[i['state']];
     return {
       ..._public(i),
       'as': side,
-      'details': hidden ? null : i['details'],
+      'details': guardian && i['_by'] == null ? null : i['details'],
+      if (guardian && !gone && ended != 'guardian') 'end_reason': '',
+      'ended_by': ?(gone ? 'system' : i['_ended'] ?? ended),
+      'over': DateTime.parse((i['details'] as Json)['starts_at'] as String).isBefore(DateTime.now()),
       'club': _club,
       'coach_name': 'مدرب تجريبي ١',
       'confirmed_by': i['_by'],
-      'player': {
-        for (final k in ['id', 'first_name', 'position', 'height_cm', 'registration', 'governorate']) k: player[k],
+      'player': gone && !guardian ? null : {
+        for (final k in ['id', 'category', 'first_name', 'position', 'height_cm', 'registration', 'governorate']) k: player[k],
         'age': _age(player), //
       },
       'guardian_phone': side == 'officer' && i['state'] == 'accepted' && i['_share'] == true ? player['_owner'] : null,

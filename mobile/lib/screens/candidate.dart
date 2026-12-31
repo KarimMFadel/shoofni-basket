@@ -83,7 +83,7 @@ class _CandidateScreenState extends State<CandidateScreen> {
   }
 
   Future<Invitation?> _openInvitation() async =>
-      (await context.api.invitations()).where((i) => i.playerId == widget.candidate.id && i.live && i.as == 'coach').firstOrNull;
+      (await context.api.invitations()).where((i) => i.player?.id == widget.candidate.id && i.live && i.as == 'coach').firstOrNull;
 
   /// Takes the place of this page, so going back leads to the list.
   void _go(Candidate next) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(

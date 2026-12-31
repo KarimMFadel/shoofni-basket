@@ -50,7 +50,7 @@ class AccountScreen extends StatelessWidget {
               options: LanguageChoice.all,
               value: language.value,
               onChanged: (v) {
-                language.choose(v!, save: session.api.setLanguage);
+                language.choose(v!, person: me.id, save: session.api.setLanguage);
                 if (session.demo) session.refreshMe(); // Its made-up names are in both languages.
               }),
         ]),

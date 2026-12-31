@@ -198,6 +198,7 @@ class _AddClipState extends State<AddClip> {
                         max: total,
                         labels: RangeLabels(minutes(Duration(milliseconds: _part.start.round())), minutes(Duration(milliseconds: _part.end.round()))),
                         divisions: (total / 500).ceil().clamp(1, 4000),
+                        semanticFormatterCallback: (ms) => minutes(Duration(milliseconds: ms.round())),
                         onChanged: _move,
                       )),
                     ),

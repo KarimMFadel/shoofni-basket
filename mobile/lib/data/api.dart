@@ -9,10 +9,11 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-
-import 'language.dart';
+import 'dart:math';
 
 import 'package:http/http.dart' as http_;
+
+import 'language.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -44,9 +45,25 @@ class Api {
 
   static const _timeout = Duration(seconds: 20);
 
-  Future<dynamic> _send(String method, String path, [Object? body]) async {
+  /// Requests that made something, but whose answer got lost. Sending the same
+  /// again with the same key gives what the first one made, not a second card.
+  final Map<String, String> _lost = {};
+
+  Future<dynamic> _create(String path, Json body) async {
+    final what = '$path ${jsonEncode(body)}', key = _lost[what] ??= newId();
+    try {
+      final made = await _send('POST', path, body, {'Idempotency-Key': key});
+      _lost.remove(what);
+      return made;
+    } on ApiError catch (e) {
+      if (e.status < 500) _lost.remove(what);
+      rethrow;
+    }
+  }
+
+  Future<dynamic> _send(String method, String path, [Object? body, Map<String, String> headers = const {}]) async {
     final request = http_.Request(method, base.resolve('/v1$path'));
-    request.headers['Accept'] = 'application/json';
+    request.headers.addAll({'Accept': 'application/json', ...headers});
     final sentToken = token;
     if (sentToken != null) request.headers['Authorization'] = 'Bearer $sentToken';
     if (body != null) {
@@ -88,11 +105,17 @@ class Api {
   Future<Meta> meta() async => Meta.read(await _send('GET', '/meta') as Json);
 
   /// Returns the code itself in development, and null otherwise.
-  Future<String?> requestCode(String phone) async =>
-      (await _send('POST', '/auth/code', {'phone': phone}) as Json)['dev_code'] as String?;
+  Future<String?> requestCode(String phone) async {
+    final j = await _send('POST', '/auth/code', {'phone': phone}) as Json;
+    _codeRequest = j['request_id'] as String?;
+    return j['dev_code'] as String?;
+  }
+
+  /// Goes back with the code, so a code that a stranger asks for can't get in the way.
+  String? _codeRequest;
 
   Future<(String, Me)> login(String phone, String code) async {
-    final j = await _send('POST', '/auth/login', {'phone': phone, 'code': code, 'client': 'app'}) as Json;
+    final j = await _send('POST', '/auth/login', {'phone': phone, 'code': code, 'client': 'app', 'request_id': ?_codeRequest}) as Json;
     return (j['token'] as String, Me.read(j['me'] as Json));
   }
 
@@ -106,7 +129,7 @@ class Api {
   // Guardian
   Future<List<Player>> players() => _list('/players', Player.read);
   Future<Player> player(String id) async => Player.read(await _send('GET', '/players/$id') as Json);
-  Future<Player> createPlayer(Json card) async => Player.read(await _send('POST', '/players', card) as Json);
+  Future<Player> createPlayer(Json card) async => Player.read(await _create('/players', card) as Json);
   Future<Player> changePlayer(String id, Json card) async =>
       Player.read(await _send('PUT', '/players/$id', card) as Json);
   Future<void> deletePlayer(String id) => _send('DELETE', '/players/$id');
@@ -118,14 +141,14 @@ class Api {
 
   // Video. The upload itself is in uploads.dart.
   Future<String> startVideo(String player, Json video) async =>
-      (await _send('POST', '/players/$player/videos', video) as Json)['video_id'] as String;
+      (await _create('/players/$player/videos', video) as Json)['video_id'] as String;
   Future<void> deleteVideo(String id) => _send('DELETE', '/videos/$id');
   Future<Uri> watchLink(String id, {bool sharper = false}) async =>
       Uri.parse((await _send('GET', '/videos/$id/link?quality=${sharper ? 720 : 480}') as Json)['url'] as String);
 
   // Coach
   Future<List<Need>> needs() => _list('/needs', Need.read);
-  Future<Need> createNeed(Json need) async => Need.read(await _send('POST', '/needs', need) as Json);
+  Future<Need> createNeed(Json need) async => Need.read(await _create('/needs', need) as Json);
   Future<void> closeNeed(String id) => _send('POST', '/needs/$id/close');
   Future<List<Candidate>> candidates(String need) => _list('/needs/$need/players', Candidate.read);
   Future<void> respond(String need, String player, String decision, String note) =>
@@ -134,8 +157,8 @@ class Api {
   // Invitations
   Future<List<Invitation>> invitations() => _list('/invitations', Invitation.read);
   Future<Invitation> invitation(String id) => _invitation('GET', '/$id');
-  Future<Invitation> invite(String need, String player, Json details) =>
-      _invitation('POST', '', {'need_id': need, 'player_id': player, ...details});
+  Future<Invitation> invite(String need, String player, Json details) async =>
+      Invitation.read(await _create('/invitations', {'need_id': need, 'player_id': player, ...details}) as Json);
   Future<Invitation> changeInvitation(String id, Json details) => _invitation('PUT', '/$id/details', details);
   Future<Invitation> clubDecision(Invitation i, {required bool approve, String reason = ''}) =>
       _invitation('POST', '/${i.id}/club-decision', {'revision': i.revision, 'approve': approve, 'reason': reason});
@@ -146,7 +169,7 @@ class Api {
       _invitation('POST', '/$id/cancel', {'reason': reason});
 
   // Reports and blocks
-  Future<void> report(Json report) => _send('POST', '/reports', report);
+  Future<void> report(Json report) => _create('/reports', report);
   Future<List<MyReport>> reports() => _list('/reports', MyReport.read);
 
   /// [who] is `coach` or `club`. A side of an invitation, because nobody has the other's id.
@@ -156,6 +179,15 @@ class Api {
 
   Future<Invitation> _invitation(String method, String path, [Json? body]) async =>
       Invitation.read(await _send(method, '/invitations$path', body) as Json);
+}
+
+/// A random UUID.
+String newId() {
+  final random = Random.secure(), b = [for (var i = 0; i < 16; i++) random.nextInt(256)];
+  b[6] = b[6] & 0x0f | 0x40;
+  b[8] = b[8] & 0x3f | 0x80;
+  final hex = [for (final x in b) x.toRadixString(16).padLeft(2, '0')].join();
+  return [hex.substring(0, 8), hex.substring(8, 12), hex.substring(12, 16), hex.substring(16, 20), hex.substring(20)].join('-');
 }
 
 DateTime _time(Object? v) => DateTime.parse(v as String).toLocal();
@@ -377,14 +409,32 @@ class InvitationDetails {
   final String venue, handover, costNote;
 }
 
+class InvitedPlayer {
+  InvitedPlayer.read(Json j)
+      : id = j['id'] as String,
+        firstName = j['first_name'] as String,
+        age = j['age'] as int,
+        position = j['position'] as String,
+        heightCm = j['height_cm'] as int?;
+  final String id, firstName, position;
+  final int age;
+  final int? heightCm;
+}
+
 class Invitation {
   Invitation.read(Json j)
       : id = j['id'] as String,
         state = j['state'] as String,
         revision = j['revision'] as int,
         as = j['as'] as String,
-        details = j['details'] == null ? null : InvitationDetails.read(j['details'] as Json),
+        // The club stands behind the details. Without its yes, a guardian must not see them.
+        details = j['details'] == null ||
+                j['as'] == 'guardian' && j['confirmed_by'] == null && !const {'awaiting_guardian', 'accepted'}.contains(j['state'])
+            ? null
+            : InvitationDetails.read(j['details'] as Json),
         endReason = j['end_reason'] as String,
+        endedBy = j['ended_by'] as String?,
+        over = j['over'] as bool? ?? false,
         clubName = (j['club'] as Json)['name'] as String,
         clubPhone = (j['club'] as Json)['official_phone'] as String,
         coachName = j['coach_name'] as String,
@@ -392,23 +442,29 @@ class Invitation {
           {'name': final String name, 'title': final String title} => title.isEmpty ? name : t('$name، $title', '$name, $title'),
           _ => null,
         },
-        playerId = (j['player'] as Json)['id'] as String,
-        playerName = (j['player'] as Json)['first_name'] as String,
-        playerAge = (j['player'] as Json)['age'] as int,
-        playerPosition = (j['player'] as Json)['position'] as String,
-        playerHeightCm = (j['player'] as Json)['height_cm'] as int?,
+        player = j['player'] == null ? null : InvitedPlayer.read(j['player'] as Json),
         guardianPhone = j['guardian_phone'] as String?,
         needsReleaseCheck = j['needs_release_check'] as bool;
-  final String id, state, as, endReason, clubName, clubPhone, coachName, playerId, playerName, playerPosition;
-  final int revision, playerAge;
-  final int? playerHeightCm;
+  final String id, state, as, endReason, clubName, clubPhone, coachName;
+  final int revision;
+
+  /// Null for the coach and the club when the card isn't theirs to see any more. The reason isn't theirs either.
+  final InvitedPlayer? player;
   final InvitationDetails? details;
   final String? confirmedBy, guardianPhone;
+
+  /// Who ended it. Only the guardian is told: to the others it could hint at a block.
+  final String? endedBy;
   final bool needsReleaseCheck;
 
-  bool get live => const {'awaiting_club', 'awaiting_guardian', 'accepted'}.contains(state);
+  /// The time of the tryout has passed. Nothing can be answered or changed.
+  final bool over;
+
+  String get playerName => player?.firstName ?? t('لاعب', 'A player');
+
+  bool get live => !over && const {'awaiting_club', 'awaiting_guardian', 'accepted'}.contains(state);
 
   /// Whether the next step belongs to the signed-in person.
   bool get waitsForMe =>
-      state == 'awaiting_club' && as == 'officer' || state == 'awaiting_guardian' && as == 'guardian';
+      !over && (state == 'awaiting_club' && as == 'officer' || state == 'awaiting_guardian' && as == 'guardian');
 }

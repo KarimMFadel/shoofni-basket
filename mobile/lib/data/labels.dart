@@ -73,6 +73,7 @@ Map<String, String> get reportReasons => {
   'impersonation': t('مش هو الشخص اللي بيقول عليه', 'Not who they say they are'),
   'behaviour': t('تصرف مش مناسب', 'Inappropriate behaviour'),
   'false_information': t('كلام مش صح', 'False information'),
+  'inappropriate_content': t('محتوى مسيء أو مش لايق', 'Offensive or indecent content'),
   'other': t('حاجة تانية', 'Something else'),
 };
 Map<String, String> get blockWho => {'coach': t('المدرب ده', 'This coach'), 'club': t('النادي كله', 'The whole club')};
@@ -141,6 +142,9 @@ Map<String, String> get _errors => {
   'already_invited': t('اللاعب ده عنده دعوة مفتوحة لنفس الاحتياج.', 'This player already has an open invitation for the same need.'),
   'invitation_changed': t('الدعوة اتغيّرت وإنت فاتحها. راجع التفاصيل الجديدة قبل ما ترد.', 'The invitation changed while you had it open. Check the new details before you answer.'),
   'time_has_passed': t('الميعاد لازم يكون لسه ما جاش.', 'The time must be in the future.'),
+  'time_too_far': t('الميعاد لازم يكون في خلال سنة.', 'The time must be within a year.'),
+  'too_many_players': t('وصلت لأكبر عدد لاعيبة للحساب الواحد.', 'This account has the most players it can have.'),
+  'last_reviewer': t('إنت آخر مراجع. لازم يبقى فيه مراجع تاني الأول.', 'You are the last reviewer. There must be another one first.'),
   'question_missing': t('اكتب المعلومة اللي محتاجها.', 'Write what you need to know.'),
   'nobody_to_report': t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
   'own_side': t('ما ينفعش تبلّغ عن نفسك.', "You can't report yourself."),
@@ -158,6 +162,9 @@ String errorText(Object error) => switch (error) {
 /// Also the reason after a block, so it must not guess at one.
 String endReasonText(String reason) =>
     reason == 'no_longer_allowed' ? t('الدعوة ما بقتش متاحة', 'The invitation is no longer available') : reason;
+
+/// The coach's form starts with "none", in the coach's language. Everyone reads it in their own.
+String costText(String note) => const {'مفيش', 'None'}.contains(note.trim()) ? t('مفيش', 'None') : note;
 
 String videoFailureText(String failure) => switch (failure) {
       'too_long' => _errors['too_long']!,

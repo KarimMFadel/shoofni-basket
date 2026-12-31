@@ -207,6 +207,7 @@ class PlayerFrame extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: _side, vertical: 16),
                   value: v.position.inMilliseconds.clamp(0, v.duration.inMilliseconds).toDouble(),
                   max: v.duration.inMilliseconds.toDouble().clamp(1, double.infinity),
+                  semanticFormatterCallback: (ms) => minutes(Duration(milliseconds: ms.round())),
                   onChanged: (ms) => p.seekTo(Duration(milliseconds: ms.round())),
                 ),
                   if (marks.isNotEmpty) Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _Marks(context.look, marks, v.duration)))),

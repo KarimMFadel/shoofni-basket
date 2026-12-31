@@ -17,7 +17,13 @@ class SignIn extends StatefulWidget {
 
 class _SignInState extends State<SignIn> {
   final _phone = TextEditingController(), _code = TextEditingController();
-  String? _sentTo, _devCode, _problem;
+  String? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _phone.text = context.session.typedPhone;
+  }
 
   @override
   void dispose() {
@@ -29,17 +35,18 @@ class _SignInState extends State<SignIn> {
   Future<void> _send() async {
     final phone = phoneToWire(_phone.text);
     if (phone == null) return setState(() => _problem = t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678'));
-    final code = await context.api.requestCode(phone);
+    final session = context.session, code = await context.api.requestCode(phone);
     if (!mounted) return;
     setState(() {
       _problem = null;
-      _sentTo = phone;
-      _devCode = code;
+      session
+        ..codeSentTo = phone
+        ..devCode = code;
       _code.clear();
     });
   }
 
-  Future<void> _enter() => context.session.signIn(_sentTo!, latinDigits(_code.text));
+  Future<void> _enter() => context.session.signIn(context.session.codeSentTo!, latinDigits(_code.text));
 
   Future<void> _as(String phone) async {
     final code = await context.api.requestCode(phone);
@@ -65,24 +72,25 @@ class _SignInState extends State<SignIn> {
         for (final (phone, icon, name, what) in demoPeople) _Role(icon: icon, name: name, what: what, onTap: () => _as(phone)),
       ];
 
-  List<Widget> _real(BuildContext context) => _sentTo == null
+  List<Widget> _real(BuildContext context) => context.session.codeSentTo == null
       ? [
           Text(t('اكتب رقمك، وهنبعت لك كود من ٦ أرقام.', "Enter your number and we'll send a 6-digit code."), style: context.text.bodySmall),
           Labeled(t('رقم الموبايل', 'Mobile number'),
               child: TextField(
                 controller: _phone,
+                onChanged: (v) => context.session.typedPhone = v,
                 keyboardType: TextInputType.phone,
                 textDirection: TextDirection.ltr,
                 textAlign: TextAlign.end,
                 autofillHints: const [AutofillHints.telephoneNumber],
                 decoration: InputDecoration(
-                    errorText: _problem, helperText: t('رقمك مش بيظهر لحد من غير موافقتك.', 'Nobody sees your number without your consent.')),
+                    errorText: _problem, helperText: t('المدربين مش بيشوفوا رقمك، والنادي بيشوفه لو وافقت بس.', 'Coaches never see your number. The club sees it only if you agree.')),
               )),
           ActionButton(t('ابعت لي الكود', 'Send the code'), _send),
         ]
       : [
-          Text(t('بعتنالك كود على ${ltr(digits(_sentTo))}', 'We sent a code to ${ltr(digits(_sentTo))}')),
-          if (_devCode != null) Tag(t('نسخة تطوير، الكود: ${digits(_devCode)}', 'Development version, code: ${digits(_devCode)}'), tone: Tone.wait),
+          Text(t('بعتنالك كود على ${ltr(digits(context.session.codeSentTo))}', 'We sent a code to ${ltr(digits(context.session.codeSentTo))}')),
+          if (context.session.devCode != null) Tag(t('نسخة تطوير، الكود: ${digits(context.session.devCode)}', 'Development version, code: ${digits(context.session.devCode)}'), tone: Tone.wait),
           Labeled(t('الكود', 'Code'),
               child: TextField(
                 controller: _code,
@@ -99,7 +107,7 @@ class _SignInState extends State<SignIn> {
           ListenableBuilder(
               listenable: _code,
               builder: (_, _) => ActionButton(t('دخول', 'Sign in'), _code.text.length == 6 ? _enter : null)),
-          TextButton(onPressed: () => setState(() => _sentTo = null), child: Text(t('غيّر الرقم أو اطلب كود جديد', 'Change the number or ask for a new code'))),
+          TextButton(onPressed: () => setState(() => context.session.codeSentTo = null), child: Text(t('غيّر الرقم أو اطلب كود جديد', 'Change the number or ask for a new code'))),
         ];
 }
 

@@ -82,7 +82,11 @@ final class _ClipHandler extends LogicalTaskHandler {
   @override
   Future<LogicalTaskResponse> onCancel(LogicalTaskContext context) async {
     final clip = File(context.filePath(context.task));
-    if (!await _restarts(clip)) await _delete(clip);
+    if (await _restarts(clip)) {
+      await _delete(_restartNote(clip)); // Good for one cancel: the next one is the person's.
+    } else {
+      await _delete(clip);
+    }
     return const LogicalTaskResponse(cancelAllSubTasks: true, status: TaskStatus.canceled);
   }
 
@@ -231,6 +235,9 @@ class BackgroundUploads extends Uploads {
   final Map<String, DateTime> _moved = {};
   final Map<String, Timer> _watch = {};
 
+  /// Clips whose next "cancelled" is our own doing.
+  final Set<String> _restarting = {};
+
   /// The files in this folder are the list of clips that are still to be sent.
   static Future<Directory> folder() async =>
       Directory('${(await getApplicationSupportDirectory()).path}/$_folder').create(recursive: true);
@@ -252,6 +259,11 @@ class BackgroundUploads extends Uploads {
     await downloader.configure(
       androidConfig: (Config.runInForeground, Config.always),
     );
+    // Its owner never came back to send it.
+    final old = DateTime.now().subtract(const Duration(days: 7));
+    await for (final file in (await folder()).list()) {
+      if (file is File && file.lastModifiedSync().isBefore(old)) await file.delete();
+    }
     _name();
     language.addListener(_name);
     downloader.registerCallbacks(group: _group, taskStatusCallback: _status, taskProgressCallback: _progress);
@@ -276,7 +288,7 @@ class BackgroundUploads extends Uploads {
 
   Future<void> _stopped(String video) async {
     final clip = File('${(await folder()).path}/$video.mp4');
-    if (await _restarts(clip)) return;
+    if (await clip.exists() && _restarting.remove(video)) return;
     await _delete(clip);
     set(video, null);
   }
@@ -339,6 +351,7 @@ class BackgroundUploads extends Uploads {
     if (state == null || state.failure != null) return timer.cancel();
     if (moved != null && DateTime.now().difference(moved) < patience) return;
     timer.cancel();
+    _restarting.add(video);
     await _restartNote(File('${(await folder()).path}/$video.mp4')).writeAsString('');
     await FileDownloader().cancelTaskWithId(video);
     await _enqueue(video);

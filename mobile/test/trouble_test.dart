@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scouting/data/api.dart';
 import 'package:scouting/data/language.dart';
+import 'package:scouting/data/media.dart';
 import 'package:scouting/data/session.dart';
 import 'package:scouting/data/uploads.dart';
 import 'package:scouting/screens/add_clip.dart';
@@ -26,6 +27,12 @@ class ListUploads extends Uploads {
   Future<void> cancel(String video) async => set(video, null);
   @override
   Future<void> cancelAll() async => cleared++;
+}
+
+class _CountingMedia extends Media {
+  int cleared = 0;
+  @override
+  Future<void> clear({Duration olderThan = Duration.zero}) async => cleared++;
 }
 
 const _meta = {'min_app_version': '0.0.1', 'max_clips': 3, 'max_player_seconds': 120, 'max_upload_bytes': 1000};
@@ -110,13 +117,97 @@ void main() {
     await tester.choose('الدعوات');
     await tester.choose('ياسين');
     expect(find.textContaining(t('اتأكد من النادي نفسه', 'Check with the club itself')), findsOneWidget);
-    await tester.pressText(t('موافق إن ياسين يروح', 'Yes, Yassin can go'));
+    await tester.pressText(t('موافق على تمرينة ياسين', 'Yes, Yassin can go'));
     expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(w('الصالة المغطاة، بوابة ٢'))), findsOneWidget);
+    // The page has the warning below its fixed button, so the sheet must say it again.
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.textContaining(t('ما تروحش وكلّم النادي', "don't go. Call the club"))), findsOneWidget);
     await shot(tester, '28-small-confirm');
     await tester.tapAt(const Offset(20, 20)); // Beside the sheet: that is not a yes.
     await tester.pumpAndSettle();
-    expect(find.text(w('مستنية ولي الأمر')), findsOneWidget);
+    expect(find.text(w('مستنية ردك')), findsOneWidget);
     await tester.pump(const Duration(seconds: 20));
+  });
+
+  inBoth('a yes says what was ticked, and nobody can leave while it is on its way', (tester) async {
+    late Line line;
+    await openApp(tester, line: (backend) => line = Line(backend));
+    await tester.choose('ولي أمر');
+    await tester.choose('الدعوات');
+    await tester.choose('ياسين');
+    Future<void> yes({required bool share}) async {
+      await tester.pressText(t('موافق على تمرينة ياسين', 'Yes, Yassin can go'));
+      if (share) await tester.choose('إداري النادي يشوف رقمي عشان ينسّق معايا (اختياري)');
+      final button = find.text(t('أيوه، موافق على التمرينة', 'Yes, Yassin is going'));
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+    }
+
+    line.slow = 'guardian-decision';
+    await yes(share: false);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    line.arrives.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text(t('دعوة لتمرينة', 'Invitation to a tryout')), findsOneWidget); // The page behind it stays.
+    expect(line.body('guardian-decision')['share_phone'], isFalse);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  inBoth('the consent says which language was read', (tester) async {
+    late Line line;
+    await openApp(tester, line: (backend) => line = Line(backend));
+    await tester.choose('ولي أمر');
+    await tester.choose('مازن');
+    await tester.choose('اقرا ووافق');
+    await tester.choose('قريت وموافق');
+    expect(line.body('consents')['language'], language.value);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  test('a guardian never gets details the club did not confirm, and a card can be gone for the coach', () {
+    Map<String, Object?> invitation(String as, String state, {Object? by, Object? player}) => {
+          'id': 'i', 'state': state, 'revision': 2, 'as': as, 'end_reason': '', 'coach_name': 'c', 'confirmed_by': by, 'player': player,
+          'details': {'starts_at': '2027-02-20T19:00:00Z', 'venue': 'v', 'handover': 'h', 'cost_note': 'None'},
+          'club': {'name': 'n', 'official_phone': '+20390000000'}, 'guardian_phone': null, 'needs_release_check': false, 'over': true, //
+        };
+    expect(Invitation.read(invitation('guardian', 'cancelled')).details, isNull);
+    expect(Invitation.read(invitation('guardian', 'cancelled', by: {'name': 'o', 'title': ''})).details, isNotNull);
+    final gone = Invitation.read(invitation('coach', 'awaiting_club'));
+    expect((gone.details != null, gone.player, gone.live), (true, null, false));
+  });
+
+  test('a card whose answer got lost is not made twice', () async {
+    final keys = <String?>[];
+    final api = Api(MockClient((r) async {
+      keys.add(r.headers['Idempotency-Key']);
+      if (keys.length == 1) throw const SocketException('lost');
+      return _json({'code': 'invalid_request'}, 422);
+    }), Uri.parse('https://test.invalid'));
+    await expectLater(api.createPlayer({'first_name': 'x'}), throwsA(isA<Offline>()));
+    await expectLater(api.createPlayer({'first_name': 'x'}), throwsA(isA<ApiError>()));
+    await expectLater(api.createPlayer({'first_name': 'x'}), throwsA(isA<ApiError>()));
+    expect(keys[0], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
+    expect((keys[1] == keys[0], keys[2] == keys[0]), (true, false));
+  });
+
+  test('someone else signing in finds nothing of the last person', () async {
+    FlutterSecureStorage.setMockInitialValues({'owner': 'a'});
+    final media = _CountingMedia(), uploads = ListUploads();
+    final session = Session(
+        api: Api(MockClient((r) async => switch (r.url.path) {
+              '/v1/auth/login' => _json({'token': 't', 'me': _me('b')}),
+              _ => _json(null),
+            }), Uri.parse('https://test.invalid')),
+        uploads: uploads,
+        media: media);
+    await session.signIn('+201900000005', '123456');
+    expect((uploads.cleared, media.cleared), (1, 1));
+    await session.signOut();
+    expect((uploads.cleared, media.cleared), (2, 2));
   });
 
   inBoth('a form shows what is missing, and asks before losing what was typed', (tester) async {

@@ -248,7 +248,10 @@ class _ClipRow extends StatelessWidget {
     } else if (video.status == 'rejected' && video.failure.isNotEmpty) {
       note = t('المراجع كتب: ${video.failure}', 'The reviewer wrote: ${video.failure}');
     } else {
-      note = videoStatuses[video.status] ?? video.status;
+      // No coach sees a clip while the card itself isn't out.
+      note = video.status == 'approved' && player.status != 'published'
+          ? t('المراجع وافق عليه', 'Approved')
+          : videoStatuses[video.status] ?? video.status;
     }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

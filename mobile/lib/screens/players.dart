@@ -36,7 +36,7 @@ class PlayersScreen extends StatelessWidget {
                 alignment: AlignmentDirectional.centerStart,
                 child: OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: Text(t('ضيف لاعب', 'Add a player')))),
             for (final p in players)
-              _PlayerRow(p, invitations.where((i) => i.playerId == p.id && i.waitsForMe).firstOrNull, reload),
+              _PlayerRow(p, invitations.where((i) => i.player?.id == p.id && i.waitsForMe).firstOrNull, reload),
           ]);
         },
       );

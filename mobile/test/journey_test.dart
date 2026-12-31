@@ -72,7 +72,8 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.text(w('ظاهر للمدربين')), findsOneWidget);
+    expect(find.text(w('المراجع وافق عليه')), findsOneWidget);
+    expect(find.text(w('ظاهر للمدربين')), findsNothing); // The card itself isn't out yet.
     await tester.choose('ابعت الكارت للمراجعة');
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
     await tester.pumpAndSettle();
@@ -150,7 +151,7 @@ void main() {
     await shot(tester, '14-invitations');
     await tester.choose('مازن');
     await shot(tester, '15-guardian-invitation');
-    await tester.pressText(t('موافق إن مازن يروح', 'Yes, Mazen can go'));
+    await tester.pressText(t('موافق على تمرينة مازن', 'Yes, Mazen can go'));
     // Nobody says yes to a place or a cost they didn't see.
     final sheet = find.byType(BottomSheet);
     for (final seen in ['الصالة المغطاة، بوابة ٢', 'مفيش', 'إداري السلة']) {
@@ -158,7 +159,7 @@ void main() {
     }
     expect(tester.widget<Tick>(find.byType(Tick)).on, isFalse);
     await shot(tester, '27-confirm');
-    await tester.pressText(t('أيوه، مازن هيروح', 'Yes, Mazen is going'));
+    await tester.pressText(t('أيوه، موافق على التمرينة', 'Yes, Mazen is going'));
     expect(find.text(w('مؤكدة')), findsWidgets);
     expect(find.text(w('وافق')), findsOneWidget);
     await tester.goBack();
@@ -244,7 +245,8 @@ void main() {
     await tester.goBack();
     await tester.goBack();
     await tester.choose('الدعوات');
-    await tester.choose('ياسين');
+    expect(find.text(w('ياسين')), findsNothing); // The card isn't theirs to see any more, and nothing says why.
+    await tester.choose('الكارت ده ما بقاش متاح');
     expect(find.text(w('اتلغت')), findsWidgets);
     expect(find.textContaining(t('السبب', 'Reason')), findsNothing);
     expect(find.textContaining(t('حظر', 'lock')), findsNothing);

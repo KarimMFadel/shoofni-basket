@@ -32,24 +32,37 @@ class InvitationsScreen extends StatelessWidget {
                   await reload();
                 },
                 children: [
-                  PlayerLine(
-                    name: i.playerName,
-                    position: i.playerPosition,
-                    facts: [i.clubName],
-                    tag: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+                  _line(
+                    i,
+                    [i.clubName],
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
                       if (i.details != null) Text(t('${day(i.details!.startsAt)}، ${clock(i.details!.startsAt)}', '${day(i.details!.startsAt)}, ${clock(i.details!.startsAt)}')),
-                      Tag(invitationStates[i.state] ?? t('حدّث التطبيق', 'Update the app'), tone: invitationTone(i.state)),
+                      _state(i),
                     ]),
                   ),
                 ],
               );
-          return Screen(children: [
+          return Screen(long: true, children: [
             for (final (title, list) in [(t('مستنيين ردك', 'Waiting for your answer'), mine), (t('ماشيين', 'In progress'), live), (t('خلصوا', 'Finished'), ended)])
               if (list.isNotEmpty) ...[Text(title, style: context.text.titleMedium), ...list.map(row)],
           ]);
         },
       );
 }
+
+Widget _state(Invitation i) => i.waitsForMe
+    ? Tag(t('مستنية ردك', 'Waiting for your answer'), tone: Tone.wait)
+    : Tag(invitationStates[i.state] ?? t('حدّث التطبيق', 'Update the app'), tone: i.over && !i.live && invitationTone(i.state) == Tone.wait ? Tone.quiet : invitationTone(i.state));
+
+/// The coach and the club may not see the card any more. Nothing here says why.
+Widget _line(Invitation i, List<String> facts, Widget tag) => switch (i.player) {
+      final p? => PlayerLine(name: p.firstName, position: p.position, facts: facts, tag: tag),
+      null => Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+          Text(t('الكارت ده ما بقاش متاح', 'This card is no longer available')),
+          Text(i.clubName),
+          tag,
+        ]),
+    };
 
 class InvitationScreen extends StatelessWidget {
   const InvitationScreen(this.id, {super.key});
@@ -92,7 +105,7 @@ class _InvitationViewState extends State<_InvitationView> {
   void _yes(Invitation i, InvitationDetails d) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      enableDrag: false, // Beside it or back closes it, but not while the answer is on its way.
       useSafeArea: true,
       builder: (_) => _Confirm(i, d,
           yes: (share) => _step((api) => i.as == 'guardian'
@@ -102,15 +115,13 @@ class _InvitationViewState extends State<_InvitationView> {
   @override
   Widget build(BuildContext context) {
     final i = widget.invitation, guardian = i.as == 'guardian';
-    // The club stands behind the details. Without its yes, a guardian must not see them.
-    final confirmed = i.confirmedBy != null || i.state == 'awaiting_guardian' || i.state == 'accepted';
-    final d = guardian && !confirmed ? null : i.details;
+    final d = i.details;
     return Screen(
       bottom: !i.waitsForMe || d == null
           ? null
           : IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
-                Expanded(flex: 5, child: MainButton(onPressed: () => _yes(i, d), child: Text(guardian ? t('موافق إن ${i.playerName} يروح', 'Yes, ${i.playerName} can go') : t('أكد الدعوة عن النادي', 'Confirm for the club'), textAlign: TextAlign.center))),
+                Expanded(flex: 5, child: MainButton(onPressed: () => _yes(i, d), child: Text(guardian ? t('موافق على تمرينة ${i.playerName}', 'Yes, ${i.playerName} can go') : t('أكد الدعوة عن النادي', 'Confirm for the club'), textAlign: TextAlign.center))),
                 Expanded(
                     flex: 3,
                     child: ActionButton(guardian ? t('مش موافق', 'No') : t('مش هنأكدها', "Won't confirm"),
@@ -121,24 +132,25 @@ class _InvitationViewState extends State<_InvitationView> {
             ),
       children: [
         Box(children: [
-          PlayerLine(
-              name: i.playerName,
-              position: i.playerPosition,
-              facts: [years(i.playerAge), height(i.playerHeightCm)],
-              tag: Tag(invitationStates[i.state] ?? t('حدّث التطبيق', 'Update the app'), tone: invitationTone(i.state))),
+          _line(i, [if (i.player case final p?) ...[years(p.age), height(p.heightCm)]], _state(i)),
           Divider(),
           _steps(i),
           if (i.endReason == 'no_longer_allowed') ...[
             // Only to the guardian. To the others the bare reason would hint at a block.
             if (guardian) Text(t('السبب: ${endReasonText(i.endReason)}', 'Reason: ${endReasonText(i.endReason)}')),
-          ] else if (i.endReason.isNotEmpty)
+          ] else if (guardian && i.endedBy == 'guardian' && i.endReason.isNotEmpty)
+            Text(t('السبب اللي كتبته: ${i.endReason}', 'The reason you gave: ${i.endReason}'))
+          else if (guardian && i.state == 'cancelled' && (i.endedBy == 'coach' || i.endedBy == 'officer'))
+            Text(i.endedBy == 'coach' ? t('المدرب لغى الدعوة.', 'The coach cancelled the invitation.') : t('إداري النادي لغى الدعوة.', 'The club officer cancelled the invitation.'))
+          else if (i.endReason.isNotEmpty)
             Text(t('السبب زي ما اتكتب، والنادي ما راجعهوش: ${endReasonText(i.endReason)}', 'Reason as written, not checked by the club: ${endReasonText(i.endReason)}')),
         ]),
+        if (i.over) Note(t('مفيش حاجة تتغيّر في الدعوة دي.', 'Nothing can be changed in this invitation.'), title: t('ميعاد التمرينة عدّى.', 'The time of the tryout has passed.'), icon: Icons.schedule),
         if (d == null)
           switch (i.state) {
             'awaiting_club' => Note(t('الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.', "The old time is cancelled, so don't go until we send you the confirmation."),
                 title: t('فيه تفاصيل جديدة والنادي لسه بيأكدها.', 'There are new details, and the club has not confirmed them yet.')),
-            _ => Note(t('ما تروحش غير لما تكلّم النادي.', "Don't go before you call the club."), title: t('مفيش تمرينة متأكدة من النادي.', 'The club has not confirmed any tryout.'), tone: Tone.bad),
+            _ => Note(t('ما تروحش غير لما تكلّم النادي.', "Don't go until you have called the club."), title: t('مفيش تمرينة متأكدة من النادي.', 'The club has not confirmed any tryout.'), tone: Tone.bad),
           }
         else
           Box(children: [
@@ -149,15 +161,12 @@ class _InvitationViewState extends State<_InvitationView> {
             _details(i, d),
           ]),
         // Right under the details: a wrong place or a request for money comes by phone.
-        if (guardian)
-          Note(t('لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.', "If someone calls from another number, changes the place or asks for money, don't go. Call the club."),
-              title: t('اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق.', 'Check with the club itself, on its official number, before you say yes.'),
-              action: Link(t('كلّم النادي ${ltr(digits(i.clubPhone))}', 'Call the club ${ltr(digits(i.clubPhone))}'), () => call(context, i.clubPhone), icon: Icons.call_outlined)),
+        if (guardian && i.live) _warning(context, i),
         if (i.as == 'officer' && i.waitsForMe)
-          Note(t('راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم اللاعب ويفضل معاه لحد ما يرجع لأهله.', 'Check the time and place, and that someone will meet the player and stay until the family is back.'),
+          Note(t('راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم اللاعب ويفضل معاه لحد ما يرجع لأهله.', 'Check the time and place, and that someone will meet the player and stay with them until they are back with their family.'),
               title: t('تأكيدك معناه إن النادي عارف بالتمرينة.', 'Confirming means the club knows about this tryout.'), icon: Icons.verified_user_outlined),
         if (i.needsReleaseCheck && !guardian)
-          Note(t('اسأل إذا كان محتاج إذن ناديه.', 'Ask if permission from the club is needed.'), title: t('اللاعب مقيّد أو مش متأكد من قيده.', 'The player is registered, or not sure about it.')),
+          Note(t('اسأل إذا كان محتاج إذن ناديه.', "Ask whether the player's current club has to give permission."), title: t('اللاعب مقيّد أو مش متأكد من قيده.', 'The player is registered, or not sure about it.')),
         if (!guardian)
           Box(title: t('رقم النادي الرسمي', "The club's official number"), children: [
             Text(t('ده الرقم اللي ولي الأمر بيتأكد منه.', 'This is the number the guardian checks with.')),
@@ -198,10 +207,17 @@ class _InvitationViewState extends State<_InvitationView> {
   }
 }
 
+/// Seen on the page, and again beside the yes: the fixed button can be pressed
+/// before the page was scrolled down to it.
+Widget _warning(BuildContext context, Invitation i) =>
+    Note(t('لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.', "If someone calls from another number, changes the place or asks for money, don't go. Call the club."),
+              title: t('اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق.', 'Check with the club itself, on its official number, before you say yes.'),
+              action: Link(t('كلّم النادي ${ltr(digits(i.clubPhone))}', 'Call the club ${ltr(digits(i.clubPhone))}'), () => call(context, i.clubPhone), icon: Icons.call_outlined));
+
 Facts _details(Invitation i, InvitationDetails d) => Facts([
       (t('المكان', 'Place'), d.venue),
-      (t('هيستلم ${i.playerName}', 'Meets ${i.playerName}'), d.handover),
-      (t('تكلفة التمرينة', 'Cost'), d.costNote),
+      (t('استلام ${i.playerName} وتسليمه للأهل', 'Meets ${i.playerName} and hands them back'), d.handover),
+      (t('تكلفة التمرينة', 'Cost'), costText(d.costNote)),
       (t('المدرب', 'Coach'), i.coachName),
       (t('أكدها عن النادي', 'Confirmed for the club by'), i.confirmedBy),
     ]);
@@ -223,17 +239,17 @@ class _ConfirmState extends State<_Confirm> {
   Widget build(BuildContext context) {
     final i = widget.invitation, d = widget.details, guardian = i.as == 'guardian';
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
         Text(guardian ? t('راجع قبل ما توافق', 'Check before you say yes') : t('راجع قبل ما تأكد', 'Check before you confirm'), style: context.text.titleLarge),
         Text(t('${day(d.startsAt)}، ${clock(d.startsAt)}', '${day(d.startsAt)}, ${clock(d.startsAt)}'), style: head(29, context.look.ink)),
         _details(i, d),
         if (guardian) ...[
-          Link(t('كلّم النادي ${ltr(digits(i.clubPhone))}', 'Call the club ${ltr(digits(i.clubPhone))}'), () => call(context, i.clubPhone), icon: Icons.call_outlined),
+          _warning(context, i),
           Tick(t('إداري النادي يشوف رقمي عشان ينسّق معايا (اختياري)', 'Let the club officer see my number to arrange it (optional)'),
               on: _sharePhone, onChanged: (v) => setState(() => _sharePhone = v)),
         ],
-        ActionButton(guardian ? t('أيوه، ${i.playerName} هيروح', 'Yes, ${i.playerName} is going') : t('أيوه، النادي بيأكدها', 'Yes, the club confirms'), () async {
+        ActionButton(guardian ? t('أيوه، موافق على التمرينة', 'Yes, ${i.playerName} is going') : t('أيوه، النادي بيأكدها', 'Yes, the club confirms'), () async {
           final navigator = Navigator.of(context);
           try {
             await widget.yes(_sharePhone);
@@ -279,7 +295,8 @@ class _InviteFormState extends State<InviteForm> {
   late final _old = widget.change?.details;
   late final _venue = TextEditingController(text: _old?.venue),
       _handover = TextEditingController(text: _old?.handover),
-      _cost = TextEditingController(text: _old?.costNote ?? t('مفيش', 'None'));
+      _cost = TextEditingController(text: _costBefore);
+  late final _costBefore = costText(_old?.costNote ?? 'مفيش');
   late DateTime? _at = _old?.startsAt;
 
   @override
@@ -330,7 +347,7 @@ class _InviteFormState extends State<InviteForm> {
           validator: (v) => v!.trim().isEmpty ? t('اكتب $label', 'Fill this in') : null));
 
   @override
-  Widget build(BuildContext context) => KeepTyped(typed: () => _venue.text != (_old?.venue ?? '') || _handover.text != (_old?.handover ?? '') || _at != _old?.startsAt, child: Scaffold(
+  Widget build(BuildContext context) => KeepTyped(typed: () => _venue.text != (_old?.venue ?? '') || _handover.text != (_old?.handover ?? '') || _cost.text != _costBefore || _at != _old?.startsAt, child: Scaffold(
         appBar: AppBar(title: Text(widget.change == null ? t('دعوة ${widget.playerName}', 'Invite ${widget.playerName}') : t('تغيير الدعوة', 'Change the invitation'))),
         body: Form(
           key: _form,

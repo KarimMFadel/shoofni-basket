@@ -28,6 +28,10 @@ class Session extends ChangeNotifier {
   late Meta meta;
   Me? me;
 
+  /// Where signing in stands. It stays when the language changes on that page.
+  String typedPhone = '';
+  String? codeSentTo, devCode;
+
   /// The open tab. It stays when the language changes and every screen is drawn again.
   int tab = 0;
 
@@ -42,7 +46,7 @@ class Session extends ChangeNotifier {
       if (api.token == null) return _go(Stage.signedOut);
       me = await api.me();
       await _own(me!);
-      await language.follow(me!.language, api.setLanguage);
+      await language.follow(me!.id, me!.language, api.setLanguage);
       _go(Stage.signedIn);
       await uploads.resume();
     } on ApiError catch (e) {
@@ -57,7 +61,10 @@ class Session extends ChangeNotifier {
   /// signs in, they go: that person may not see or send them.
   Future<void> _own(Me person) async {
     if (demo) return;
-    if (await _store.read(key: _owner) case final before? when before != person.id) await uploads.cancelAll();
+    if (await _store.read(key: _owner) case final before? when before != person.id) {
+      await uploads.cancelAll();
+      await media.clear();
+    }
     await _store.write(key: _owner, value: person.id);
   }
 
@@ -67,7 +74,9 @@ class Session extends ChangeNotifier {
     if (!demo) await _store.write(key: tokenKey, value: token);
     api.token = token;
     me = person;
-    await language.follow(person.language, api.setLanguage);
+    typedPhone = '';
+    codeSentTo = devCode = null;
+    await language.follow(person.id, person.language, api.setLanguage);
     _go(Stage.signedIn);
     await uploads.resume();
   }

@@ -5,7 +5,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scouting/data/api.dart';
@@ -104,11 +106,12 @@ void inBoth(String name, Future<void> Function(WidgetTester t) body) {
 late FakePlayer player;
 
 /// Opens the app on made-up data, on a small phone.
-Future<Session> openApp(WidgetTester t, {Size size = const Size(360, 740)}) async {
+Future<Session> openApp(WidgetTester t, {Size size = const Size(360, 740), http.Client Function(DemoBackend)? line}) async {
   t.view.physicalSize = size * 2;
   t.view.devicePixelRatio = 2;
   addTearDown(t.view.reset);
   mode.value = Platform.environment['MODE'] == 'light' ? ThemeMode.light : ThemeMode.dark;
+  FlutterSecureStorage.setMockInitialValues({});
   player = FakePlayer();
   VideoPlayerPlatform.instance = player;
   await t.runAsync(() async {
@@ -120,7 +123,7 @@ Future<Session> openApp(WidgetTester t, {Size size = const Size(360, 740)}) asyn
   });
   final backend = DemoBackend(pause: Duration.zero, reviewAfter: const Duration(seconds: 6));
   final session = Session(
-      api: Api(backend, Uri.parse('https://demo.invalid')),
+      api: Api(line?.call(backend) ?? backend, Uri.parse('https://demo.invalid')),
       uploads: DemoUploads(backend, tick: const Duration(milliseconds: 20)),
       media: FakeMedia(File('assets/demo_clip.mp4')),
       demo: true);
@@ -205,4 +208,24 @@ Future<void> shot(WidgetTester t, String name) async {
     await File('$_shots/${language.value}/$name.png').create(recursive: true).then((f) => f.writeAsBytes(bytes!.buffer.asUint8List()));
   });
   await paint(shadows: false);
+}
+
+/// Between the app and the made-up backend: keeps what was sent, and can hold an answer back.
+class Line extends http.BaseClient {
+  Line(this.backend);
+  final DemoBackend backend;
+  final sent = <(String, Map<String, dynamic>)>[];
+  String? slow;
+  Completer<void> arrives = Completer();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final body = (request as http.Request).body;
+    if (request.method != 'GET') sent.add((request.url.path.split('/').last, body.isEmpty ? {} : jsonDecode(body) as Map<String, dynamic>));
+    final answer = await backend.send(request);
+    if (slow != null && request.url.path.endsWith(slow!)) await arrives.future;
+    return answer;
+  }
+
+  Map<String, dynamic> body(String of) => sent.lastWhere((s) => s.$1 == of).$2;
 }

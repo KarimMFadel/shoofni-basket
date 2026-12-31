@@ -36,13 +36,13 @@ class ReportScreen extends StatefulWidget {
             if (side != i.as) side,
           'invitation',
         ],
-        reasons = const ['money', 'changed_place', 'impersonation', 'behaviour', 'false_information', 'other'],
+        reasons = const ['money', 'changed_place', 'impersonation', 'behaviour', 'false_information', 'inappropriate_content', 'other'],
         mayBlock = i.as == 'guardian';
 
   ReportScreen.card(String player, {super.key})
       : target = {'player_id': player},
         abouts = const ['player_card'],
-        reasons = const ['false_information', 'impersonation', 'other'],
+        reasons = const ['false_information', 'impersonation', 'inappropriate_content', 'other'],
         mayBlock = false;
 
   final Json target;

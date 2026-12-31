@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -29,13 +32,13 @@ void main() {
     final sent = <String>[], here = LanguageChoice();
     Future<void> save(String l) async => sent.add(l);
     await here.choose('en');
-    await here.follow('ar', save);
+    await here.follow('a', 'ar', save);
     await pumpEventQueue();
     expect((here.value, sent.join()), ('en', 'en'));
     expect(await _saved('language_to_send'), isNull);
-    await here.follow('ar', save); // Changed on the website since.
+    await here.follow('a', 'ar', save); // Changed on the website since.
     expect((here.value, sent.join(), await _saved('language')), ('ar', 'en', 'ar'));
-    await here.follow(null, save); // Never chosen: the account learns what is on the screen.
+    await here.follow('a', null, save); // Never chosen: the account learns what is on the screen.
     await pumpEventQueue();
     expect(sent, ['en', 'ar']);
   });
@@ -47,9 +50,53 @@ void main() {
     await pumpEventQueue();
     expect(await _saved('language_to_send'), isNotNull);
     final sent = <String>[];
-    await here.follow('ar', (l) async => sent.add(l));
+    await here.follow('a', 'ar', (l) async => sent.add(l));
     await pumpEventQueue();
     expect((here.value, sent.join()), ('en', 'en'));
+  });
+
+  test('two quick choices end with the last one, on the phone and in the account', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final sent = <String>[], slow = Completer<void>(), here = LanguageChoice();
+    Future<void> save(String l) async {
+      sent.add(l);
+      if (sent.length == 1) await slow.future;
+    }
+
+    await here.choose('en', person: 'a', save: save);
+    await here.choose('ar', person: 'a', save: save);
+    slow.complete();
+    await pumpEventQueue();
+    expect((sent.join(' '), await _saved('language'), await _saved('language_to_send')), ('en ar', 'ar', null));
+  });
+
+  test("one person's unsent choice stays out of the next person's account", () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final here = LanguageChoice(), sent = <String>[];
+    await here.choose('en', person: 'a', save: (_) async => throw const FormatException('no line'));
+    await pumpEventQueue();
+    await here.follow('b', 'ar', (l) async => sent.add(l));
+    await pumpEventQueue();
+    expect((here.value, sent.length), ('ar', 0));
+  });
+
+  // Written out by hand: the other tests take the English from the code, so they would follow a wrong word.
+  test('the words that keep a child safe say what they must, in both languages', () {
+    final code = File('lib/screens/invitations.dart').readAsStringSync() + File('lib/screens/reports.dart').readAsStringSync();
+    for (final words in [
+      'لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.',
+      "If someone calls from another number, changes the place or asks for money, don't go. Call the club.",
+      'اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق.',
+      'Check with the club itself, on its official number, before you say yes.',
+      'الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.',
+      "The old time is cancelled, so don't go until we send you the confirmation.",
+      'ما تروحش غير لما تكلّم النادي.',
+      "Don't go until you have called the club.",
+      'ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.',
+      "Don't wait for us. Call the child helpline, open 24 hours.",
+    ]) {
+      expect(code, contains(words));
+    }
   });
 
   test('dates, numbers and the time left read right in both', () async {

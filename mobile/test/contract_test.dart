@@ -239,7 +239,7 @@ void main() {
     final sent = {
       for (final m in RegExp(r'"((?:player|video|report|invitation)_[a-z_]+)"').allMatches(go)) m[1]!,
       if (File('../backend/internal/db/queries/scouting.sql').readAsStringSync().contains("'answers_due'")) 'answers_due',
-    }..removeAll({'player_id', 'video_id', 'invitation_id', 'player_card', 'report_opened'}); // Not notifications.
+    }..removeAll({'player_id', 'video_id', 'invitation_id', 'player_card', 'player_name', 'report_opened'}); // Not notifications.
     expect(labels.notices.keys.toSet(), sent);
     final errors = {for (final m in RegExp(r'(?:conflict|invalid|fail)\((?:[\w.]+, )?"([a-z_]+)"').allMatches(read('|/(review|passkeys).go'))) m[1]!}
       ..removeAll({'internal', 'forbidden', 'wrong_side', 'not_uploading', 'parts_missing', 'bad_date', 'bad_age_range', 'second_step_needed', 'wrong_target', 'already_closed', 'own_report'});

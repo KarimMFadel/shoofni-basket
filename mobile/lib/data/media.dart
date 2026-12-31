@@ -3,11 +3,11 @@ library;
 
 import 'dart:io';
 
-import 'language.dart';
-
 import 'package:image_picker/image_picker.dart';
 import 'package:light_compressor_v2/light_compressor_v2.dart' as lc;
 import 'package:path_provider/path_provider.dart';
+
+import 'language.dart';
 
 class Media {
   const Media();
@@ -35,10 +35,16 @@ class Media {
   Future<void> clear({Duration olderThan = Duration.zero}) async {
     if (!Platform.isAndroid) return;
     final before = DateTime.now().subtract(olderThan);
-    try {
-      await for (final file in (await getTemporaryDirectory()).list(recursive: true)) {
-        if (file is File && _clip.hasMatch(file.path) && file.lastModifiedSync().isBefore(before)) await file.delete();
+    Future<void> sweep(Stream<FileSystemEntity> files, RegExp name) async {
+      await for (final file in files) {
+        if (file is File && name.hasMatch(file.path) && file.lastModifiedSync().isBefore(before)) await file.delete();
       }
+    }
+
+    try {
+      await sweep((await getTemporaryDirectory()).list(recursive: true), _clip);
+      // The small copy waits here for a moment, between shrinking and sending.
+      await sweep((await getApplicationSupportDirectory()).list(), RegExp(r'/clip\d+\.mp4$'));
     } on FileSystemException {
       // Android cleans this folder too. The next start tries again.
     }

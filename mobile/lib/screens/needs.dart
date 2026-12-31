@@ -109,7 +109,9 @@ class _NeedFormState extends State<NeedForm> {
   @override
   Widget build(BuildContext context) {
     final clubs = {for (final m in context.session.me!.coaching) m.clubId: m.clubName};
-    return Scaffold(
+    return KeepTyped(
+      typed: () => _position != null || _category != null || _height.text.isNotEmpty || _note.text.isNotEmpty,
+      child: Scaffold(
       appBar: AppBar(title: Text(t('احتياج جديد', 'New need'))),
       body: Screen(
         bottom: ActionButton(t('شوف اللاعيبة المناسبين', 'See players who fit'), _save),
@@ -128,6 +130,7 @@ class _NeedFormState extends State<NeedForm> {
                 max: 17,
                 divisions: 11,
                 labels: RangeLabels(digits(_ages.start.round()), digits(_ages.end.round())),
+                semanticFormatterCallback: (v) => years(v.round()),
                 onChanged: (v) => setState(() => _ages = v)),
             Pick(label: t('الفئة', 'Category'), options: categories, value: _category, onChanged: (v) => setState(() => _category = v), error: _tried && _category == null ? t('اختار بنين ولا بنات', 'Choose boys or girls') : null),
           ]),
@@ -149,7 +152,7 @@ class _NeedFormState extends State<NeedForm> {
           ]),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -189,7 +192,7 @@ class CandidatesScreen extends StatelessWidget {
                   await context.open<void>(CandidateScreen(need: need, candidate: c, others: [for (final x in waiting) if (x.id != c.id) x]));
                   await reload();
                 });
-            return Screen(children: [
+            return Screen(long: true, children: [
               Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
                 Text(needLine(need), style: context.text.bodySmall),
                 replyTag(need),
@@ -295,7 +298,7 @@ class _CandidateRow extends StatelessWidget {
   }
 }
 
-Widget decisionTag(String decision) => Tag(decisions[decision] ?? decision,
+Widget decisionTag(String decision) => Tag(decision == 'trial' ? t('اتدعى لتمرينة', 'Invited') : decisions[decision] ?? decision,
     tone: switch (decision) { 'trial' => Tone.good, 'question' => Tone.wait, 'decline' => Tone.bad, _ => Tone.quiet });
 
 const decisionIcons = {
