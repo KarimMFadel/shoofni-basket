@@ -24,6 +24,15 @@ the answer contains it), then send it to `POST /v1/auth/login`.
 `make test` runs the tests against a real PostgreSQL and a real S3-compatible
 store. `make generate` is needed after changing SQL or the API.
 
+To try the API and the website with nothing but Docker installed:
+
+```
+cd backend
+docker compose --profile app up --build
+```
+
+Then open http://localhost:8080.
+
 ## Run the mobile app
 
 You need Flutter 3.50 and the Android SDK.

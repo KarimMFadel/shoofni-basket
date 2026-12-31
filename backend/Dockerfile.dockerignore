@@ -1,0 +1,8 @@
+.git
+mobile
+**/node_modules
+web/dist
+web/e2e
+**/*_test.go
+**/*.md
+**/*.env

@@ -15,7 +15,8 @@ services:
     healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"], interval: 1s, retries: 60 }
   api:
     profiles: [app]
-    build: .
+    build: { context: .., dockerfile: backend/Dockerfile }
+    command: sh -c "scouting migrate && scouting seed && exec scouting serve"
     environment:
       APP_ENV: dev
       DATABASE_URL: postgres://scouting:dev@db:5432/scouting

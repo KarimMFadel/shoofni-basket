@@ -1,6 +1,7 @@
 package api
 
 import (
+	"compress/gzip"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -44,8 +45,42 @@ func website(dir, videoOrigin string) (http.Handler, error) {
 		if asset {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // the names carry a hash
 		}
+		if compressible[path.Ext(name)] {
+			w.Header().Set("Vary", "Accept-Encoding")
+			if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+				r = r.Clone(r.Context())
+				r.Header.Del("Range") // ranges would count compressed bytes
+				w.Header().Set("Content-Encoding", "gzip")
+				zw := &gzipWriter{ResponseWriter: w}
+				defer zw.close()
+				w = zw
+			}
+		}
 		http.ServeFileFS(w, r, files, name)
 	}), nil
+}
+
+// Pictures and fonts are compressed already.
+var compressible = map[string]bool{".html": true, ".js": true, ".css": true, ".svg": true, ".json": true, ".txt": true, ".webmanifest": true}
+
+// gzipWriter compresses a file as it is sent. An answer without a body, such as
+// "not modified", passes through untouched.
+type gzipWriter struct {
+	http.ResponseWriter
+	gz *gzip.Writer
+}
+
+func (w *gzipWriter) Write(b []byte) (int, error) {
+	if w.gz == nil {
+		w.gz = gzip.NewWriter(w.ResponseWriter)
+	}
+	return w.gz.Write(b)
+}
+
+func (w *gzipWriter) close() {
+	if w.gz != nil {
+		_ = w.gz.Close() // fails only when the visitor has gone
+	}
 }
 
 // belongsToAPI keeps a mistyped API address from answering with a web page.

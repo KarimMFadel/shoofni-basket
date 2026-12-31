@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"compress/gzip"
 	"io"
 	"log/slog"
 	"net/http"
@@ -63,6 +64,28 @@ func TestWebsite(t *testing.T) {
 		if c.body != "" && (!strings.Contains(csp, "connect-src 'self' https://video.example;") || !strings.Contains(csp, "frame-ancestors 'none'")) {
 			t.Errorf("%s: policy %q", c.path, csp)
 		}
+	}
+	get := func(path string, headers ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", path, nil)
+		for i := 0; i < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+		res := httptest.NewRecorder()
+		site.ServeHTTP(res, req)
+		return res
+	}
+	res := get("/assets/app-1a2b.js", "Accept-Encoding", "gzip, br", "Range", "bytes=0-1")
+	zr, err := gzip.NewReader(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body, err := io.ReadAll(zr); err != nil || string(body) != "run()" || res.Code != 200 ||
+		res.Header().Get("Content-Encoding") != "gzip" || res.Header().Get("Content-Length") != "" || res.Header().Get("Vary") != "Accept-Encoding" {
+		t.Errorf("compressed: %d %v %q %v", res.Code, res.Header(), body, err)
+	}
+	again := get("/", "Accept-Encoding", "gzip", "If-Modified-Since", res.Header().Get("Last-Modified"))
+	if again.Code != 304 || again.Body.Len() != 0 || again.Header().Get("Content-Encoding") != "" {
+		t.Errorf("unchanged page: %d %v", again.Code, again.Header())
 	}
 	if _, err := api.New(api.Config{WebDir: t.TempDir()}, nil, nil, nil, nil, slog.New(slog.DiscardHandler)); err == nil {
 		t.Error("started without an index.html")
