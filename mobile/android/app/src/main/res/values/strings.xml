@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">تطبيق السلة</string>
+    <string name="app_name">CourtScout</string>
     <!-- Used by background_downloader in its notifications. -->
     <string name="bg_downloader_cancel">إلغاء</string>
     <string name="bg_downloader_pause">وقّف</string>

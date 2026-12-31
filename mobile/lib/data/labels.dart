@@ -5,9 +5,9 @@ import 'package:intl/intl.dart';
 
 import 'api.dart';
 
-/// A placeholder until a name is chosen. The phone's copy is in
-/// `android/app/src/main/res/values/strings.xml`.
-const appName = 'تطبيق السلة';
+/// Temporary: the name isn't chosen yet. To change it, change it here and in
+/// `android/app/src/main/res/values/strings.xml`; a test compares the two.
+const appName = 'CourtScout';
 
 const positions = {
   'point_guard': 'صانع ألعاب',

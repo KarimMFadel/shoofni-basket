@@ -246,6 +246,8 @@ void main() {
   test('versions and phones', () {
     final pubspec = loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
     expect((pubspec['version'] as String).split('+').first, appVersion);
+    expect(File('android/app/src/main/res/values/strings.xml').readAsStringSync(),
+        contains('<string name="app_name">${labels.appName}</string>'));
     expect(olderThan('0.9.0', '0.10.0'), isTrue);
     expect(olderThan('1.0', '1.0.0'), isFalse);
     expect(labels.phoneToWire('٠١٠ ١٢٣٤ ٥٦٧٨'), '+201012345678');
