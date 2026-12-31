@@ -198,10 +198,11 @@ class Notice {
         kind = j['kind'] as String,
         playerId = j['player_id'] as String?,
         invitationId = j['invitation_id'] as String?,
+        needId = j['need_id'] as String?,
         read_ = j['read'] as bool,
         createdAt = _time(j['created_at']);
   final String id, kind;
-  final String? playerId, invitationId;
+  final String? playerId, invitationId, needId;
   final bool read_;
   final DateTime createdAt;
 }
@@ -381,13 +382,14 @@ class Invitation {
           {'name': final String name, 'title': final String title} => title.isEmpty ? name : '$name، $title',
           _ => null,
         },
+        playerId = (j['player'] as Json)['id'] as String,
         playerName = (j['player'] as Json)['first_name'] as String,
         playerAge = (j['player'] as Json)['age'] as int,
         playerPosition = (j['player'] as Json)['position'] as String,
         playerHeightCm = (j['player'] as Json)['height_cm'] as int?,
         guardianPhone = j['guardian_phone'] as String?,
         needsReleaseCheck = j['needs_release_check'] as bool;
-  final String id, state, as, endReason, clubName, clubPhone, coachName, playerName, playerPosition;
+  final String id, state, as, endReason, clubName, clubPhone, coachName, playerId, playerName, playerPosition;
   final int revision, playerAge;
   final int? playerHeightCm;
   final InvitationDetails? details;

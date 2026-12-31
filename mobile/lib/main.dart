@@ -80,7 +80,7 @@ class _ScoutingAppState extends State<ScoutingApp> {
                   body: Empty(
                       title: 'مفيش اتصال بالسيرفر',
                       body: 'اتأكد من النت. لو فيه فيديو بيترفع هيكمّل لوحده لما النت يرجع.',
-                      action: FilledButton(onPressed: widget.session.start, child: const Text('جرّب تاني')))),
+                      action: MainButton(onPressed: widget.session.start, child: const Text('جرّب تاني')))),
               Stage.tooOld => const Scaffold(
                   body: Empty(title: 'النسخة دي قديمة', body: 'نزّل آخر نسخة من التطبيق عشان تكمّل.')),
               Stage.signedOut => const SignIn(),

@@ -85,7 +85,7 @@ class DemoBackend extends http.BaseClient {
     final need = _id('n');
     _needs[need] = {
       'id': need, 'club_id': 'club', 'category': 'boys', 'position': 'small_forward', 'min_age': 14, 'max_age': 16,
-      'note': '', 'reply_by': _now(const Duration(hours: 71, minutes: 30)), 'open': true, 'created_at': _now(), //
+      'min_height_cm': 175, 'note': '', 'reply_by': _now(const Duration(hours: 23, minutes: 30)), 'open': true, 'created_at': _now(), //
     };
     final yassin = _players.values.firstWhere((p) => p['first_name'] == 'ياسين')['id'] as String;
     _invite({
@@ -94,6 +94,7 @@ class DemoBackend extends http.BaseClient {
       'handover': 'إداري السلة عند البوابة', 'cost_note': 'مفيش', //
     });
     _clubDecides(_invitations.values.first, true, '');
+    _notify('+201900000002', 'answers_due', need: need);
   }
 
   static DateTime _nextThursday() {
@@ -126,8 +127,8 @@ class DemoBackend extends http.BaseClient {
     Timer(reviewAfter, () => _videos[id]?['status'] = 'approved');
   }
 
-  void _notify(String person, String kind, {String? player, String? invitation}) => _notices.insert(0, {
-        'id': _id('t'), '_to': person, 'kind': kind, 'player_id': player, 'invitation_id': invitation, 'read': false,
+  void _notify(String person, String kind, {String? player, String? invitation, String? need}) => _notices.insert(0, {
+        'id': _id('t'), '_to': person, 'kind': kind, 'player_id': player, 'invitation_id': invitation, 'need_id': ?need, 'read': false,
         'created_at': _now(), //
       });
 

@@ -25,7 +25,7 @@ class PlayerScreen extends StatelessWidget {
 }
 
 extension on Widget {
-  Widget _scaffold() => Scaffold(appBar: AppBar(title: const Text('بطاقة اللاعب')), body: this);
+  Widget _scaffold() => Scaffold(appBar: AppBar(title: const Text('كارت اللاعب')), body: this);
 }
 
 class _PlayerView extends StatefulWidget {
@@ -95,7 +95,7 @@ class _PlayerViewState extends State<_PlayerView> {
     final yes = await sure(context,
         title: 'تسحب الموافقة؟',
         body: show
-            ? 'البطاقة هتختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.'
+            ? 'الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.'
             : 'المدرب مش هيقدر يسأل عن ${_player.firstName} في ناديه السابق.',
         yes: 'اسحب الموافقة');
     if (!yes || !mounted) return;
@@ -110,9 +110,9 @@ class _PlayerViewState extends State<_PlayerView> {
 
   Future<void> _delete() async {
     final yes = await sure(context,
-        title: 'تمسح بطاقة ${_player.firstName}؟',
-        body: 'البطاقة والفيديوهات والدعوات هتتمسح نهائي، ومفيش رجوع.',
-        yes: 'امسح البطاقة');
+        title: 'تمسح كارت ${_player.firstName}؟',
+        body: 'الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.',
+        yes: 'امسح الكارت');
     if (!yes || !mounted) return;
     final navigator = Navigator.of(context);
     for (final v in _player.videos) {
@@ -130,29 +130,24 @@ class _PlayerViewState extends State<_PlayerView> {
     final room = p.videos.where((v) => v.counts).length < meta.maxClips && left.inSeconds >= 1;
     final waiting = p.status == 'draft' || p.status == 'rejected';
     return Screen(
-      bottom: waiting ? ActionButton('ابعت البطاقة للمراجعة', _submit) : null,
+      bottom: waiting ? ActionButton('ابعت الكارت للمراجعة', _submit) : null,
       children: [
-        Box(children: [
-          PlayerLine(
-              name: p.firstName,
-              position: p.position,
-              second: p.secondPosition,
-              facts: [years(ageOn(p.birthDate, DateTime.now())), height(p.heightCm)],
-              tag: Tag(playerStatuses[p.status] ?? p.status, tone: playerTone(p.status))),
-          if (p.status == 'rejected' && p.reviewNote.isNotEmpty)
-            Text('المراجع كتب: ${p.reviewNote}', style: TextStyle(color: context.look.bad)),
-          if (p.status == 'draft')
-            const Text('المدربين مش شايفين البطاقة لسه. راجعها، وضيف فيديو لو عندك، وابعتها.'),
-        ]),
+        PlayerHead(p,
+            lines: ['${years(ageOn(p.birthDate, DateTime.now()))}، ${p.governorate}'],
+            tag: Tag(playerStatuses[p.status] ?? p.status, tone: playerTone(p.status))),
+        if (p.heightCm != null) HeightRuler(height: p.heightCm!, note: measured(p)),
+        if (p.status == 'rejected' && p.reviewNote.isNotEmpty)
+          Note(p.reviewNote, title: 'المراجع كتب:', tone: Tone.bad),
+        if (p.status == 'draft')
+          const Note('راجعه، وضيف فيديو لو عندك، وابعته.', title: 'المدربين مش شايفين الكارت لسه', icon: Icons.info_outline),
         Box(
           title: 'الفيديو',
-          trailing: Text('${minutes(used)} من ${minutes(Duration(seconds: meta.maxSeconds))}', style: context.text.bodySmall),
+          trailing: Text('${minutes(used)} من ${minutes(Duration(seconds: meta.maxSeconds))}', style: context.text.titleSmall),
           children: [
             LinearProgressIndicator(
                 value: (used.inMilliseconds / 1000 / meta.maxSeconds).clamp(0, 1),
-                minHeight: 6,
-                borderRadius: Round.bar,
-                backgroundColor: context.look.tint),
+                minHeight: 10,
+                borderRadius: Round.bar),
             if (p.videos.isEmpty)
               Text('لحد ${ar(meta.maxClips)} فيديوهات، مجموعهم ${minutes(Duration(seconds: meta.maxSeconds))} دقيقة. '
                   'أحسن فيديو من ماتش، ورقم القميص باين.'),
@@ -162,10 +157,10 @@ class _PlayerViewState extends State<_PlayerView> {
                 for (final v in p.videos) _ClipRow(player: p, video: v, upload: _uploads.of(v.id), changed: widget.reload),
               ]),
             ),
-            if (room) ActionButton('ضيف فيديو', _addClip, main: false),
+            if (room) ActionButton('ضيف فيديو', _addClip, main: false, icon: Icons.add),
           ],
         ),
-        Box(title: 'البطاقة', trailing: TextButton(onPressed: () async {
+        Box(title: 'عن ${p.firstName}', trailing: TextButton(onPressed: () async {
           final saved = await context.open<String>(PlayerForm(player: p));
           if (saved != null) await widget.reload();
         }, child: const Text('عدّل')), children: [
@@ -196,32 +191,35 @@ class _PlayerViewState extends State<_PlayerView> {
                     child: const Text('اسحب')),
             ]),
         ]),
-        ActionButton('امسح البطاقة', _delete, main: false, color: context.look.bad),
+        ActionButton('امسح الكارت', _delete, main: false, danger: true),
       ],
     );
   }
 }
 
+String? measured(PlayerCard card) =>
+    card.heightMeasuredOn == null ? null : 'اتقاس ${shortDate(DateTime.parse(card.heightMeasuredOn!))}، حسب كلام ولي الأمر';
+
 class CardFacts extends StatelessWidget {
-  const CardFacts(this.card, {super.key});
+  const CardFacts(this.card, {this.more = const [], super.key});
   final PlayerCard card;
+  final List<(String, String?)> more;
 
   @override
-  Widget build(BuildContext context) => Column(spacing: 6, children: [
-        Fact('مركز تاني', positions[card.secondPosition]),
-        Fact('الطول', card.heightCm == null || card.heightMeasuredOn == null
-            ? height(card.heightCm)
-            : '${height(card.heightCm)}، اتقاس ${shortDate(DateTime.parse(card.heightMeasuredOn!))}'),
-        Fact('الإيد الأساسية', hands[card.dominantHand]),
-        Fact('لعب فين', card.experience),
-        Fact('القيد', '${registrations[card.registration] ?? card.registration} (حسب كلامه)'),
-        Fact('أقوى حاجة', card.strengths.join('، ')),
-        Fact('بيحسّن', card.improving),
-        Fact('إحصائيات', card.stats),
-        Fact('المحافظة', card.governorate),
-        Fact('يسافر لحد', card.travel),
-        Fact('أيامه', card.trainingDays.map((d) => days[d] ?? d).join('، ')),
-        Fact('مصدر الكلام', sources[card.source]),
+  Widget build(BuildContext context) => Facts([
+        ('مركز تاني', positions[card.secondPosition]),
+        if (card.heightCm == null) ('الطول', height(null)),
+        ('الإيد الأساسية', hands[card.dominantHand]),
+        ('لعب فين', card.experience),
+        ('القيد', '${registrations[card.registration] ?? card.registration} (حسب كلامه)'),
+        ('أقوى حاجة', card.strengths.join('، ')),
+        ('بيحسّن', card.improving),
+        ('إحصائيات', card.stats),
+        ('المحافظة', card.governorate),
+        ('يسافر لحد', card.travel),
+        ('أيامه', card.trainingDays.map((d) => days[d] ?? d).join('، ')),
+        ('مصدر الكلام', sources[card.source]),
+        ...more,
       ]);
 }
 
@@ -255,6 +253,11 @@ class _ClipRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(children: [
         IconButton.filledTonal(
+          style: IconButton.styleFrom(
+              fixedSize: const Size(48, 48),
+              backgroundColor: context.look.tint,
+              foregroundColor: context.look.accent,
+              shape: const RoundedRectangleBorder(borderRadius: Round.control)),
           tooltip: 'شغّل الفيديو',
           onPressed: video.playable
               ? () => context.open<void>(Scaffold(
@@ -263,7 +266,7 @@ class _ClipRow extends StatelessWidget {
               : null,
           icon: video.status == 'processing'
               ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : Icon(sending ? Icons.cloud_upload_outlined : Icons.play_arrow),
+              : Icon(sending ? Icons.cloud_upload_outlined : Icons.play_arrow_rounded),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -272,7 +275,7 @@ class _ClipRow extends StatelessWidget {
             if (sending && up != null && up.failure == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: LinearProgressIndicator(value: up.progress, minHeight: 6, borderRadius: Round.bar, backgroundColor: context.look.tint),
+                child: LinearProgressIndicator(value: up.progress, minHeight: 10, borderRadius: Round.bar),
               ),
             Text(note, style: context.text.bodySmall),
           ]),
@@ -323,7 +326,7 @@ class ConsentScreen extends StatelessWidget {
               Box(title: 'بالنيابة عن ${player.firstName}', children: [
                 Text(text.body, style: context.text.bodyLarge!.copyWith(height: 1.8)),
               ]),
-              Text('الموافقة سارية ${ar(text.validDays)} يوم، وتقدر تسحبها في أي وقت من بطاقة اللاعب.', style: context.text.bodySmall),
+              Text('الموافقة سارية ${ar(text.validDays)} يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', style: context.text.bodySmall),
             ],
           ),
         ),

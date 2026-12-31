@@ -234,6 +234,7 @@ void main() {
     final go = read('');
     final sent = {
       for (final m in RegExp(r'"((?:player|video|report|invitation)_[a-z_]+)"').allMatches(go)) m[1]!,
+      if (File('../backend/internal/db/queries/scouting.sql').readAsStringSync().contains("'answers_due'")) 'answers_due',
     }..removeAll({'player_id', 'video_id', 'invitation_id', 'player_card', 'report_opened'}); // Not notifications.
     expect(labels.notices.keys.toSet(), sent);
     final errors = {for (final m in RegExp(r'(?:conflict|invalid|fail)\((?:[\w.]+, )?"([a-z_]+)"').allMatches(read('|/(review|passkeys).go'))) m[1]!}

@@ -106,42 +106,47 @@ class _PlayerFormState extends State<PlayerForm> {
     navigator.pop(saved.id);
   }
 
-  Widget _field(String key, String label, {String? hint, int max = 100, int lines = 1, bool needed = false}) => TextFormField(
-        controller: _text[key],
-        maxLength: max,
-        minLines: lines,
-        maxLines: lines == 1 ? 1 : 5,
-        decoration: InputDecoration(labelText: label, hintText: hint, counterText: ''),
-        validator: needed ? (v) => v!.trim().isEmpty ? 'اكتب $label' : null : null,
-      );
+  Widget _field(String key, String label, {String? hint, int max = 100, int lines = 1, bool needed = false}) => Labeled(label,
+          child: TextFormField(
+            controller: _text[key],
+            maxLength: max,
+            minLines: lines,
+            maxLines: lines == 1 ? 1 : 5,
+            decoration: InputDecoration(hintText: hint, counterText: ''),
+            validator: needed ? (v) => v!.trim().isEmpty ? 'اكتب $label' : null : null,
+          ));
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(_old == null ? 'بطاقة لاعب جديد' : 'تعديل البطاقة')),
+        appBar: AppBar(title: Text(_old == null ? 'كارت لاعب جديد' : 'تعديل الكارت')),
         body: Form(
           key: _form,
           child: Screen(
-            bottom: ActionButton('احفظ البطاقة', _save),
+            bottom: ActionButton('احفظ الكارت', _save),
             children: [
               if (_old?.status == 'published')
-                const Tag('أي تعديل بيرجّع البطاقة للمراجع قبل ما تظهر تاني', tone: Tone.wait),
+                const Note('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.'),
               Box(title: 'اللاعب', children: [
                 const Text('الاسم الأول بس. اسم العيلة ما بيتكتبش.'),
                 _field('first_name', 'الاسم الأول', max: 40, needed: true),
-                OutlinedButton(
-                    onPressed: _pickBirth,
-                    child: Text(_birth == null ? 'تاريخ الميلاد' : 'اتولد ${shortDate(_birth!)}')),
+                PickField(
+                    label: 'تاريخ الميلاد',
+                    value: _birth == null ? null : shortDate(_birth!),
+                    empty: 'اختار التاريخ',
+                    icon: Icons.calendar_today_outlined,
+                    onTap: _pickBirth),
                 Text('المدرب بيشوف السن بس، مش تاريخ الميلاد.', style: context.text.bodySmall),
                 Pick(label: 'الفئة', options: categories, value: _category, onChanged: (v) => setState(() => _category = v)),
               ]),
-              Box(title: 'المركز: دوس على مكانه في الملعب', children: [
+              Box(title: 'المركز', children: [
+                Text('دوس على مكانه في الملعب', style: context.text.bodySmall),
                 CourtPicker(
                     value: _position,
                     onChanged: (v) => setState(() {
                           _position = v;
                           _missing = null;
                         })),
-                if (_missing != null) Text(_missing!, style: TextStyle(color: context.look.bad)),
+                if (_missing != null) Text(_missing!, style: context.text.titleSmall!.copyWith(color: context.look.bad)),
                 Pick(
                     label: 'مركز تاني',
                     optional: true,
@@ -151,21 +156,18 @@ class _PlayerFormState extends State<PlayerForm> {
               ]),
               Box(title: 'الجسم', children: [
                 if (!_heightUnknown)
-                  TextFormField(
+                  Labeled('الطول بالسنتي',
+                      child: TextFormField(
                     controller: _text['height'],
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'الطول بالسنتي', helperText: 'قيسه النهارده من غير جزمة'),
+                    style: head(24, context.look.ink),
+                    decoration: const InputDecoration(helperText: 'قيسه النهارده من غير جزمة'),
                     validator: (v) {
                       final n = int.tryParse(latinDigits(v!.trim()));
                       return n == null || n < 100 || n > 240 ? 'اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠' : null;
                     },
-                  ),
-                CheckboxListTile(
-                    value: _heightUnknown,
-                    onChanged: (v) => setState(() => _heightUnknown = v!),
-                    title: const Text('مش عارف الطول'),
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading),
+                  )),
+                Tick('مش عارف الطول', on: _heightUnknown, onChanged: (v) => setState(() => _heightUnknown = v)),
                 Pick(label: 'الإيد الأساسية', optional: true, options: hands, value: _hand, onChanged: (v) => setState(() => _hand = v)),
               ]),
               Box(title: 'اللعب', children: [
@@ -182,22 +184,22 @@ class _PlayerFormState extends State<PlayerForm> {
                 Pick(label: 'المعلومات دي من', options: sources, value: _source, onChanged: (v) => setState(() => _source = v)),
               ]),
               Box(title: 'المكان والمواعيد', children: [
-                DropdownButtonFormField<String>(
+                Labeled('المحافظة',
+                    child: DropdownButtonFormField<String>(
                   initialValue: governorates.contains(_governorate) ? _governorate : null,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'المحافظة'),
+                  hint: const Text('اختار المحافظة'),
                   items: [for (final g in governorates) DropdownMenuItem(value: g, child: Text(g))],
                   onChanged: (v) => _governorate = v,
                   validator: (v) => v == null ? 'اختار المحافظة' : null,
-                ),
+                )),
                 _field('travel', 'يقدر يسافر لحد فين', max: 200),
                 Text('الأيام المناسبة للتمرينة', style: context.text.titleSmall),
-                Wrap(spacing: 8, runSpacing: 4, children: [
+                Wrap(spacing: 10, runSpacing: 10, children: [
                   for (final MapEntry(:key, :value) in days.entries)
-                    FilterChip(
-                        label: Text(value),
-                        selected: _days.contains(key),
-                        onSelected: (on) => setState(() => on ? _days.add(key) : _days.remove(key))),
+                    Choice(value,
+                        on: _days.contains(key),
+                        onChanged: (on) => setState(() => on ? _days.add(key) : _days.remove(key))),
                 ]),
               ]),
             ],

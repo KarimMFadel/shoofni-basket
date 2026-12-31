@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show OffsetLayer;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -14,6 +14,7 @@ import 'package:scouting/data/media.dart';
 import 'package:scouting/data/session.dart';
 import 'package:scouting/main.dart';
 import 'package:scouting/ui/mode.dart';
+import 'package:scouting/ui/parts.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 /// Real letters in test pictures instead of grey boxes.
@@ -116,7 +117,7 @@ extension Hands on WidgetTester {
   }
 
   Future<void> write(String label, String value) async {
-    final field = find.widgetWithText(TextField, label);
+    final field = find.descendant(of: find.widgetWithText(Labeled, label), matching: find.byType(TextField));
     if (field.hitTestable().evaluate().isEmpty) {
       await scrollUntilVisible(field, 150, scrollable: find.byType(Scrollable).hitTestable().first);
       await ensureVisible(field);
@@ -138,10 +139,30 @@ final _shots = Platform.environment['SHOTS'];
 Future<void> shot(WidgetTester t, String name) async {
   expect(t.takeException(), isNull);
   if (_shots == null) return;
+  // Shadows are off in tests, and pictures from files load only in real time.
+  final images = find.byType(Image).evaluate().toList();
+  await t.runAsync(() async {
+    for (final e in images) {
+      await precacheImage((e.widget as Image).image, e);
+    }
+  });
+  Future<void> paint({required bool shadows}) {
+    debugDisableShadows = !shadows;
+    void all(RenderObject o) {
+      o.markNeedsPaint();
+      o.visitChildren(all);
+    }
+
+    all(t.binding.renderViews.first);
+    return t.pump();
+  }
+
+  await paint(shadows: true);
   final layer = t.binding.renderViews.first.debugLayer! as OffsetLayer;
   await t.runAsync(() async {
     final image = await layer.toImage(Offset.zero & t.view.physicalSize);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     await File('$_shots/$name.png').create(recursive: true).then((f) => f.writeAsBytes(bytes!.buffer.asUint8List()));
   });
+  await paint(shadows: false);
 }

@@ -4,7 +4,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../data/session.dart';
+import 'court.dart';
+import 'parts.dart';
 import 'theme.dart';
+
+export 'parts.dart';
 
 /// Gives every screen the session, without passing it by hand.
 class SessionScope extends InheritedNotifier<Session> {
@@ -96,8 +100,9 @@ class Empty extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+            const Opacity(opacity: .9, child: SizedBox(width: 190, child: Court())),
             Text(title, style: context.text.titleMedium, textAlign: TextAlign.center),
-            if (body != null) Text(body!, style: context.text.bodyMedium, textAlign: TextAlign.center),
+            if (body != null) Text(body!, style: context.text.bodyMedium!.copyWith(color: context.look.quiet), textAlign: TextAlign.center),
             ?action,
           ]),
         ),
@@ -106,11 +111,14 @@ class Empty extends StatelessWidget {
 
 /// A button that waits for its work, can't be pressed twice, and says what went wrong.
 class ActionButton extends StatefulWidget {
-  const ActionButton(this.label, this.onPressed, {this.main = true, this.color, super.key});
+  const ActionButton(this.label, this.onPressed, {this.main = true, this.danger = false, this.icon, super.key});
   final String label;
   final Future<void> Function()? onPressed;
   final bool main;
-  final Color? color;
+
+  /// It takes something away: red, and never the main look.
+  final bool danger;
+  final IconData? icon;
 
   @override
   State<ActionButton> createState() => _ActionButtonState();
@@ -136,32 +144,10 @@ class _ActionButtonState extends State<ActionButton> {
     final child = _busy
         ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
         : Text(widget.label, textAlign: TextAlign.center);
-    return widget.main
-        ? FilledButton(onPressed: press, style: widget.color == null ? null : danger(context), child: child)
-        : OutlinedButton(onPressed: press, style: OutlinedButton.styleFrom(foregroundColor: widget.color), child: child);
-  }
-}
-
-enum Tone { quiet, good, wait, bad }
-
-class Tag extends StatelessWidget {
-  const Tag(this.text, {this.tone = Tone.quiet, super.key});
-  final String text;
-  final Tone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final (front, back) = switch (tone) {
-      Tone.quiet => (context.look.onTint, context.look.tint),
-      Tone.good => (context.look.good, context.look.goodBack),
-      Tone.wait => (context.look.wait, context.look.waitBack),
-      Tone.bad => (context.look.bad, context.look.badBack),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-      decoration: BoxDecoration(color: back, borderRadius: Round.tag),
-      child: Text(text, style: tagText.copyWith(color: front)),
-    );
+    final style = widget.danger ? danger(context.look) : null, icon = _busy ? null : widget.icon;
+    return widget.main && !widget.danger
+        ? MainButton(onPressed: press, icon: icon, child: child)
+        : OutlinedButton.icon(onPressed: press, style: style, icon: icon == null ? null : Icon(icon), label: child);
   }
 }
 
@@ -177,7 +163,7 @@ Tone playerTone(String status) => switch (status) {
       _ => Tone.quiet,
     };
 
-/// A white box with an optional heading.
+/// A card with an optional heading.
 class Box extends StatelessWidget {
   const Box({this.title, this.trailing, this.onTap, required this.children, super.key});
   final String? title;
@@ -190,8 +176,8 @@ class Box extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+            padding: const EdgeInsets.all(18),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
               if (title != null)
                 Row(children: [Expanded(child: Text(title!, style: context.text.titleMedium)), ?trailing]),
               ...children,
@@ -201,19 +187,25 @@ class Box extends StatelessWidget {
       );
 }
 
-/// Name on the right, value on the left. Skips values nobody filled in.
-class Fact extends StatelessWidget {
-  const Fact(this.name, this.value, {super.key});
-  final String name;
-  final String? value;
+/// What is known, line by line: name on the right, value on the left. Leaves out
+/// what nobody filled in.
+class Facts extends StatelessWidget {
+  const Facts(this.facts, {super.key});
+  final List<(String, String?)> facts;
 
   @override
-  Widget build(BuildContext context) => value == null || value!.isEmpty
-      ? const SizedBox.shrink()
-      : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 116, child: Text(name, style: context.text.bodyMedium!.copyWith(color: context.look.quiet))),
-          Expanded(child: Text(value!, style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600))),
-        ]);
+  Widget build(BuildContext context) => Column(children: [
+        for (final (i, (name, value)) in facts.where((f) => f.$2 != null && f.$2!.isNotEmpty).indexed) ...[
+          if (i > 0) const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
+              Flexible(flex: 2, fit: FlexFit.tight, child: Text(name, style: context.text.bodyMedium!.copyWith(color: context.look.quiet))),
+              Flexible(flex: 3, fit: FlexFit.tight, child: Text(value!, textAlign: TextAlign.end, style: context.text.titleSmall!.copyWith(height: 1.6))),
+            ]),
+          ),
+        ],
+      ]);
 }
 
 class Screen extends StatelessWidget {
@@ -226,13 +218,21 @@ class Screen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(children: [
         Expanded(
-          child: ListView.separated(
+          child: DecoratedBox(
+            // The light that falls on every page from the top right.
+            decoration: BoxDecoration(
+                gradient: RadialGradient(
+                    center: const Alignment(.7, -1.15),
+                    radius: 1,
+                    colors: [context.look.halo, context.look.halo.withValues(alpha: 0)])),
+            child: ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
             itemCount: children.length,
             itemBuilder: (_, i) => children[i],
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            separatorBuilder: (_, _) => const SizedBox(height: 14),
+          ),
           ),
         ),
         if (bottom != null)
@@ -256,10 +256,7 @@ Future<bool> sure(BuildContext context, {required String title, required String 
         content: Text(body, style: context.text.bodyLarge),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: danger(context),
-              child: Text(yes)),
+          OutlinedButton(onPressed: () => Navigator.pop(context, true), style: danger(context.look), child: Text(yes)),
         ],
       ),
     ) ??
@@ -309,7 +306,7 @@ class _TextSheetState extends State<_TextSheet> {
                 decoration: InputDecoration(hintText: widget.hint)),
             ListenableBuilder(
               listenable: _text,
-              builder: (context, _) => FilledButton(
+              builder: (context, _) => MainButton(
                   onPressed: widget.needed && _text.text.trim().isEmpty ? null : () => Navigator.pop(context, _text.text.trim()),
                   child: Text(widget.yes)),
             ),
@@ -329,17 +326,13 @@ class Pick extends StatelessWidget {
   final String? error;
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 9, children: [
         Text(optional ? '$label (اختياري)' : label, style: context.text.titleSmall),
-        Wrap(spacing: 8, runSpacing: 4, children: [
+        Wrap(spacing: 10, runSpacing: 10, children: [
           for (final MapEntry(:key, value: text) in options.entries)
-            ChoiceChip(
-              label: Text(text),
-              selected: value == key,
-              onSelected: (on) => onChanged(on ? key : (optional ? null : key)),
-            ),
+            Choice(text, on: value == key, onChanged: (on) => onChanged(on ? key : (optional ? null : key))),
         ]),
-        if (error != null) Text(error!, style: context.text.bodySmall!.copyWith(color: context.look.bad)),
+        if (error != null) Text(error!, style: context.text.titleSmall!.copyWith(fontSize: 16, color: context.look.bad)),
       ]);
 }
 

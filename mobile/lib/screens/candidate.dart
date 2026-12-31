@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
+import '../ui/court.dart';
 import '../ui/theme.dart';
 import 'invitations.dart';
 import 'needs.dart';
@@ -13,9 +14,12 @@ import 'watch.dart';
 
 /// One player as the coach sees them, with the four answers always in reach.
 class CandidateScreen extends StatefulWidget {
-  const CandidateScreen({required this.need, required this.candidate, super.key});
+  const CandidateScreen({required this.need, required this.candidate, this.others = const [], super.key});
   final Need need;
   final Candidate candidate;
+
+  /// Who else fits this need and has no answer yet.
+  final List<Candidate> others;
 
   @override
   State<CandidateScreen> createState() => _CandidateScreenState();
@@ -60,68 +64,109 @@ class _CandidateScreenState extends State<CandidateScreen> {
     }
   }
 
+  /// Takes the place of this page, so going back leads to the list.
+  void _go(Candidate next) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+      builder: (_) => CandidateScreen(need: widget.need, candidate: next, others: [for (final o in widget.others) if (o.id != next.id) o])));
+
   @override
   Widget build(BuildContext context) {
     final c = widget.candidate;
     return Scaffold(
       appBar: AppBar(title: Text(c.firstName)),
       body: Screen(
-        bottom: Row(children: [
-          for (final MapEntry(:key, :value) in decisions.entries)
-            Expanded(
-              child: InkWell(
-                borderRadius: Round.chip,
-                onTap: () => _answer(key),
-                child: Semantics(
-                  button: true,
-                  selected: _decision == key,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-                    decoration: BoxDecoration(
-                        color: _decision == key ? context.look.tint : null, borderRadius: Round.chip),
-                    child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                      Icon(decisionIcons[key], color: key == 'decline' ? context.look.bad : context.look.accent),
-                      Text(value, textAlign: TextAlign.center, style: tagText.copyWith(fontSize: 12, height: 1.3)),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
+        bottom: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+          MainButton(onPressed: () => _answer('trial'), icon: decisionIcons['trial'], child: Text(decisions['trial']!)),
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+              for (final key in const ['question', 'save', 'decline'])
+                Expanded(child: _Answer(key, on: _decision == key, onPressed: () => _answer(key))),
+            ]),
+          ),
         ]),
         children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+            Text('احتياجك: ${needLine(widget.need)}', style: context.text.titleSmall!.copyWith(fontSize: 16)),
+            replyTag(widget.need),
+          ]),
+          PlayerHead(c,
+              lines: ['${years(c.age)}، ${c.governorate}', 'القيد: ${registrations[c.registration] ?? c.registration}'],
+              tag: _decision == null ? null : decisionTag(_decision!)),
+          if (_note.isNotEmpty) Text('ملاحظتك: $_note'),
+          if (c.heightCm != null) HeightRuler(height: c.heightCm!, least: widget.need.minHeightCm, note: measured(c)),
           if (c.videos.isEmpty)
-            const Box(children: [Text('مفيش فيديو للاعب ده. لو محتاج تشوفه، اختار «محتاج معلومة».')])
+            const Note('لو محتاج تشوفه، اختار «محتاج معلومة».', title: 'مفيش فيديو للاعب ده', icon: Icons.videocam_off_outlined)
           else ...[
             Watch(c.videos[_clip], key: ValueKey(c.videos[_clip].id)),
             if (c.videos.length > 1)
-              Wrap(spacing: 8, children: [
+              Wrap(spacing: 10, runSpacing: 10, children: [
                 for (final (i, v) in c.videos.indexed)
-                  ChoiceChip(
-                      label: Text('فيديو ${ar(i + 1)}، ${minutes(v.length)}'),
-                      selected: i == _clip,
-                      onSelected: (_) => setState(() => _clip = i)),
+                  Choice('فيديو ${ar(i + 1)}، ${minutes(v.length)}', on: i == _clip, onChanged: (_) => setState(() => _clip = i)),
               ]),
           ],
-          Box(children: [
-            PlayerLine(
-                name: c.firstName,
-                position: c.position,
-                second: c.secondPosition,
-                facts: [years(c.age), height(c.heightCm)],
-                tag: _decision == null ? null : decisionTag(_decision!)),
-            if (_note.isNotEmpty) Text('ملاحظتك: $_note'),
+          Box(title: 'عن ${c.firstName}', children: [
+            CardFacts(c, more: [
+              ('ناديه السابق', c.mayAskPreviousClub ? 'ولي الأمر موافق إنك تسأل عنه' : 'ولي الأمر لسه ما وافقش إنك تسأل عنه'),
+            ]),
           ]),
-          Box(title: 'البطاقة', children: [
-            CardFacts(c),
-            Fact('ناديه السابق', c.mayAskPreviousClub ? 'ولي الأمر موافق إنك تسأل عنه' : 'ولي الأمر لسه ما وافقش إنك تسأل عنه'),
-          ]),
-          TextButton(
-              onPressed: () => context.open<void>(ReportScreen.card(c.id)),
-              style: TextButton.styleFrom(foregroundColor: context.look.bad),
-              child: const Text('بلّغ عن البطاقة')),
+          Box(title: 'المكان في الملعب', children: [Court(position: c.position, second: c.secondPosition)]),
+          if (widget.others.isNotEmpty) ...[
+            Text('كمان مناسبين لاحتياجك', style: context.text.titleMedium),
+            for (final o in widget.others.take(3)) _Other(o, () => _go(o)),
+          ],
+          Link('بلّغ عن الكارت', () => context.open<void>(ReportScreen.card(c.id)), icon: Icons.flag_outlined),
           if (c.synthetic) Text('لاعب وهمي للتجربة، مش شخص حقيقي.', style: context.text.bodySmall),
         ],
       ),
     );
   }
+}
+
+class _Answer extends StatelessWidget {
+  const _Answer(this.decision, {required this.on, required this.onPressed});
+  final String decision;
+  final bool on;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        selected: on,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            backgroundColor: on ? context.look.tint : null,
+            side: on ? BorderSide(color: context.look.accent, width: 2) : null,
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(decisionIcons[decision], size: 20),
+            Text(decisions[decision]!, textAlign: TextAlign.center, style: tagText.copyWith(fontSize: 14, height: 1.35)),
+          ]),
+        ),
+      );
+}
+
+class _Other extends StatelessWidget {
+  const _Other(this.player, this.open);
+  final Candidate player;
+  final VoidCallback open;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(spacing: 14, children: [
+              SizedBox.square(dimension: 68, child: ClipRRect(borderRadius: Round.control, child: PlayerPicture(player.category))),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(player.firstName, style: context.text.titleMedium),
+                  Text('${years(player.age)}، ${positions[player.position] ?? player.position}', style: context.text.bodySmall),
+                ]),
+              ),
+              if (player.heightCm != null) Text(ar(player.heightCm), style: head(34, context.look.ink)),
+            ]),
+          ),
+        ),
+      );
 }

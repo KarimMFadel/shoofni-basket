@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
+import '../ui/mode.dart';
 import '../ui/theme.dart';
 import 'account.dart';
 import 'invitations.dart';
@@ -42,7 +43,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final me = SessionScope.of(context).me!;
     final tabs = [
-      if (me.coaching.isNotEmpty) ('احتياجاتي', Icons.search, const NeedsScreen()),
+      if (me.coaching.isNotEmpty) ('احتياجاتي', Icons.format_list_bulleted, const NeedsScreen()),
       if (me.mandates.isEmpty) ('لاعيبتي', Icons.badge_outlined, const PlayersScreen()),
       ('الدعوات', Icons.event_available_outlined, const InvitationsScreen()),
       ('حسابي', Icons.person_outline, const AccountScreen()),
@@ -52,25 +53,31 @@ class _HomeState extends State<Home> {
       appBar: AppBar(
         title: Text(tabs[tab].$1),
         actions: [
-          IconButton(
+          const ModeButton(),
+          BarButton(
             tooltip: 'الإشعارات',
-            icon: Badge(isLabelVisible: _unread, backgroundColor: context.look.accent, child: Icon(Icons.notifications_none)),
+            icon: Icons.notifications_none,
+            dot: _unread,
             onPressed: () async {
               await context.open<void>(const NoticesScreen());
               await _checkNotices();
             },
           ),
+          const SizedBox(width: 12),
         ],
       ),
       body: tabs[tab].$3,
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: context.look.line))),
+        child: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) {
           setState(() => _tab = i);
           _checkNotices();
         },
         destinations: [for (final (name, icon, _) in tabs) NavigationDestination(icon: Icon(icon), label: name)],
-      ),
+      )),
     );
   }
 }
@@ -90,27 +97,42 @@ class NoticesScreen extends StatelessWidget {
           builder: (context, list, _) => list.isEmpty
               ? const Empty(title: 'مفيش إشعارات لسه')
               : Screen(children: [
-                  for (final n in list)
-                    Box(onTap: _target(context, n), children: [
-                      Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: CircleAvatar(radius: 4, backgroundColor: n.read_ ? context.look.line : context.look.accent),
-                        ),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(notices[n.kind] ?? 'فيه جديد في حسابك', style: context.text.bodyLarge),
-                            Text('${day(n.createdAt)}، ${clock(n.createdAt)}', style: context.text.bodySmall),
-                          ]),
-                        ),
-                      ]),
-                    ]),
+                  LineBox(children: [
+                    for (final n in list)
+                      LineRow(
+                        icon: _icon(n.kind),
+                        title: notices[n.kind] ?? 'فيه جديد في حسابك',
+                        note: '${day(n.createdAt)}، ${clock(n.createdAt)}',
+                        end: n.read_ ? null : CircleAvatar(radius: 5, backgroundColor: context.look.accent),
+                        onTap: _target(context, n),
+                      ),
+                  ]),
                 ]),
         ),
       );
 
+  IconData _icon(String kind) => switch (kind) {
+        _ when kind.startsWith('video') => Icons.videocam_outlined,
+        _ when kind.startsWith('player') => Icons.badge_outlined,
+        _ when kind.startsWith('report') => Icons.flag_outlined,
+        'answers_due' => Icons.schedule,
+        _ => Icons.event_available_outlined,
+      };
+
+  Future<void> _openNeed(BuildContext context, String id) async {
+    try {
+      final need = (await context.api.needs()).where((n) => n.id == id && n.open).firstOrNull;
+      if (!context.mounted) return;
+      if (need == null) return context.say('الاحتياج ده اتقفل');
+      await context.open<void>(CandidatesScreen(need));
+    } catch (e) {
+      if (context.mounted) context.say(errorText(e));
+    }
+  }
+
   VoidCallback? _target(BuildContext context, Notice n) {
     if (n.kind == 'report_closed') return () => context.open<void>(const MyReportsScreen());
+    if (n.needId != null) return () => _openNeed(context, n.needId!);
     if (n.invitationId != null) return () => context.open<void>(InvitationScreen(n.invitationId!));
     if (n.playerId != null) return () => context.open<void>(PlayerScreen(n.playerId!));
     return null;

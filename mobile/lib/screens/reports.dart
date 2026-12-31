@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
-import '../ui/theme.dart';
 
 // The words match the website's `pages/reports.tsx`. People never learn that
 // they were reported or blocked, so no screen of theirs may hint at it.
@@ -19,13 +18,12 @@ class _Danger extends StatelessWidget {
   const _Danger();
 
   @override
-  Widget build(BuildContext context) => Box(children: [
-        const Text('لو فيه خطر على اللاعب دلوقتي، ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.'),
-        OutlinedButton.icon(
-            onPressed: () => call(context, _helpline),
-            icon: const Icon(Icons.call_outlined),
-            label: Text('كلّم ${ltr(ar(_helpline))}')),
-      ]);
+  Widget build(BuildContext context) => Note(
+        'ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.',
+        title: 'فيه خطر على اللاعب دلوقتي؟',
+        tone: Tone.bad,
+        action: Link('كلّم ${ltr(ar(_helpline))}', () => call(context, _helpline), icon: Icons.call_outlined),
+      );
 }
 
 /// A report about someone in an invitation, about its details, or about a player's card.
@@ -120,17 +118,15 @@ class _ReportScreenState extends State<ReportScreen> {
                 value: _reason,
                 onChanged: (v) => setState(() => _reason = v),
                 error: _tried ? _reasonError : null),
-            TextField(
-                controller: _note,
-                minLines: 3,
-                maxLines: 6,
-                maxLength: 1000,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                    labelText: _reason == 'other' ? 'إيه اللي حصل' : 'إيه اللي حصل (اختياري)',
-                    hintText: 'اكتب اللي شفته أو اتقالك، وإمتى',
-                    counterText: '',
-                    errorText: _tried ? _noteError : null)),
+            Labeled(_reason == 'other' ? 'إيه اللي حصل' : 'إيه اللي حصل (اختياري)',
+                child: TextField(
+                    controller: _note,
+                    minLines: 3,
+                    maxLines: 6,
+                    maxLength: 1000,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                        hintText: 'اكتب اللي شفته أو اتقالك، وإمتى', counterText: '', errorText: _tried ? _noteError : null))),
           ]),
           if (widget.mayBlock)
             Box(children: [
@@ -175,7 +171,7 @@ class _BlockScreenState extends State<BlockScreen> {
                     context.say('اتعمل الحظر. تقدر تشيله في أي وقت من حسابك.');
                     Navigator.pop(context);
                   },
-            color: context.look.bad),
+            danger: true),
         children: [
           const Text(_whatBlockDoes),
           Box(children: [
@@ -209,20 +205,22 @@ class MyReportsScreen extends StatelessWidget {
             }
             return Screen(children: [
               if (reports.isNotEmpty) Text('بلاغاتي', style: context.text.titleMedium),
-              for (final r in reports)
-                Box(
-                    title: reportReasons[r.reason] ?? reportReasons['other'],
-                    trailing: r.open ? const Tag('عند المراجع', tone: Tone.wait) : const Tag('اتقفل', tone: Tone.good),
-                    children: [
-                      Text('${reportAbout[r.about] ?? 'بلاغ'}، ${day(r.createdAt)}، ${clock(r.createdAt)}', style: context.text.bodySmall),
-                    ]),
+              if (reports.isNotEmpty)
+                LineBox(children: [
+                  for (final r in reports)
+                    LineRow(
+                        icon: Icons.flag_outlined,
+                        title: reportReasons[r.reason] ?? reportReasons['other']!,
+                        note: '${reportAbout[r.about] ?? 'بلاغ'}، ${day(r.createdAt)}، ${clock(r.createdAt)}',
+                        end: r.open ? const Tag('عند المراجع', tone: Tone.wait) : const Tag('اتقفل', tone: Tone.good)),
+                ]),
               if (blocks.isNotEmpty) Text('محظورين', style: context.text.titleMedium),
               for (final b in blocks)
                 Box(title: b.name, trailing: Tag(b.who == 'club' ? 'نادي' : 'مدرب'), children: [
                   ActionButton('شيل الحظر', () async {
                     final yes = await sure(context,
                         title: 'تشيل الحظر عن ${b.name}؟',
-                        body: 'هيقدروا يشوفوا بطاقات لاعيبتك المنشورة ويبعتوا دعوات تاني.',
+                        body: 'هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.',
                         yes: 'شيل الحظر');
                     if (!yes || !context.mounted) return;
                     await context.api.unblock(b.id);

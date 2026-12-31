@@ -38,10 +38,10 @@ const moments = {
 };
 const decisions = {'trial': 'أشوفه في تمرينة', 'question': 'محتاج معلومة', 'save': 'أحفظه لبعدين', 'decline': 'مش مناسب'};
 const playerStatuses = {
-  'draft': 'لسه ما اتبعتتش',
+  'draft': 'لسه ما اتبعتش',
   'in_review': 'عند المراجع',
-  'published': 'ظاهرة للمدربين',
-  'rejected': 'محتاجة تعديل',
+  'published': 'ظاهر للمدربين',
+  'rejected': 'محتاج تعديل',
 };
 const videoStatuses = {
   'uploading': 'الرفع ما كملش',
@@ -59,11 +59,11 @@ const invitationStates = {
   'guardian_declined': 'ولي الأمر اعتذر',
   'cancelled': 'اتلغت',
 };
-const consentTitles = {'show_profile': 'عرض البطاقة والفيديو', 'ask_previous_club': 'السؤال عنه في ناديه السابق'};
+const consentTitles = {'show_profile': 'عرض الكارت والفيديو', 'ask_previous_club': 'السؤال عنه في ناديه السابق'};
 const mandateKinds = {'coach': 'مدرب', 'officer': 'إداري'};
 const reportAbout = {
   'coach': 'المدرب', 'officer': 'إداري النادي', 'guardian': 'ولي الأمر', 'invitation': 'تفاصيل الدعوة',
-  'player_card': 'بطاقة لاعب', //
+  'player_card': 'كارت لاعب', //
 };
 const reportReasons = {
   'money': 'طلب فلوس',
@@ -75,12 +75,12 @@ const reportReasons = {
 };
 const blockWho = {'coach': 'المدرب ده', 'club': 'النادي كله'};
 const notices = {
-  'player_published': 'المراجع وافق على البطاقة، وبقت ظاهرة للمدربين',
-  'player_sent_back': 'المراجع رجّع البطاقة ومحتاجة تعديل',
+  'player_published': 'المراجع وافق على الكارت، وبقى ظاهر للمدربين',
+  'player_sent_back': 'المراجع رجّع الكارت ومحتاج تعديل',
   'video_approved': 'المراجع وافق على الفيديو',
-  'video_rejected': 'المراجع رفض فيديو. افتح البطاقة وشوف السبب',
+  'video_rejected': 'المراجع رفض فيديو. افتح الكارت وشوف السبب',
   'report_closed': 'المراجع خلّص مراجعة بلاغك',
-  'video_failed': 'فيديو ما نفعش. افتح البطاقة وشوف السبب',
+  'video_failed': 'فيديو ما نفعش. افتح الكارت وشوف السبب',
   'invitation_to_confirm': 'دعوة جديدة محتاجة تأكيد النادي',
   'invitation_changed': 'ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني',
   'invitation_confirmed_by_club': 'النادي أكد دعوة لتمرينة',
@@ -88,6 +88,7 @@ const notices = {
   'invitation_accepted': 'ولي الأمر وافق على التمرينة',
   'invitation_guardian_declined': 'ولي الأمر اعتذر عن التمرينة',
   'invitation_cancelled': 'دعوة اتلغت',
+  'answers_due': 'فيه لاعيبة مستنيين ردك، ووقت الرد قرب يخلص',
   'invitation_needs_confirming_again': 'دعوة محتاجة النادي يأكدها من تاني',
 };
 const governorates = [
@@ -100,12 +101,12 @@ const _errors = {
   'wrong_code': 'الكود غلط أو وقته خلص. اطلب كود جديد لو محتاج.',
   'too_many_codes': 'طلبت أكواد كتير. استنى ربع ساعة وجرّب تاني.',
   'signed_out': 'سجّل دخولك من تاني.',
-  'consent_needed': 'لازم توافق على عرض البطاقة الأول.',
+  'consent_needed': 'لازم توافق على عرض الكارت الأول.',
   'consent_text_changed': 'نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.',
   'too_many_clips': 'وصلت لأقصى عدد فيديوهات. امسح واحد الأول.',
   'too_long': 'الفيديوهات مع بعض أطول من الوقت المسموح.',
   'file_too_big': 'حجم الفيديو أكبر من المسموح. اختار جزء أقصر.',
-  'already_submitted': 'البطاقة اتبعتت قبل كده.',
+  'already_submitted': 'الكارت اتبعت قبل كده.',
   'age_not_accepted': 'السن لازم يكون من ٦ لـ ١٧ سنة.',
   'no_mandate': 'محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.',
   'own_invitation': 'حد غير المدرب لازم يأكد الدعوة عن النادي.',
@@ -147,7 +148,8 @@ String latinDigits(String value) => value.replaceAllMapped(RegExp('[٠-٩۰-۹]'
     });
 
 String day(DateTime t) => ar(DateFormat('EEEE d MMMM', 'ar_EG').format(t));
-String clock(DateTime t) => ar(DateFormat('h:mm a', 'ar_EG').format(t));
+/// The hour and its ص or م stay on one line.
+String clock(DateTime t) => ar(DateFormat('h:mm a', 'ar_EG').format(t)).replaceAll(' ', '\u00A0');
 String shortDate(DateTime t) => ar(DateFormat('d MMMM yyyy', 'ar_EG').format(t));
 String wireDate(DateTime t) => t.toIso8601String().substring(0, 10);
 String height(int? cm) => cm == null ? 'مش معروف' : '${ar(cm)} سم';

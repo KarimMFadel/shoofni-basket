@@ -13,11 +13,11 @@ void main() {
   for (final look in [Look.dark, Look.light]) {
     test('words can be read in ${look.brightness.name} mode', () {
       for (final (name, front, backs) in [
-        ('ink', look.ink, [look.page, look.card, look.field, look.tint]),
-        ('quiet', look.quiet, [look.page, look.card, look.field]),
-        ('accent', look.accent, [look.page, look.card]),
-        ('onTint', look.onTint, [look.tint]),
-        ('onHot', look.onHot, look.hot),
+        ('ink', look.ink, [look.page, look.band, look.card, look.field, look.tint, look.waitBack, look.badBack]),
+        ('quiet', look.quiet, [look.page, look.band, look.card, look.field]),
+        ('accent', look.accent, [look.page, look.card, look.field, look.tint, look.waitBack, look.badBack]),
+        ('onAccent', look.onAccent, [look.accent]),
+        ('onHeat', Look.onHeat, Look.heat.colors),
         ('good', look.good, [look.card, look.goodBack]),
         ('wait', look.wait, [look.card, look.waitBack]),
         ('bad', look.bad, [look.page, look.card, look.badBack]),
@@ -27,7 +27,11 @@ void main() {
         }
       }
       // Edges of fields and buttons, and the lines of the court.
+      for (final word in [look.wordFrom, look.wordTo]) {
+        expect(contrast(word, look.page), greaterThanOrEqualTo(3)); // Only for big words.
+      }
       expect(contrast(look.border, look.card), greaterThanOrEqualTo(3));
+      expect(contrast(look.border, look.field), greaterThanOrEqualTo(3));
       expect(contrast(look.courtLine, look.court), greaterThanOrEqualTo(3));
     });
   }

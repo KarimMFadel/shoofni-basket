@@ -22,15 +22,20 @@ class AccountScreen extends StatelessWidget {
         }
       },
       child: Screen(children: [
-        Box(title: me.name, children: [Fact('الموبايل', ltr(ar(me.phone)))]),
+        Box(title: me.name, children: [Facts([('الموبايل', ltr(ar(me.phone)))])]),
         for (final m in me.mandates)
           Box(title: m.clubName, trailing: Tag(m.active ? 'ساري' : 'مستني مراجعة الهوية', tone: m.active ? Tone.good : Tone.wait), children: [
-            Fact('الصفة', '${mandateKinds[m.kind] ?? m.kind}، ${m.title}'),
-            Fact('لحد', shortDate(m.validUntil)),
+            Facts([('الصفة', '${mandateKinds[m.kind] ?? m.kind}، ${m.title}'), ('لحد', shortDate(m.validUntil))]),
           ]),
         if (me.isReviewer)
-          const Box(title: 'المراجعة', children: [Text('مراجعة البطاقات والفيديوهات هتبقى من الموقع.')]),
-        OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: const Text('بلاغاتي والحظر')),
+          const Box(title: 'المراجعة', children: [Text('مراجعة الكروت والفيديوهات هتبقى من الموقع.')]),
+        LineBox(children: [
+          LineRow(
+              icon: Icons.flag_outlined,
+              title: 'بلاغاتي والحظر',
+              end: Icon(Icons.chevron_right, color: context.look.quiet),
+              onTap: () => context.open<void>(const MyReportsScreen())),
+        ]),
         Box(children: [Pick(label: 'شكل التطبيق', options: modes, value: mode.value.name, onChanged: (v) => mode.choose(v!))]),
         const SizedBox(height: 8),
         ActionButton('خروج', session.signOut, main: false),
@@ -39,10 +44,10 @@ class AccountScreen extends StatelessWidget {
           ActionButton('امسح حسابي', () async {
             final yes = await sure(context,
                 title: 'تمسح حسابك؟',
-                body: 'هنمسح حسابك وبطاقات اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
+                body: 'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
                 yes: 'امسح كل حاجة');
             if (yes) await session.deleteAccount();
-          }, main: false, color: context.look.bad),
+          }, main: false, danger: true),
         ],
         Text('نسخة ${ar(appVersion)}', style: context.text.bodySmall, textAlign: TextAlign.center),
       ]),

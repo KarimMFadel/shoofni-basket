@@ -1,6 +1,8 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'theme.dart';
+
 const modes = {'system': 'زي الموبايل', 'light': 'فاتح', 'dark': 'غامق'};
 
 /// Light or dark: the phone's setting, unless the person chose one here.
@@ -23,5 +25,48 @@ class ModeChoice extends ValueNotifier<ThemeMode> {
   Future<void> choose(String name) async {
     value = ThemeMode.values.byName(name);
     await _store.write(key: _key, value: name);
+  }
+}
+
+/// A button with an edge, in the bar at the top.
+class BarButton extends StatelessWidget {
+  const BarButton({required this.tooltip, required this.icon, required this.onPressed, this.dot = false, super.key});
+  final String tooltip;
+  final IconData icon;
+  final bool dot;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsetsDirectional.only(start: 8),
+        child: Badge(
+          isLabelVisible: dot,
+          smallSize: 11,
+          backgroundColor: context.look.accent,
+          child: IconButton(
+            tooltip: tooltip,
+            onPressed: onPressed,
+            icon: Icon(icon),
+            style: IconButton.styleFrom(
+                fixedSize: const Size(48, 48),
+                shape: const RoundedRectangleBorder(borderRadius: Round.control),
+                side: BorderSide(color: context.look.border)),
+          ),
+        ),
+      );
+}
+
+/// Turns the light on or off from any main screen.
+class ModeButton extends StatelessWidget {
+  const ModeButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.look.brightness == Brightness.dark;
+    return BarButton(
+      tooltip: dark ? 'الشكل الفاتح' : 'الشكل الغامق',
+      icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+      onPressed: () => mode.choose(dark ? 'light' : 'dark'),
+    );
   }
 }

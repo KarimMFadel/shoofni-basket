@@ -4,17 +4,20 @@ import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
 import '../ui/court.dart';
+import '../ui/theme.dart';
+import 'invitations.dart';
 import 'player.dart';
 import 'player_form.dart';
 
-/// The guardian's players.
+/// The guardian's players, and the invitations that wait for an answer.
 class PlayersScreen extends StatelessWidget {
   const PlayersScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Loader<List<Player>>(
-        load: (api) => api.players(),
-        builder: (context, players, reload) {
+  Widget build(BuildContext context) => Loader<(List<Player>, List<Invitation>)>(
+        load: (api) => (api.players(), api.invitations()).wait,
+        builder: (context, data, reload) {
+          final (players, invitations) = data;
           Future<void> add() async {
             final id = await context.open<String>(const PlayerForm());
             if (id != null && context.mounted) await context.open<void>(PlayerScreen(id));
@@ -24,33 +27,55 @@ class PlayersScreen extends StatelessWidget {
           if (players.isEmpty) {
             return Empty(
                 title: 'لسه مفيش لاعيبة',
-                body: 'ضيف بطاقة اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.',
-                action: FilledButton(onPressed: add, child: const Text('ضيف لاعب')));
+                body: 'ضيف كارت اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.',
+                action: MainButton(onPressed: add, child: const Text('ضيف لاعب')));
           }
-          return Screen(
-            bottom: FilledButton(onPressed: add, child: const Text('ضيف لاعب')),
-            children: [
-              for (final p in players)
-                Box(
-                  onTap: () async {
-                    await context.open<void>(PlayerScreen(p.id));
-                    await reload();
-                  },
-                  children: [
-                    PlayerLine(
-                        name: p.firstName,
-                        position: p.position,
-                        second: p.secondPosition,
-                        facts: [years(ageOn(p.birthDate, DateTime.now())), height(p.heightCm)],
-                        tag: Tag(playerStatuses[p.status] ?? p.status, tone: playerTone(p.status))),
-                  ],
-                ),
-            ],
-          );
+          return Screen(children: [
+            Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('ضيف لاعب'))),
+            for (final p in players)
+              _PlayerRow(p, invitations.where((i) => i.playerId == p.id && i.waitsForMe).firstOrNull, reload),
+          ]);
         },
       );
 }
 
+class _PlayerRow extends StatelessWidget {
+  const _PlayerRow(this.player, this.invitation, this.reload);
+  final Player player;
+  final Invitation? invitation;
+  final Future<void> Function() reload;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = player, i = invitation;
+    VoidCallback go(Widget screen) => () async {
+          await context.open<void>(screen);
+          await reload();
+        };
+    return Box(onTap: go(PlayerScreen(p.id)), children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
+        SizedBox(
+            width: 100, height: 115, child: ClipRRect(borderRadius: Round.control, child: PlayerPicture(p.category))),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.firstName, style: context.text.headlineSmall),
+            Text([positions[p.position] ?? p.position, years(ageOn(p.birthDate, DateTime.now())), height(p.heightCm)].join('، '),
+                style: context.text.bodySmall),
+            if (i?.details case final d?)
+              Text('دعوة: ${day(d.startsAt)}، ${clock(d.startsAt)}', style: context.text.titleSmall!.copyWith(fontSize: 16)),
+            const SizedBox(height: 6),
+            Tag(playerStatuses[p.status] ?? p.status, tone: playerTone(p.status)),
+          ]),
+        ),
+      ]),
+      if (i != null) MainButton(onPressed: go(InvitationScreen(i.id)), child: const Text('شوف الدعوة')),
+    ]);
+  }
+}
+
+/// A line in a list: where the player stands, who, and a few facts.
 class PlayerLine extends StatelessWidget {
   const PlayerLine({required this.name, required this.position, this.second, required this.facts, this.tag, super.key});
   final String name, position;
@@ -60,12 +85,39 @@ class PlayerLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 14, children: [
-        CourtBadge(position, second: second, size: 72),
+        CourtBadge(position, second: second, size: 84),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(name, style: context.text.titleMedium),
-            Text([positions[position] ?? position, ...facts].join('، '), style: context.text.bodyMedium),
-            if (tag != null) Padding(padding: const EdgeInsets.only(top: 6), child: tag),
+            Text([positions[position] ?? position, ...facts].join('، '), style: context.text.bodySmall),
+            if (tag != null) Padding(padding: const EdgeInsets.only(top: 8), child: tag),
+          ]),
+        ),
+      ]);
+}
+
+/// The top of a player's page.
+class PlayerHead extends StatelessWidget {
+  const PlayerHead(this.card, {required this.lines, this.tag, super.key});
+  final PlayerCard card;
+  final List<String> lines;
+  final Widget? tag;
+
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 16, children: [
+        Container(
+          width: 108,
+          height: 124,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(borderRadius: Round.card, border: Border.all(color: context.look.line)),
+          child: PlayerPicture(card.category),
+        ),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            PositionTag(card.position),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(card.firstName, style: context.text.headlineMedium)),
+            for (final line in lines) Text(line, style: context.text.bodyMedium!.copyWith(color: context.look.quiet, height: 1.45)),
+            if (tag != null) Padding(padding: const EdgeInsets.only(top: 8), child: tag),
           ]),
         ),
       ]);

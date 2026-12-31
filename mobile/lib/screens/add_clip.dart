@@ -138,14 +138,19 @@ class _AddClipState extends State<AddClip> {
       return Scaffold(
         appBar: AppBar(title: const Text('فيديو جديد')),
         body: Screen(children: [
-          Box(title: 'فاضل ${ar(room)} دقيقة لـ${widget.player.firstName}', children: const [
-            Text('• من ماتش أحسن من تمرين'),
-            Text('• رقم القميص باين، والموبايل بالعرض'),
-            Text('• لقطات بالكورة، ومن غيرها، وتسديد'),
-            Text('• لو الفيديو طويل، هتختار الجزء اللي يترفع'),
+          Box(title: 'فاضل ${ar(room)} دقيقة لـ${widget.player.firstName}', children: [
+            for (final tip in const [
+              'من ماتش أحسن من تمرين',
+              'رقم القميص باين، والموبايل بالعرض',
+              'لقطات بالكورة، ومن غيرها، وتسديد',
+              'لو الفيديو طويل، هتختار الجزء اللي يترفع',
+            ])
+              Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+                Icon(Icons.check, color: context.look.accent),
+                Expanded(child: Text(tip)),
+              ]),
           ]),
-          FilledButton.icon(
-              onPressed: () => _pick(camera: false), icon: const Icon(Icons.video_library_outlined), label: const Text('اختار من الموبايل')),
+          MainButton(onPressed: () => _pick(camera: false), icon: Icons.video_library_outlined, child: const Text('اختار من الموبايل')),
           OutlinedButton.icon(
               onPressed: () => _pick(camera: true), icon: const Icon(Icons.videocam_outlined), label: const Text('صوّر دلوقتي')),
         ]),
@@ -171,23 +176,26 @@ class _AddClipState extends State<AddClip> {
                     if (total > _room) Text('الفيديو أطول من المتاح. اختار أحسن $room دقيقة فيه.'),
                     Directionality(
                       textDirection: TextDirection.ltr,
-                      child: RangeSlider(
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                            rangeTrackShape: TrimTrack(context.look), rangeThumbShape: const TrimHandle(), overlayShape: SliderComponentShape.noOverlay),
+                        child: RangeSlider(
                         values: _part,
                         max: total,
                         labels: RangeLabels(minutes(Duration(milliseconds: _part.start.round())), minutes(Duration(milliseconds: _part.end.round()))),
                         divisions: (total / 500).ceil().clamp(1, 4000),
                         onChanged: _move,
-                      ),
+                      )),
                     ),
                   ]),
                   Box(title: 'علّم اللحظات المهمة', children: [
                     const Text('شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.'),
-                    Wrap(spacing: 8, runSpacing: 4, children: [
+                    Wrap(spacing: 10, runSpacing: 10, children: [
                       for (final MapEntry(:key, :value) in moments.entries)
                         ActionChip(avatar: const Icon(Icons.add, size: 18), label: Text(value), onPressed: _moments.length < 20 ? () => _mark(key) : null),
                     ]),
                     if (_moments.isNotEmpty)
-                      Wrap(spacing: 8, runSpacing: 4, children: [
+                      Wrap(spacing: 10, runSpacing: 10, children: [
                         for (final m in _moments)
                           InputChip(
                               label: Text('${moments[m.kind]} ${minutes(m.at)}'),
@@ -198,18 +206,22 @@ class _AddClipState extends State<AddClip> {
                   ]),
                   Box(title: 'عن الفيديو', children: [
                     Pick(label: 'ماتش ولا تمرين؟', options: settings, value: _setting, onChanged: (v) => setState(() => _setting = v)),
-                    TextField(
-                        controller: _jersey,
-                        maxLength: 60,
-                        decoration: const InputDecoration(labelText: 'رقم القميص ولونه', hintText: 'مثال: ٧ أزرق', counterText: '')),
-                    OutlinedButton(
-                      onPressed: () async {
+                    Labeled('رقم القميص ولونه',
+                        child: TextField(
+                            controller: _jersey,
+                            maxLength: 60,
+                            decoration: const InputDecoration(hintText: 'مثال: ٧ أزرق', counterText: ''))),
+                    PickField(
+                      label: 'اتصوّر إمتى؟ (اختياري)',
+                      value: _recordedOn == null ? null : shortDate(_recordedOn!),
+                      empty: 'اختار التاريخ',
+                      icon: Icons.calendar_today_outlined,
+                      onTap: () async {
                         final now = DateTime.now();
                         final day = await showDatePicker(
                             context: context, initialDate: _recordedOn ?? now, firstDate: DateTime(now.year - 3), lastDate: now);
                         if (day != null) setState(() => _recordedOn = day);
                       },
-                      child: Text(_recordedOn == null ? 'اتصوّر إمتى؟ (اختياري)' : 'اتصوّر ${shortDate(_recordedOn!)}'),
                     ),
                   ]),
                   TextButton(onPressed: () => _pick(camera: false), child: const Text('اختار فيديو تاني')),

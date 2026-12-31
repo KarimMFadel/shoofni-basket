@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:scouting/data/labels.dart';
 import 'package:scouting/screens/watch.dart';
 import 'package:scouting/ui/court.dart';
 
@@ -14,12 +15,12 @@ void main() {
     await shot(t, '02-players');
 
     await t.choose('ضيف لاعب');
-    await t.choose('احفظ البطاقة');
+    await t.choose('احفظ الكارت');
     expect(find.text('اختار المركز على الملعب'), findsWidgets);
     await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
     await t.write('الاسم الأول', 'نور');
-    await t.choose('تاريخ الميلاد');
+    await t.choose('اختار التاريخ');
     await t.choose('٢٠١٢');
     await t.choose('حسنًا');
     await t.choose('بنين');
@@ -33,12 +34,13 @@ void main() {
     await t.write('الطول بالسنتي', '١٨١');
     await t.write('لعب فين وفي أنهي مواسم', 'أكاديمية موسم واحد');
     await t.choose('حر');
-    await t.scrollUntilVisible(find.text('المحافظة'), 200, scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(find.text('يقدر يسافر لحد فين'), 200, scrollable: find.byType(Scrollable).first);
     await t.pumpAndSettle();
-    await t.choose('المحافظة');
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await t.pumpAndSettle();
     await t.choose('إسكندرية');
-    await t.choose('احفظ البطاقة');
-    expect(find.text('لسه ما اتبعتتش'), findsOneWidget);
+    await t.choose('احفظ الكارت');
+    expect(find.text('لسه ما اتبعتش'), findsOneWidget);
 
     // Without the yes, neither the clip nor the card can go.
     await t.choose('ضيف فيديو');
@@ -47,14 +49,15 @@ void main() {
     await t.choose('قريت وموافق');
     await shot(t, '05-choose-clip');
     await t.choose('اختار من الموبايل');
-    await t.tap(find.widgetWithText(ActionChip, 'تسديد'));
+    await shot(t, '06-cut-clip');
+    final mark = find.widgetWithText(ActionChip, 'تسديد');
+    await t.ensureVisible(mark);
+    await t.pumpAndSettle();
+    await t.tap(mark);
     await t.pumpAndSettle();
     expect(find.widgetWithText(InputChip, 'تسديد ٠:٠٠'), findsOneWidget);
     await t.choose('ماتش');
     await t.write('رقم القميص ولونه', '٧ أزرق');
-    await t.drag(find.byType(Scrollable).first, const Offset(0, 2000));
-    await t.pumpAndSettle();
-    await shot(t, '06-cut-clip');
     await t.tap(find.textContaining('ارفع ٠:١٢'));
     // Reading the file is real work, so real time has to pass as well.
     for (var i = 0; i < 5; i++) {
@@ -68,7 +71,9 @@ void main() {
     await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
     expect(find.text('ظاهر للمدربين'), findsOneWidget);
-    await t.choose('ابعت البطاقة للمراجعة');
+    await t.choose('ابعت الكارت للمراجعة');
+    await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await t.pumpAndSettle();
     expect(find.text('عند المراجع'), findsWidgets);
     await shot(t, '08-player');
     await t.pump(const Duration(seconds: 20));
@@ -77,6 +82,21 @@ void main() {
   testWidgets('coach, club and guardian agree on a trial, and a change starts again', (t) async {
     await openApp(t);
     await t.choose('مدرب');
+    await t.tap(find.byTooltip('الإشعارات'));
+    await t.pumpAndSettle();
+    await t.choose(notices['answers_due']!);
+    expect(find.text('مالك'), findsOneWidget); // Straight to the players who wait.
+    await t.choose('ياسين');
+    await shot(t, '24-ruler');
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -560));
+    await t.pumpAndSettle();
+    await shot(t, '25-candidate-facts');
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+    await t.pumpAndSettle();
+    await shot(t, '26-candidate-end');
+    await t.goBack();
+    await t.goBack();
+    await t.goBack();
     await t.choose('احتياج جديد');
     await t.choose('صانع ألعاب');
     await shot(t, '09-need');
@@ -136,6 +156,8 @@ void main() {
     await t.choose('غيّر الميعاد أو المكان');
     await t.write('المكان بالتفصيل', 'ملعب تاني');
     await t.choose('ابعت التغيير للنادي');
+    await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await t.pumpAndSettle();
     expect(find.text('مستنية تأكيد النادي'), findsOneWidget);
     await t.goBack();
     await become('ولي أمر');
@@ -162,7 +184,7 @@ void main() {
     await t.choose('اسحب الموافقة');
     await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
     await t.pumpAndSettle();
-    expect(find.text('لسه ما اتبعتتش'), findsOneWidget);
+    expect(find.text('لسه ما اتبعتش'), findsOneWidget);
     expect(find.textContaining('أحسن فيديو من ماتش'), findsOneWidget);
     await t.goBack();
     await t.choose('الدعوات');
@@ -204,7 +226,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('ياسين'), findsNothing);
     await t.choose('مالك');
-    await t.choose('بلّغ عن البطاقة');
+    await t.choose('بلّغ عن الكارت');
     await t.goBack();
     await t.goBack();
     await t.goBack();
@@ -221,7 +243,7 @@ void main() {
     await t.tap(find.text('شيل الحظر')); // Its button waits, turning, while the question is open.
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
-    await t.tap(find.widgetWithText(FilledButton, 'شيل الحظر'));
+    await t.tap(find.widgetWithText(OutlinedButton, 'شيل الحظر').last);
     await t.pumpAndSettle();
     expect(find.text('محظورين'), findsNothing);
     await t.pump(const Duration(seconds: 20));
