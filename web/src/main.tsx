@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router/dom';
 import { router } from './router';
 import './theme.css';
 import './style.css';
+import './mode';
 
 // After an update of the site, a page that was open asks for files that are
 // gone. Loading it again gets the new ones. Once a minute, so it can't loop.

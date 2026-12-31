@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useLoaderData, useRevalidator, useSearchParams } from 'react-router';
 import { api, type Notice } from '../api';
 import { ar, dayAndTime, phoneToWire, safeNext, shortDate } from '../format';
+import { mode, setMode } from '../mode';
 import { uploads } from '../uploads';
 import { sure } from '../ui/ask';
 import { Page, sectionsOf, useSession } from '../ui/page';
-import { Act, Box, Empty, Facts, Field, Form, Go, Phone, Submit, Tag } from '../ui/parts';
-import { mandateKinds, notices, siteName } from '../words';
+import { Act, Box, Empty, Facts, Field, Form, Go, Phone, Pick, Submit, Tag } from '../ui/parts';
+import { mandateKinds, modes, notices, siteName } from '../words';
 
 const whatItIs = 'ملف واضح لكل لاعب، ودعوة لتمرينة بتأكيد النادي وموافقة ولي الأمر.';
 
@@ -90,7 +91,7 @@ export function Login() {
 }
 
 export function Account() {
-  const me = useSession().me!, { revalidate } = useRevalidator();
+  const me = useSession().me!, { revalidate } = useRevalidator(), look = mode.use();
   async function leave(work: () => Promise<unknown>) {
     await work();
     await uploads.cancelAll();
@@ -111,6 +112,9 @@ export function Account() {
           />
         </Box>
       ))}
+      <Box>
+        <Pick label="شكل الموقع" options={modes} value={look} onChange={(m) => m && setMode(m)} />
+      </Box>
       <Go to="/reports">بلاغاتي والحظر</Go>
       {me.reviewer_step === 'done' && <Go to="/passkeys">مفاتيح الدخول</Go>}
       <Act does={() => leave(() => api.logout(false))}>خروج</Act>

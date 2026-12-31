@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useRouteError, useRouteLoaderData } from 'react-router';
 import { api, type Me, type Meta } from '../api';
+import { dark, setMode } from '../mode';
 import { errorText, siteName } from '../words';
 import { Empty } from './parts';
 
@@ -61,6 +62,7 @@ export function Page({ title, back, end, bottom, children }: PageProps) {
               <Bell at={key} />
             </>
           )}
+          <Look />
         </div>
       </header>
       <main ref={main} tabIndex={-1}>
@@ -79,6 +81,25 @@ export function Page({ title, back, end, bottom, children }: PageProps) {
         {bottom && <div className="bottom">{bottom}</div>}
       </main>
     </div>
+  );
+}
+
+/** Dark or light in one press. "حسابي" can also follow the phone's setting. */
+function Look() {
+  const now = dark.use();
+  return (
+    <button type="button" className="look" aria-label={now ? 'الشكل الفاتح' : 'الشكل الغامق'} onClick={() => setMode(now ? 'light' : 'dark')}>
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {now ? (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </>
+        ) : (
+          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
+        )}
+      </svg>
+    </button>
   );
 }
 

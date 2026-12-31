@@ -6,7 +6,7 @@
  */
 import { api, ApiError, type UploadPart } from './api';
 import * as clips from './clips';
-import { store } from './ui/ask';
+import { store } from './ui/store';
 
 export interface UploadState {
   /** From 0 to 1. */

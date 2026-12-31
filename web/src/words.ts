@@ -8,6 +8,8 @@ export const siteName = 'منصة السلة';
 export type Tone = 'quiet' | 'good' | 'wait' | 'bad';
 export type Words = Readonly<Record<string, string>>;
 
+export const modes = { device: 'زي الجهاز', dark: 'غامق', light: 'فاتح' } as const;
+
 export const positions = {
   point_guard: 'صانع ألعاب',
   shooting_guard: 'مدافع مسدد',
