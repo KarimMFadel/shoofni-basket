@@ -1110,6 +1110,65 @@ components:
         - min_age
         - max_age
       type: object
+    NeedNumbers:
+      additionalProperties: false
+      properties:
+        answered:
+          format: int32
+          type: integer
+        club_name:
+          type: string
+        coach_name:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        decline:
+          format: int32
+          type: integer
+        in_time:
+          description: Of those, first answered before reply_by
+          format: int32
+          type: integer
+        need_id:
+          format: uuid
+          type: string
+        open:
+          type: boolean
+        position:
+          type: string
+        question:
+          format: int32
+          type: integer
+        reply_by:
+          format: date-time
+          type: string
+        save:
+          format: int32
+          type: integer
+        trial:
+          format: int32
+          type: integer
+        waiting:
+          description: Cards the coach can see now and has not answered. 0 once the need is closed
+          format: int32
+          type: integer
+      required:
+        - need_id
+        - coach_name
+        - club_name
+        - position
+        - created_at
+        - reply_by
+        - open
+        - waiting
+        - answered
+        - in_time
+        - trial
+        - question
+        - save
+        - decline
+      type: object
     NewPersonRequestBody:
       additionalProperties: false
       properties:
@@ -1146,6 +1205,10 @@ components:
             - string
             - "null"
         kind:
+          type: string
+        need_id:
+          description: Only for answers_due
+          format: uuid
           type: string
         player_id:
           format: uuid
@@ -3695,6 +3758,32 @@ paths:
         - bearer: []
         - cookie: []
       summary: Record what was decided
+      tags:
+        - review
+  /v1/review/trial:
+    get:
+      operationId: trial-numbers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/NeedNumbers"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "For each need: did the coach answer, and in time"
       tags:
         - review
   /v1/review/videos/{id}:

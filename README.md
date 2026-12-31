@@ -116,7 +116,9 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `MAX_CLIPS` | 3 | Clips per player. A proposal waiting for Youssef |
 | `MAX_PLAYER_SECONDS` | 120 | All clips of one player together |
 | `MAX_UPLOAD_MB` | 200 | One clip, as uploaded |
-| `REPLY_HOURS` | 72 | How long a coach has to answer |
+| `REPLY_HOURS` | 72 | How long a coach has to answer. The reminder comes when a third of it is left |
+| `CODES_PER_ADDRESS` | 60 | Login codes in 15 minutes from one network address |
+| `BEHIND_PROXY` | empty | `yes` when a proxy sits in front and writes `X-Forwarded-For`. Without a proxy leave it empty, or visitors can fake their address |
 | `MIN_APP_VERSION` | 0.1.0 | Older apps must update |
 | `WEB_DIR` | empty | The website's built folder. The server serves it beside the API |
 | `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The website's addresses, all on one host. Passkeys belong to that host, and in development its pages may upload clips |
@@ -134,5 +136,5 @@ website) and no push notifications.
 The website has a plain stand-in look until the design is chosen, and a
 placeholder name. It was tried in Chrome only, not on an iPhone or in Safari.
 
-SMS or WhatsApp codes, push notifications, coach reminders, backups, and limits per network address.
+SMS or WhatsApp codes, push notifications, backups.
 The consent texts are drafts for the lawyer to replace.

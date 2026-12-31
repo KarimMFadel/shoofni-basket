@@ -300,7 +300,7 @@ func (q *Queries) ListClubs(ctx context.Context) ([]Club, error) {
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT id, user_id, kind, player_id, invitation_id, read_at, created_at FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 100
+SELECT id, user_id, kind, player_id, invitation_id, read_at, created_at, need_id FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 100
 `
 
 func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]Notification, error) {
@@ -320,6 +320,7 @@ func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]No
 			&i.InvitationID,
 			&i.ReadAt,
 			&i.CreatedAt,
+			&i.NeedID,
 		); err != nil {
 			return nil, err
 		}

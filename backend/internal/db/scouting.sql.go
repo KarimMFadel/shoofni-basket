@@ -207,7 +207,7 @@ func (q *Queries) InsertInvitation(ctx context.Context, arg InsertInvitationPara
 
 const insertNeed = `-- name: InsertNeed :one
 INSERT INTO needs (coach_id, club_id, category, position, min_age, max_age, min_height_cm, note, reply_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, coach_id, club_id, category, position, min_age, max_age, min_height_cm, note, reply_by, closed_at, created_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, coach_id, club_id, category, position, min_age, max_age, min_height_cm, note, reply_by, closed_at, created_at, reminded_at
 `
 
 type InsertNeedParams struct {
@@ -248,6 +248,7 @@ func (q *Queries) InsertNeed(ctx context.Context, arg InsertNeedParams) (Need, e
 		&i.ReplyBy,
 		&i.ClosedAt,
 		&i.CreatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
 }
@@ -512,7 +513,7 @@ func (q *Queries) MarkTrial(ctx context.Context, arg MarkTrialParams) error {
 }
 
 const needOfCoach = `-- name: NeedOfCoach :one
-SELECT id, coach_id, club_id, category, position, min_age, max_age, min_height_cm, note, reply_by, closed_at, created_at FROM needs WHERE id = $1 AND coach_id = $2
+SELECT id, coach_id, club_id, category, position, min_age, max_age, min_height_cm, note, reply_by, closed_at, created_at, reminded_at FROM needs WHERE id = $1 AND coach_id = $2
 `
 
 type NeedOfCoachParams struct {
@@ -536,6 +537,7 @@ func (q *Queries) NeedOfCoach(ctx context.Context, arg NeedOfCoachParams) (Need,
 		&i.ReplyBy,
 		&i.ClosedAt,
 		&i.CreatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
 }
@@ -557,7 +559,7 @@ func (q *Queries) NeedShowsPlayer(ctx context.Context, arg NeedShowsPlayerParams
 }
 
 const needsOfCoach = `-- name: NeedsOfCoach :many
-SELECT id, coach_id, club_id, category, position, min_age, max_age, min_height_cm, note, reply_by, closed_at, created_at FROM needs WHERE coach_id = $1 ORDER BY id DESC
+SELECT id, coach_id, club_id, category, position, min_age, max_age, min_height_cm, note, reply_by, closed_at, created_at, reminded_at FROM needs WHERE coach_id = $1 ORDER BY id DESC
 `
 
 func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, error) {
@@ -582,6 +584,7 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 			&i.ReplyBy,
 			&i.ClosedAt,
 			&i.CreatedAt,
+			&i.RemindedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -660,6 +663,23 @@ func (q *Queries) PlayersForNeed(ctx context.Context, id uuid.UUID) ([]PlayersFo
 	return items, nil
 }
 
+const remindCoaches = `-- name: RemindCoaches :exec
+WITH due AS (
+    UPDATE needs n SET reminded_at = now()
+    WHERE n.closed_at IS NULL AND n.reminded_at IS NULL
+      AND now() BETWEEN n.reply_by - (n.reply_by - n.created_at) / 3 AND n.reply_by
+      AND EXISTS (SELECT 1 FROM players p WHERE need_shows_player(n.id, p.id)
+                  AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))
+    RETURNING n.id, n.coach_id)
+INSERT INTO notifications (user_id, kind, need_id) SELECT coach_id, 'answers_due', id FROM due
+`
+
+// Once for each need, when a third of the reply time is left and a card still has no answer.
+func (q *Queries) RemindCoaches(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, remindCoaches)
+	return err
+}
+
 const saveResponse = `-- name: SaveResponse :one
 INSERT INTO responses (need_id, player_id, decision, note) VALUES ($1, $2, $3, $4)
 ON CONFLICT (need_id, player_id) DO UPDATE SET decision = excluded.decision, note = excluded.note, updated_at = now()
@@ -690,4 +710,76 @@ func (q *Queries) SaveResponse(ctx context.Context, arg SaveResponseParams) (Res
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const trialNumbers = `-- name: TrialNumbers :many
+SELECT n.id, n.coach_id, n.club_id, n.category, n.position, n.min_age, n.max_age, n.min_height_cm, n.note, n.reply_by, n.closed_at, n.created_at, n.reminded_at, u.name AS coach_name, c.name AS club_name,
+    (SELECT count(*) FROM players p WHERE need_shows_player(n.id, p.id)
+        AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))::int AS waiting,
+    count(r.need_id)::int AS answered,
+    (count(*) FILTER (WHERE r.created_at <= n.reply_by))::int AS in_time,
+    (count(*) FILTER (WHERE r.decision = 'trial'))::int AS trial,
+    (count(*) FILTER (WHERE r.decision = 'question'))::int AS question,
+    (count(*) FILTER (WHERE r.decision = 'save'))::int AS save,
+    (count(*) FILTER (WHERE r.decision = 'decline'))::int AS decline
+FROM needs n JOIN users u ON u.id = n.coach_id JOIN clubs c ON c.id = n.club_id
+LEFT JOIN responses r ON r.need_id = n.id
+GROUP BY n.id, u.name, c.name ORDER BY n.id DESC LIMIT 200
+`
+
+type TrialNumbersRow struct {
+	Need      Need
+	CoachName string
+	ClubName  string
+	Waiting   int32
+	Answered  int32
+	InTime    int32
+	Trial     int32
+	Question  int32
+	Save      int32
+	Decline   int32
+}
+
+// Whether coaches answer, and in time. A changed answer keeps the time of the first one.
+func (q *Queries) TrialNumbers(ctx context.Context) ([]TrialNumbersRow, error) {
+	rows, err := q.db.Query(ctx, trialNumbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TrialNumbersRow{}
+	for rows.Next() {
+		var i TrialNumbersRow
+		if err := rows.Scan(
+			&i.Need.ID,
+			&i.Need.CoachID,
+			&i.Need.ClubID,
+			&i.Need.Category,
+			&i.Need.Position,
+			&i.Need.MinAge,
+			&i.Need.MaxAge,
+			&i.Need.MinHeightCm,
+			&i.Need.Note,
+			&i.Need.ReplyBy,
+			&i.Need.ClosedAt,
+			&i.Need.CreatedAt,
+			&i.Need.RemindedAt,
+			&i.CoachName,
+			&i.ClubName,
+			&i.Waiting,
+			&i.Answered,
+			&i.InTime,
+			&i.Trial,
+			&i.Question,
+			&i.Save,
+			&i.Decline,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

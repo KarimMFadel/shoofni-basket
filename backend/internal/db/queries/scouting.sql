@@ -109,3 +109,29 @@ WHERE (sqlc.narg('id')::uuid IS NULL OR i.id = sqlc.narg('id'))
     OR (i.coach_id = @viewer AND has_mandate(i.coach_id, i.club_id, 'coach'))
     OR (has_mandate(@viewer, i.club_id, 'officer') AND i.starts_at > now() - interval '7 days'))
 ORDER BY i.id DESC LIMIT 200;
+
+-- name: RemindCoaches :exec
+-- Once for each need, when a third of the reply time is left and a card still has no answer.
+WITH due AS (
+    UPDATE needs n SET reminded_at = now()
+    WHERE n.closed_at IS NULL AND n.reminded_at IS NULL
+      AND now() BETWEEN n.reply_by - (n.reply_by - n.created_at) / 3 AND n.reply_by
+      AND EXISTS (SELECT 1 FROM players p WHERE need_shows_player(n.id, p.id)
+                  AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))
+    RETURNING n.id, n.coach_id)
+INSERT INTO notifications (user_id, kind, need_id) SELECT coach_id, 'answers_due', id FROM due;
+
+-- name: TrialNumbers :many
+-- Whether coaches answer, and in time. A changed answer keeps the time of the first one.
+SELECT sqlc.embed(n), u.name AS coach_name, c.name AS club_name,
+    (SELECT count(*) FROM players p WHERE need_shows_player(n.id, p.id)
+        AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))::int AS waiting,
+    count(r.need_id)::int AS answered,
+    (count(*) FILTER (WHERE r.created_at <= n.reply_by))::int AS in_time,
+    (count(*) FILTER (WHERE r.decision = 'trial'))::int AS trial,
+    (count(*) FILTER (WHERE r.decision = 'question'))::int AS question,
+    (count(*) FILTER (WHERE r.decision = 'save'))::int AS save,
+    (count(*) FILTER (WHERE r.decision = 'decline'))::int AS decline
+FROM needs n JOIN users u ON u.id = n.coach_id JOIN clubs c ON c.id = n.club_id
+LEFT JOIN responses r ON r.need_id = n.id
+GROUP BY n.id, u.name, c.name ORDER BY n.id DESC LIMIT 200;

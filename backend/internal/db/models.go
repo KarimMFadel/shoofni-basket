@@ -111,6 +111,7 @@ type Need struct {
 	ReplyBy     time.Time
 	ClosedAt    *time.Time
 	CreatedAt   time.Time
+	RemindedAt  *time.Time
 }
 
 type Notification struct {
@@ -121,6 +122,7 @@ type Notification struct {
 	InvitationID *uuid.UUID
 	ReadAt       *time.Time
 	CreatedAt    time.Time
+	NeedID       *uuid.UUID
 }
 
 type Passkey struct {

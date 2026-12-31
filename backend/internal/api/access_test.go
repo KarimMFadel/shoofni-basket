@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -116,6 +117,26 @@ func TestLoginLimits(t *testing.T) {
 	// A phone with no account gets the same answers.
 	d.do("POST", "/auth/code", obj{"phone": "+201900009999"}, 200, nil)
 	d.refused("POST", "/auth/login", obj{"phone": "+201900009999", "code": "123456", "client": "app"}, 401, "wrong_code")
+}
+
+func TestOneAddressCannotAskForManyCodes(t *testing.T) {
+	w := newWorld(t) // 20 for each address
+	for i := range 20 {
+		device{w: w}.do("POST", "/auth/code", obj{"phone": fmt.Sprintf("+2019001%05d", i)}, 200, nil)
+	}
+	device{w: w}.refused("POST", "/auth/code", obj{"phone": seed.Coach}, 429, "too_many_codes")
+	// The address is the one we were called from. A made-up header changes nothing.
+	req, _ := http.NewRequest("POST", w.url+"/v1/auth/code", strings.NewReader(`{"phone":"`+seed.Coach+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 429 {
+		t.Fatalf("got %d", res.StatusCode)
+	}
 }
 
 func TestWebsiteCookie(t *testing.T) {

@@ -45,6 +45,8 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 		// Karim's limit is 2 minutes for a player. 3 clips is a proposal waiting for Youssef.
 		MaxClips: number("MAX_CLIPS", 3), MaxPlayerSeconds: number("MAX_PLAYER_SECONDS", 120),
 		MaxUploadBytes: int64(number("MAX_UPLOAD_MB", 200)) << 20, ReplyHours: number("REPLY_HOURS", 72),
+		// Many homes share one address on Egyptian mobile networks, so this is generous.
+		CodesPerAddress: number("CODES_PER_ADDRESS", 60), BehindProxy: os.Getenv("BEHIND_PROXY") == "yes",
 	}
 	if command == "openapi" {
 		server, err := api.New(cfg, nil, nil, nil, nil, log)

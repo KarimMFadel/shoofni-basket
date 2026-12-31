@@ -89,6 +89,7 @@ type Notification struct {
 	Kind         string     `json:"kind"`
 	PlayerID     *uuid.UUID `json:"player_id"`
 	InvitationID *uuid.UUID `json:"invitation_id"`
+	NeedID       *uuid.UUID `json:"need_id,omitempty" doc:"Only for answers_due"`
 	Read         bool       `json:"read"`
 	CreatedAt    time.Time  `json:"created_at"`
 }
@@ -277,6 +278,6 @@ func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, er
 func (s *Server) listNotifications(ctx context.Context, me db.User, _ *Empty) (*Out[[]Notification], error) {
 	rows, err := s.q.ListNotifications(ctx, me.ID)
 	return out(each(rows, func(n db.Notification) Notification {
-		return Notification{n.ID, n.Kind, n.PlayerID, n.InvitationID, n.ReadAt != nil, n.CreatedAt}
+		return Notification{n.ID, n.Kind, n.PlayerID, n.InvitationID, n.NeedID, n.ReadAt != nil, n.CreatedAt}
 	})), err
 }

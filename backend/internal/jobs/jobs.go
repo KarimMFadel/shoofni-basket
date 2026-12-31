@@ -82,8 +82,9 @@ func (w *eraseFiles) Work(ctx context.Context, job *river.Job[EraseFiles]) error
 	return w.Store.DeletePrefix(ctx, job.Args.Prefix)
 }
 
-// CleanUp drops expired logins and abandoned uploads, and stops invitations
-// whose mandate or consent ran out by date.
+// CleanUp drops expired logins and abandoned uploads, reminds coaches whose time
+// to answer is running out, and stops invitations whose mandate or consent ran
+// out by date.
 type CleanUp struct{}
 
 func (CleanUp) Kind() string { return "clean_up" }
@@ -110,6 +111,9 @@ func (w *cleanUp) Work(ctx context.Context, _ *river.Job[CleanUp]) error {
 			if _, err := client.InsertTx(ctx, tx, EraseFiles{Prefix: VideoPrefix(v.PlayerID, v.ID)}, nil); err != nil {
 				return err
 			}
+		}
+		if err := q.RemindCoaches(ctx); err != nil {
+			return err
 		}
 		return RecheckInvitations(ctx, q)
 	})

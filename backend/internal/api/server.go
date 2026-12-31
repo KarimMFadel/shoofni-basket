@@ -29,6 +29,8 @@ type Config struct {
 	MaxUploadBytes   int64
 	ReplyHours       int // how long a coach has to answer a need's players
 	MinAppVersion    string
+	CodesPerAddress  int      // login codes in 15 minutes from one network address
+	BehindProxy      bool     // read the visitor's address from X-Forwarded-For
 	WebDir           string   // the built website; empty serves only the API
 	VideoOrigin      string   // where browsers reach the video store
 	WebOrigins       []string // the website's addresses, on one host. Passkeys belong to that host
@@ -49,6 +51,7 @@ type Server struct {
 	log    *slog.Logger
 	api    huma.API
 	keys   *webauthn.WebAuthn
+	codes  *addressLimit
 	mux    http.Handler
 }
 
@@ -64,7 +67,7 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 	}
 	s := &Server{
 		cfg: cfg, pool: pool, q: db.New(pool), store: store, jobs: jobs, sender: sender, log: log,
-		api: humago.New(mux, hc),
+		api: humago.New(mux, hc), codes: &addressLimit{most: cfg.CodesPerAddress},
 	}
 	if len(cfg.WebOrigins) > 0 {
 		var err error
@@ -178,6 +181,10 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 	who, ok := ctx.Operation().Metadata["access"].(access)
 	if !ok {
 		s.deny(ctx, fail(http.StatusForbidden, "forbidden", "not allowed"))
+		return
+	}
+	if ctx.Operation().OperationID == "request-code" && !s.codes.allow(callerAddress(ctx, s.cfg.BehindProxy), time.Now()) {
+		s.deny(ctx, fail(http.StatusTooManyRequests, "too_many_codes", "wait 15 minutes before asking for another code"))
 		return
 	}
 	if who == public {

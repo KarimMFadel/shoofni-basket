@@ -142,7 +142,7 @@ func newWorld(t *testing.T) *world {
 	}
 	t.Cleanup(func() { _ = work.StopAndCancel(ctx) })
 	handler, err := api.New(api.Config{
-		Dev: true, MinAppVersion: "0.1.0", MaxClips: 3, MaxPlayerSeconds: 10, MaxUploadBytes: 50 << 20, ReplyHours: 72, WebOrigins: []string{webOrigin},
+		Dev: true, MinAppVersion: "0.1.0", MaxClips: 3, MaxPlayerSeconds: 10, MaxUploadBytes: 50 << 20, ReplyHours: 72, CodesPerAddress: 20, WebOrigins: []string{webOrigin},
 	}, pool, store, work, noSender{}, log)
 	if err != nil {
 		t.Fatal(err)

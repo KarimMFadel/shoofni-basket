@@ -74,6 +74,30 @@ type MandateRequest struct {
 	}
 }
 
+// NeedNumbers holds counts only. What a coach wrote about a player stays theirs.
+type NeedNumbers struct {
+	NeedID    uuid.UUID `json:"need_id"`
+	CoachName string    `json:"coach_name"`
+	ClubName  string    `json:"club_name"`
+	Position  string    `json:"position"`
+	CreatedAt time.Time `json:"created_at"`
+	ReplyBy   time.Time `json:"reply_by"`
+	Open      bool      `json:"open"`
+	Waiting   int32     `json:"waiting" doc:"Cards the coach can see now and has not answered. 0 once the need is closed"`
+	Answered  int32     `json:"answered"`
+	InTime    int32     `json:"in_time" doc:"Of those, first answered before reply_by"`
+	Trial     int32     `json:"trial"`
+	Question  int32     `json:"question"`
+	Save      int32     `json:"save"`
+	Decline   int32     `json:"decline"`
+}
+
+func showNumbers(r db.TrialNumbersRow) NeedNumbers {
+	n := r.Need
+	return NeedNumbers{n.ID, r.CoachName, r.ClubName, n.Position, n.CreatedAt, n.ReplyBy, n.ClosedAt == nil,
+		r.Waiting, r.Answered, r.InTime, r.Trial, r.Question, r.Save, r.Decline}
+}
+
 type Created struct {
 	ID uuid.UUID `json:"id"`
 }
@@ -93,6 +117,11 @@ func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "hide-player", "POST", "/review/players/{id}/hide", "Take a published card down. The guardian can fix it and submit again", s.hidePlayer)
 	handle(s, reviewer, "review", "review-cancel-invitation", "POST", "/review/invitations/{id}/cancel", "Call an invitation off. Everyone in it is told", s.reviewCancel)
 	handle(s, reviewer, "review", "review-video", "POST", "/review/videos/{id}", "Approve a clip or refuse it", s.reviewVideo)
+	handle(s, reviewer, "review", "trial-numbers", "GET", "/review/trial", "For each need: did the coach answer, and in time",
+		func(ctx context.Context, _ db.User, _ *Empty) (*Out[[]NeedNumbers], error) {
+			rows, err := s.q.TrialNumbers(ctx)
+			return out(each(rows, showNumbers)), err
+		})
 	handle(s, reviewer, "review", "list-people", "GET", "/review/people", "Newest accounts",
 		s.listPeople)
 	handle(s, reviewer, "review", "create-person", "POST", "/review/people", "Add an account. The trial is by invitation, so nobody signs up alone", s.createPerson)
