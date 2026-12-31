@@ -96,6 +96,7 @@ class Api {
 
   Future<void> logout({bool everywhere = false}) => _send('POST', '/auth/logout', {'everywhere': everywhere});
   Future<Me> me() async => Me.read(await _send('GET', '/me') as Json);
+  Future<void> setLanguage(String language) => _send('PUT', '/me/language', {'language': language});
   Future<void> deleteMe() => _send('DELETE', '/me');
   Future<List<Notice>> notifications() => _list('/notifications', Notice.read);
   Future<void> readNotifications() => _send('POST', '/notifications/read');
@@ -110,7 +111,7 @@ class Api {
   Future<void> submitPlayer(String id) => _send('POST', '/players/$id/submit');
   Future<List<ConsentText>> consentTexts() => _list('/consent-texts', ConsentText.read);
   Future<void> grantConsent(String player, ConsentText text) =>
-      _send('POST', '/players/$player/consents', {'kind': text.kind, 'version': text.version});
+      _send('POST', '/players/$player/consents', {'kind': text.kind, 'version': text.version, 'language': 'ar'});
   Future<void> withdrawConsent(String player, String kind) => _send('DELETE', '/players/$player/consents/$kind');
 
   // Video. The upload itself is in uploads.dart.

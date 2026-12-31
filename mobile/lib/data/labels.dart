@@ -88,7 +88,7 @@ const notices = {
   'invitation_accepted': 'ولي الأمر وافق على التمرينة',
   'invitation_guardian_declined': 'ولي الأمر اعتذر عن التمرينة',
   'invitation_cancelled': 'دعوة اتلغت',
-  'answers_due': 'فيه لاعيبة مستنيين ردك، ووقت الرد قرب يخلص',
+  'answers_due': 'وقت الرد قرّب، وفيه لاعيبة لسه ما رديتش عليهم',
   'invitation_needs_confirming_again': 'دعوة محتاجة النادي يأكدها من تاني',
 };
 const governorates = [

@@ -103,8 +103,8 @@ class DemoBackend extends http.BaseClient {
     return DateTime(day.year, day.month, day.day, 18);
   }
 
-  Json _consent(String kind) =>
-      {'kind': kind, 'version': 1, 'granted_at': _now(), 'expires_at': _now(const Duration(days: 180)), 'withdrawn_at': null};
+  Json _consent(String kind, {String language = 'ar'}) =>
+      {'kind': kind, 'version': 1, 'language': language, 'granted_at': _now(), 'expires_at': _now(const Duration(days: 180)), 'withdrawn_at': null};
 
   String _addVideo(String player, String status, int ms, {String jersey = '', Object? moments, String setting = 'match', Object? recordedOn}) {
     final id = _id('v');
@@ -181,6 +181,8 @@ class DemoBackend extends http.BaseClient {
         return null;
       case ('GET', ['me']):
         return person;
+      case ('PUT', ['me', 'language']):
+        return null;
       case ('DELETE', ['me']):
         _players.values.where((x) => x['_owner'] == me).toList().forEach(_erase);
         return null;
@@ -196,10 +198,12 @@ class DemoBackend extends http.BaseClient {
           {
             'kind': 'show_profile', 'version': 1, 'valid_days': 180,
             'body': 'مسودة للتجربة: موافق إن بطاقة اللاعب والفيديو يظهروا للمدربين الموثقين اللي احتياجهم مناسب له. أقدر أسحب الموافقة في أي وقت، ووقتها البطاقة تختفي والفيديو يتمسح.',
+            'body_en': 'Draft for the trial: I agree that the player card and video are shown to verified coaches whose need fits the player. I can withdraw this consent at any time. The card then disappears and the video is deleted.',
           },
           {
             'kind': 'ask_previous_club', 'version': 1, 'valid_days': 180,
             'body': 'مسودة للتجربة: موافق إن المدرب يسأل عن اللاعب في ناديه السابق.',
+            'body_en': 'Draft for the trial: I agree that the coach may ask about the player at their previous club.',
           },
         ];
 
@@ -227,7 +231,7 @@ class DemoBackend extends http.BaseClient {
         final consents = owned(id)['consents'] as List;
         consents
           ..removeWhere((c) => (c as Json)['kind'] == body['kind'])
-          ..add(_consent(body['kind'] as String));
+          ..add(_consent(body['kind'] as String, language: body['language'] as String? ?? 'ar'));
         return consents.last;
       case ('DELETE', ['players', final id, 'consents', final kind]):
         _withdraw(owned(id), kind);

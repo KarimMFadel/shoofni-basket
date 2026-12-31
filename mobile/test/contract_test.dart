@@ -187,6 +187,7 @@ void main() {
     await enter('+201900000002');
     await api.closeNeed(need.id);
     await enter('+201900000005');
+    await api.setLanguage('en');
     await api.deleteMe();
     await api.logout(everywhere: true);
 
