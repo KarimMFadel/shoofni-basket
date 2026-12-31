@@ -28,6 +28,8 @@ type Config struct {
 	MaxUploadBytes   int64
 	ReplyHours       int // how long a coach has to answer a need's players
 	MinAppVersion    string
+	WebDir           string // the built website; empty serves only the API
+	VideoOrigin      string // where browsers reach the video store
 }
 
 // CodeSender delivers a login code. SMS or WhatsApp goes behind this.
@@ -47,7 +49,7 @@ type Server struct {
 	mux    http.Handler
 }
 
-func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, sender CodeSender, log *slog.Logger) *Server {
+func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, sender CodeSender, log *slog.Logger) (*Server, error) {
 	mux := http.NewServeMux()
 	hc := huma.DefaultConfig("Basketball Scouting API", "1")
 	hc.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
@@ -76,7 +78,14 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 
 	// The website signs in with a cookie, so block changes sent from other sites.
 	s.mux = http.NewCrossOriginProtection().Handler(secureHeaders(mux))
-	return s
+	if cfg.WebDir != "" {
+		site, err := website(cfg.WebDir, cfg.VideoOrigin)
+		if err != nil {
+			return nil, err
+		}
+		mux.Handle("GET /", site)
+	}
+	return s, nil
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }

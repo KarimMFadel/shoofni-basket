@@ -46,6 +46,8 @@ func databaseURL(name string) string {
 	return u.String()
 }
 
+const webOrigin = "http://site.example"
+
 const template = "scouting_test_template"
 
 // prepare builds one migrated and seeded database that every test copies.
@@ -121,7 +123,7 @@ func newWorld(t *testing.T) *world {
 		Endpoint: setting("TEST_S3_ENDPOINT", "http://localhost:8333"), Region: "auto", Bucket: strings.ReplaceAll(name, "_", "-"),
 		AccessKey: setting("TEST_S3_ACCESS_KEY", "dev"), SecretKey: setting("TEST_S3_SECRET_KEY", "devsecret"),
 	})
-	if err := store.EnsureBucket(ctx); err != nil {
+	if err := store.EnsureBucket(ctx, webOrigin); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -138,9 +140,13 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = work.StopAndCancel(ctx) })
-	srv := httptest.NewServer(api.New(api.Config{
+	handler, err := api.New(api.Config{
 		Dev: true, MinAppVersion: "0.1.0", MaxClips: 3, MaxPlayerSeconds: 10, MaxUploadBytes: 50 << 20, ReplyHours: 72,
-	}, pool, store, work, noSender{}, log))
+	}, pool, store, work, noSender{}, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	return &world{t, srv.URL, pool, store}
 }

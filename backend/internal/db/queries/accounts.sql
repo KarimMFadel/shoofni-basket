@@ -74,10 +74,10 @@ UPDATE mandates SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETU
 -- name: RevokeUserMandates :exec
 UPDATE mandates SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;
 
--- name: UserMandates :many
+-- name: MandatesOf :many
 SELECT m.*, c.name AS club_name, has_mandate(m.user_id, m.club_id, m.kind)::bool AS active
 FROM mandates m JOIN clubs c ON c.id = m.club_id
-WHERE m.user_id = $1 AND m.revoked_at IS NULL AND m.valid_until > now() ORDER BY m.id;
+WHERE m.user_id = ANY(@user_ids::uuid[]) AND m.revoked_at IS NULL AND m.valid_until > now() ORDER BY m.id;
 
 -- name: HasMandate :one
 SELECT has_mandate(@who, @club, @kind::text)::bool;

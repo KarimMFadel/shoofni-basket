@@ -1034,6 +1034,13 @@ components:
           type: string
         is_reviewer:
           type: boolean
+        mandates:
+          description: Current ones. One that ended or was revoked is not listed
+          items:
+            $ref: "#/components/schemas/Mandate"
+          type:
+            - array
+            - "null"
         name:
           type: string
         phone:
@@ -1049,6 +1056,7 @@ components:
         - is_reviewer
         - verified
         - suspended
+        - mandates
       type: object
     Player:
       additionalProperties: false
@@ -1631,11 +1639,17 @@ components:
     VideoToReview:
       additionalProperties: false
       properties:
+        age:
+          format: int64
+          type: integer
         duration_ms:
           format: int32
           type: integer
         failure:
           description: too_long, unreadable, processing_error or the reviewer's reason
+          type: string
+        first_name:
+          description: The player's
           type: string
         id:
           format: uuid
@@ -1668,6 +1682,8 @@ components:
           type: string
       required:
         - player_id
+        - first_name
+        - age
         - id
         - status
         - duration_ms

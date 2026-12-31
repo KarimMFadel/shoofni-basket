@@ -173,8 +173,20 @@ func (s *S3) DeletePrefix(ctx context.Context, prefix string) error {
 	return nil
 }
 
-// EnsureBucket is for development and tests. A real bucket is made by hand, private.
-func (s *S3) EnsureBucket(ctx context.Context) error {
+// EnsureBucket is for development and tests. A real bucket is made by hand,
+// private, with the same CORS rule: browsers upload straight to it, so it has
+// to accept PUT from the website's origin.
+func (s *S3) EnsureBucket(ctx context.Context, webOrigins ...string) error {
+	if err := s.createBucket(ctx); err != nil || len(webOrigins) == 0 {
+		return err
+	}
+	_, err := s.client.PutBucketCors(ctx, &s3.PutBucketCorsInput{Bucket: &s.bucket, CORSConfiguration: &types.CORSConfiguration{
+		CORSRules: []types.CORSRule{{AllowedOrigins: webOrigins, AllowedMethods: []string{"PUT"}, AllowedHeaders: []string{"content-type"}}},
+	}})
+	return err
+}
+
+func (s *S3) createBucket(ctx context.Context) error {
 	head := func() error {
 		_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: &s.bucket})
 		return err

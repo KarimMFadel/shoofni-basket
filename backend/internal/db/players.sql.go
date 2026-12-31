@@ -861,31 +861,40 @@ func (q *Queries) VideoUsage(ctx context.Context, arg VideoUsageParams) (VideoUs
 }
 
 const videosInReview = `-- name: VideosInReview :many
-SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at FROM videos WHERE status = 'in_review' ORDER BY id LIMIT 100
+SELECT v.id, v.player_id, v.status, v.failure, v.upload_id, v.size_bytes, v.duration_ms, v.setting, v.recorded_on, v.jersey, v.moments, v.created_at, p.first_name, p.birth_date FROM videos v JOIN players p ON p.id = v.player_id
+WHERE v.status = 'in_review' ORDER BY v.id LIMIT 100
 `
 
-func (q *Queries) VideosInReview(ctx context.Context) ([]Video, error) {
+type VideosInReviewRow struct {
+	Video     Video
+	FirstName string
+	BirthDate time.Time
+}
+
+func (q *Queries) VideosInReview(ctx context.Context) ([]VideosInReviewRow, error) {
 	rows, err := q.db.Query(ctx, videosInReview)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Video{}
+	items := []VideosInReviewRow{}
 	for rows.Next() {
-		var i Video
+		var i VideosInReviewRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.PlayerID,
-			&i.Status,
-			&i.Failure,
-			&i.UploadID,
-			&i.SizeBytes,
-			&i.DurationMs,
-			&i.Setting,
-			&i.RecordedOn,
-			&i.Jersey,
-			&i.Moments,
-			&i.CreatedAt,
+			&i.Video.ID,
+			&i.Video.PlayerID,
+			&i.Video.Status,
+			&i.Video.Failure,
+			&i.Video.UploadID,
+			&i.Video.SizeBytes,
+			&i.Video.DurationMs,
+			&i.Video.Setting,
+			&i.Video.RecordedOn,
+			&i.Video.Jersey,
+			&i.Video.Moments,
+			&i.Video.CreatedAt,
+			&i.FirstName,
+			&i.BirthDate,
 		); err != nil {
 			return nil, err
 		}

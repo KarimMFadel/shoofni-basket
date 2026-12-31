@@ -19,7 +19,9 @@ type ReviewQueue struct {
 }
 
 type VideoToReview struct {
-	PlayerID uuid.UUID `json:"player_id"`
+	PlayerID  uuid.UUID `json:"player_id"`
+	FirstName string    `json:"first_name" doc:"The player's"`
+	Age       int       `json:"age"`
 	Video
 }
 
@@ -38,6 +40,7 @@ type Person struct {
 	IsReviewer bool      `json:"is_reviewer"`
 	Verified   bool      `json:"verified"`
 	Suspended  bool      `json:"suspended"`
+	Mandates   []Mandate `json:"mandates" doc:"Current ones. One that ended or was revoked is not listed"`
 }
 
 type NewPersonRequest struct {
@@ -88,10 +91,7 @@ func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "review-player", "POST", "/review/players/{id}", "Publish a card or send it back", s.reviewPlayer)
 	handle(s, reviewer, "review", "review-video", "POST", "/review/videos/{id}", "Approve a clip or refuse it", s.reviewVideo)
 	handle(s, reviewer, "review", "list-people", "GET", "/review/people", "Newest accounts",
-		func(ctx context.Context, _ db.User, _ *Empty) (*Out[[]Person], error) {
-			rows, err := s.q.ListUsers(ctx)
-			return out(each(rows, showPerson)), err
-		})
+		s.listPeople)
 	handle(s, reviewer, "review", "create-person", "POST", "/review/people", "Add an account. The trial is by invitation, so nobody signs up alone", s.createPerson)
 	handle(s, reviewer, "review", "verify-person", "POST", "/review/people/{id}/verify", "Record that the person's identity was checked", s.verifyPerson)
 	handle(s, reviewer, "review", "suspend-person", "POST", "/review/people/{id}/suspend", "Stop an account on every device at once", s.suspendPerson)
@@ -121,7 +121,9 @@ func (s *Server) reviewQueue(ctx context.Context, _ db.User, _ *Empty) (*Out[Rev
 		queue.Players = append(queue.Players, p.Body)
 	}
 	videos, err := s.q.VideosInReview(ctx)
-	queue.Videos = each(videos, func(v db.Video) VideoToReview { return VideoToReview{v.PlayerID, showVideo(v)} })
+	queue.Videos = each(videos, func(r db.VideosInReviewRow) VideoToReview {
+		return VideoToReview{r.Video.PlayerID, r.FirstName, ageOn(r.BirthDate, time.Now()), showVideo(r.Video)}
+	})
 	return out(queue), err
 }
 
@@ -187,8 +189,29 @@ func (s *Server) reviewVideo(ctx context.Context, me db.User, in *ReviewRequest)
 	})
 }
 
+func (s *Server) listPeople(ctx context.Context, _ db.User, _ *Empty) (*Out[[]Person], error) {
+	rows, err := s.q.ListUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	mandates, err := s.q.MandatesOf(ctx, each(rows, func(u db.User) uuid.UUID { return u.ID }))
+	if err != nil {
+		return nil, err
+	}
+	people := each(rows, showPerson)
+	at := map[uuid.UUID]int{}
+	for i, p := range people {
+		at[p.ID] = i
+	}
+	for _, m := range mandates {
+		p := &people[at[m.UserID]]
+		p.Mandates = append(p.Mandates, showMandate(m))
+	}
+	return out(people), nil
+}
+
 func showPerson(u db.User) Person {
-	p := Person{ID: u.ID, Name: u.Name, IsReviewer: u.IsReviewer, Verified: u.VerifiedAt != nil, Suspended: u.SuspendedAt != nil}
+	p := Person{ID: u.ID, Name: u.Name, IsReviewer: u.IsReviewer, Verified: u.VerifiedAt != nil, Suspended: u.SuspendedAt != nil, Mandates: []Mandate{}}
 	if u.Phone != nil {
 		p.Phone = *u.Phone
 	}

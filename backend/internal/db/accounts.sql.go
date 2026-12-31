@@ -373,6 +373,56 @@ func (q *Queries) LockPhone(ctx context.Context, phone string) error {
 	return err
 }
 
+const mandatesOf = `-- name: MandatesOf :many
+SELECT m.id, m.user_id, m.club_id, m.kind, m.title, m.valid_until, m.revoked_at, m.created_at, c.name AS club_name, has_mandate(m.user_id, m.club_id, m.kind)::bool AS active
+FROM mandates m JOIN clubs c ON c.id = m.club_id
+WHERE m.user_id = ANY($1::uuid[]) AND m.revoked_at IS NULL AND m.valid_until > now() ORDER BY m.id
+`
+
+type MandatesOfRow struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	ClubID     uuid.UUID
+	Kind       string
+	Title      string
+	ValidUntil time.Time
+	RevokedAt  *time.Time
+	CreatedAt  time.Time
+	ClubName   string
+	Active     bool
+}
+
+func (q *Queries) MandatesOf(ctx context.Context, userIds []uuid.UUID) ([]MandatesOfRow, error) {
+	rows, err := q.db.Query(ctx, mandatesOf, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MandatesOfRow{}
+	for rows.Next() {
+		var i MandatesOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.ClubID,
+			&i.Kind,
+			&i.Title,
+			&i.ValidUntil,
+			&i.RevokedAt,
+			&i.CreatedAt,
+			&i.ClubName,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const notifyOfficers = `-- name: NotifyOfficers :exec
 INSERT INTO notifications (user_id, kind, player_id, invitation_id)
 SELECT DISTINCT m.user_id, $1::text, i.player_id, i.id
@@ -521,56 +571,6 @@ func (q *Queries) UserByPhone(ctx context.Context, phone string) (User, error) {
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const userMandates = `-- name: UserMandates :many
-SELECT m.id, m.user_id, m.club_id, m.kind, m.title, m.valid_until, m.revoked_at, m.created_at, c.name AS club_name, has_mandate(m.user_id, m.club_id, m.kind)::bool AS active
-FROM mandates m JOIN clubs c ON c.id = m.club_id
-WHERE m.user_id = $1 AND m.revoked_at IS NULL AND m.valid_until > now() ORDER BY m.id
-`
-
-type UserMandatesRow struct {
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	ClubID     uuid.UUID
-	Kind       string
-	Title      string
-	ValidUntil time.Time
-	RevokedAt  *time.Time
-	CreatedAt  time.Time
-	ClubName   string
-	Active     bool
-}
-
-func (q *Queries) UserMandates(ctx context.Context, userID uuid.UUID) ([]UserMandatesRow, error) {
-	rows, err := q.db.Query(ctx, userMandates, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []UserMandatesRow{}
-	for rows.Next() {
-		var i UserMandatesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.ClubID,
-			&i.Kind,
-			&i.Title,
-			&i.ValidUntil,
-			&i.RevokedAt,
-			&i.CreatedAt,
-			&i.ClubName,
-			&i.Active,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const verifyUser = `-- name: VerifyUser :execrows

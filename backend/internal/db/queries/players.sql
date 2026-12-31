@@ -91,7 +91,8 @@ DELETE FROM videos WHERE id = $1;
 DELETE FROM videos WHERE player_id = $1;
 
 -- name: VideosInReview :many
-SELECT * FROM videos WHERE status = 'in_review' ORDER BY id LIMIT 100;
+SELECT sqlc.embed(v), p.first_name, p.birth_date FROM videos v JOIN players p ON p.id = v.player_id
+WHERE v.status = 'in_review' ORDER BY v.id LIMIT 100;
 
 -- name: AbandonedUploads :many
 SELECT * FROM videos WHERE status = 'uploading' AND created_at < now() - interval '24 hours' LIMIT 100;

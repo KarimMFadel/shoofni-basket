@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -45,7 +47,11 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 		MaxUploadBytes: int64(number("MAX_UPLOAD_MB", 200)) << 20, ReplyHours: number("REPLY_HOURS", 72),
 	}
 	if command == "openapi" {
-		doc, err := api.New(cfg, nil, nil, nil, nil, log).OpenAPI()
+		server, err := api.New(cfg, nil, nil, nil, nil, log)
+		if err != nil {
+			return err
+		}
+		doc, err := server.OpenAPI()
 		if err != nil {
 			return err
 		}
@@ -77,14 +83,23 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	if !cfg.Dev {
 		return errors.New("there is no SMS or WhatsApp sender yet, so only APP_ENV=dev can run")
 	}
+	public, err := url.Parse(env("S3_PUBLIC_ENDPOINT", os.Getenv("S3_ENDPOINT")))
+	if err != nil || public.Host == "" {
+		return errors.New("S3_ENDPOINT must be a full address, such as http://localhost:8333")
+	}
+	cfg.WebDir, cfg.VideoOrigin = os.Getenv("WEB_DIR"), public.Scheme+"://"+public.Host
 	store := storage.New(storage.Config{
 		Endpoint: os.Getenv("S3_ENDPOINT"), PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"), Region: env("S3_REGION", "auto"),
 		Bucket: env("S3_BUCKET", "videos"), AccessKey: os.Getenv("S3_ACCESS_KEY"), SecretKey: os.Getenv("S3_SECRET_KEY"),
 	})
-	if err := store.EnsureBucket(ctx); err != nil {
+	if err := store.EnsureBucket(ctx, strings.Split(env("WEB_ORIGINS", "http://localhost:8080,http://localhost:5173"), ",")...); err != nil {
 		return fmt.Errorf("storage: %w", err)
 	}
 	work, err := jobs.New(jobs.Deps{Pool: pool, Store: store, Log: log, MaxPlayerTime: time.Duration(cfg.MaxPlayerSeconds) * time.Second})
+	if err != nil {
+		return err
+	}
+	server, err := api.New(cfg, pool, store, work, logSender{log}, log)
 	if err != nil {
 		return err
 	}
@@ -93,7 +108,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 		return err
 	}
 	srv := &http.Server{
-		Addr: env("LISTEN", ":8080"), Handler: api.New(cfg, pool, store, work, logSender{log}, log),
+		Addr: env("LISTEN", ":8080"), Handler: server,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute,
 	}
 	failed := make(chan error, 1)

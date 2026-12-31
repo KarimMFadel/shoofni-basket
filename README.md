@@ -75,7 +75,13 @@ and checks that the clip still arrives.
 | `MAX_UPLOAD_MB` | 200 | One clip, as uploaded |
 | `REPLY_HOURS` | 72 | How long a coach has to answer |
 | `MIN_APP_VERSION` | 0.1.0 | Older apps must update |
+| `WEB_DIR` | empty | The website's built folder. The server serves it beside the API |
+| `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | Sites whose pages may upload clips, in development |
 | `DATABASE_URL`, `S3_*` | see `Makefile` | Database and video store. Any S3-compatible service |
+
+Browsers upload clips straight to the video store. In development the server sets
+that up. The real bucket needs a CORS rule by hand: allow `PUT` with the
+`content-type` header from the website's address only. Keep the bucket private.
 
 ## Not built yet
 

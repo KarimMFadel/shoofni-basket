@@ -224,18 +224,19 @@ func (s *Server) logout(ctx context.Context, me db.User, in *LogoutRequest) (*Se
 }
 
 func (s *Server) showMe(ctx context.Context, u db.User) (Me, error) {
-	rows, err := s.q.UserMandates(ctx, u.ID)
+	rows, err := s.q.MandatesOf(ctx, []uuid.UUID{u.ID})
 	if err != nil {
 		return Me{}, err
 	}
-	m := Me{ID: u.ID, Name: u.Name, IsReviewer: u.IsReviewer, Verified: u.VerifiedAt != nil,
-		Mandates: each(rows, func(r db.UserMandatesRow) Mandate {
-			return Mandate{r.ID, r.ClubID, r.ClubName, r.Kind, r.Title, r.ValidUntil, r.Active}
-		})}
+	m := Me{ID: u.ID, Name: u.Name, IsReviewer: u.IsReviewer, Verified: u.VerifiedAt != nil, Mandates: each(rows, showMandate)}
 	if u.Phone != nil {
 		m.Phone = *u.Phone
 	}
 	return m, nil
+}
+
+func showMandate(r db.MandatesOfRow) Mandate {
+	return Mandate{r.ID, r.ClubID, r.ClubName, r.Kind, r.Title, r.ValidUntil, r.Active}
 }
 
 func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, error) {
