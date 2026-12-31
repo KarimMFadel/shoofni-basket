@@ -9,6 +9,7 @@ import 'invitations.dart';
 import 'needs.dart';
 import 'player.dart';
 import 'players.dart';
+import 'reports.dart';
 
 /// Tabs follow what the person may do. One person can be a coach and a parent.
 class Home extends StatefulWidget {
@@ -109,6 +110,7 @@ class NoticesScreen extends StatelessWidget {
       );
 
   VoidCallback? _target(BuildContext context, Notice n) {
+    if (n.kind == 'report_closed') return () => context.open<void>(const MyReportsScreen());
     if (n.invitationId != null) return () => context.open<void>(InvitationScreen(n.invitationId!));
     if (n.playerId != null) return () => context.open<void>(PlayerScreen(n.playerId!));
     return null;

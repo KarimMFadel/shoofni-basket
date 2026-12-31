@@ -4,6 +4,7 @@ import '../data/labels.dart';
 import '../data/session.dart';
 import '../ui/common.dart';
 import '../ui/theme.dart';
+import 'reports.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
@@ -28,6 +29,7 @@ class AccountScreen extends StatelessWidget {
           ]),
         if (me.isReviewer)
           const Box(title: 'المراجعة', children: [Text('مراجعة البطاقات والفيديوهات هتبقى من الموقع.')]),
+        OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: const Text('بلاغاتي والحظر')),
         const SizedBox(height: 8),
         ActionButton('خروج', session.signOut, main: false),
         if (!session.demo) ...[

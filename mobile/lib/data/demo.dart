@@ -30,7 +30,7 @@ class DemoBackend extends http.BaseClient {
   final Duration reviewAfter;
 
   static const _club = {'id': 'club', 'name': 'نادي المثال', 'official_phone': '+20390000000'};
-  final Map<String, Json> _people = {}, _players = {}, _videos = {}, _needs = {}, _invitations = {};
+  final Map<String, Json> _people = {}, _players = {}, _videos = {}, _needs = {}, _invitations = {}, _reports = {}, _blocks = {};
   final Map<String, Json> _responses = {};
   final List<Json> _notices = [];
   int _ids = 0;
@@ -258,7 +258,7 @@ class DemoBackend extends http.BaseClient {
         return null;
       case ('GET', ['needs', final id, 'players']):
         final need = _needs[id] ?? (throw _notFound);
-        return [for (final x in _players.values) if (_fits(need, x)) _showCandidate(need, x)];
+        return [for (final x in _players.values) if (_fits(need, x) && !_blocked(x)) _showCandidate(need, x)];
       case ('PUT', ['needs', final need, 'players', final player, 'response']):
         return _responses['$need/$player'] = {...body, 'updated_at': _now()};
 
@@ -289,11 +289,50 @@ class DemoBackend extends http.BaseClient {
             _tell(i, 'invitation_cancelled', me);
         }
         return _showInvitation(i, me);
+
+      case ('GET', ['reports']):
+        return [for (final r in _reports.values.toList().reversed) if (r['_by'] == me) _public(r)];
+      case ('POST', ['reports']):
+        final i = _invitations[body['invitation_id']];
+        final id = _id('r');
+        final report = _reports[id] = {
+          'id': id, '_by': me, 'about': body['about'], 'reason': body['reason'], 'note': body['note'] ?? '',
+          'status': 'open', 'created_at': _now(), //
+        };
+        if (body['block'] != null) _block(i!, me, body['block'] as String);
+        Timer(reviewAfter, () {
+          report['status'] = 'closed';
+          _notify(me, 'report_closed');
+        });
+        return _public(report);
+      case ('GET', ['blocks']):
+        return [for (final b in _blocks.values) if (b['_by'] == me) _public(b)];
+      case ('POST', ['blocks']):
+        return _public(_block(_invitations[body['invitation_id']] ?? (throw _notFound), me, body['who'] as String));
+      case ('DELETE', ['blocks', final id]):
+        _blocks.remove(id);
+        return null;
     }
     throw _notFound;
   }
 
   // --- Rules
+
+  /// There is one club with one coach here, so both kinds shut out the same person.
+  bool _blocked(Json player) => _blocks.values.any((b) => b['_by'] == player['_owner']);
+
+  Json _block(Json invitation, String me, String who) {
+    if (_side(invitation, me) != 'guardian') throw const ApiError(403, 'wrong_side');
+    final id = _blocks.values.where((b) => b['_by'] == me && b['who'] == who).firstOrNull?['id'] as String? ?? _id('b');
+    _blocks[id] = {
+      'id': id, '_by': me, 'who': who, 'name': who == 'club' ? _club['name'] : 'مدرب تجريبي ١', 'created_at': _now(), //
+    };
+    for (final i in _invitations.values.where((i) => _live(i) && _players[i['_player']]?['_owner'] == me)) {
+      i.addAll({'state': 'cancelled', 'end_reason': 'no_longer_allowed'});
+      _tell(i, 'invitation_cancelled', null);
+    }
+    return _blocks[id]!;
+  }
 
   static bool _agreed(Json player, String kind) => (player['consents'] as List).any((c) => (c as Json)['kind'] == kind);
 

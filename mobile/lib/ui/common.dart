@@ -320,12 +320,13 @@ class _TextSheetState extends State<_TextSheet> {
 
 /// Choices that fit on the screen, one of which can be picked.
 class Pick extends StatelessWidget {
-  const Pick({required this.label, required this.options, required this.value, required this.onChanged, this.optional = false, super.key});
+  const Pick({required this.label, required this.options, required this.value, required this.onChanged, this.optional = false, this.error, super.key});
   final String label;
   final Map<String, String> options;
   final String? value;
   final ValueChanged<String?> onChanged;
   final bool optional;
+  final String? error;
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
@@ -338,6 +339,7 @@ class Pick extends StatelessWidget {
               onSelected: (on) => onChanged(on ? key : (optional ? null : key)),
             ),
         ]),
+        if (error != null) Text(error!, style: context.text.bodySmall!.copyWith(color: Court.bad)),
       ]);
 }
 

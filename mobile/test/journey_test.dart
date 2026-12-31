@@ -169,6 +169,64 @@ void main() {
     expect(find.text('اتلغت'), findsOneWidget);
   });
 
+  testWidgets('a guardian reports and blocks, and the coach sees only a cancelled invitation', (t) async {
+    await openApp(t);
+    await t.choose('ولي أمر');
+    await t.choose('الدعوات');
+    await t.choose('ياسين');
+    await t.choose('بلّغ عن مشكلة');
+    await t.choose('ابعت البلاغ');
+    expect(find.text('اختار السبب'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    await t.choose('المدرب');
+    await t.choose('طلب فلوس');
+    await shot(t, '20-report');
+    await t.write('إيه اللي حصل (اختياري)', 'طلب ٥٠٠ جنيه قبل التمرينة');
+    await t.choose('ابعت البلاغ');
+    expect(find.text('البلاغ وصل'), findsOneWidget);
+    await shot(t, '21-reported');
+    await t.goBack();
+    await t.choose('احظر المدرب أو النادي');
+    await t.choose('نادي المثال وكل مدربينه');
+    await shot(t, '22-block');
+    await t.choose('احظر');
+    expect(find.text('السبب: الدعوة ما بقتش متاحة'), findsOneWidget);
+    await t.goBack();
+    await t.choose('حسابي');
+    await t.choose('بلاغاتي والحظر');
+    expect(find.text('نادي المثال'), findsOneWidget);
+    await shot(t, '23-my-reports');
+    await t.goBack();
+    await t.choose('خروج');
+    await t.choose('مدرب');
+    await t.tap(find.textContaining('جناح، من').first);
+    await t.pumpAndSettle();
+    expect(find.text('ياسين'), findsNothing);
+    await t.choose('مالك');
+    await t.choose('بلّغ عن البطاقة');
+    await t.goBack();
+    await t.goBack();
+    await t.goBack();
+    await t.choose('الدعوات');
+    await t.choose('ياسين');
+    expect(find.text('السبب: الدعوة ما بقتش متاحة'), findsOneWidget);
+    expect(find.textContaining('حظر'), findsNothing);
+    await t.goBack();
+    await t.choose('حسابي');
+    await t.choose('خروج');
+    await t.choose('ولي أمر');
+    await t.choose('حسابي');
+    await t.choose('بلاغاتي والحظر');
+    await t.tap(find.text('شيل الحظر')); // Its button waits, turning, while the question is open.
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.widgetWithText(FilledButton, 'شيل الحظر'));
+    await t.pumpAndSettle();
+    expect(find.text('محظورين'), findsNothing);
+    await t.pump(const Duration(seconds: 20));
+  });
+
   testWidgets('every screen holds with large text', (t) async {
     t.platformDispatcher.textScaleFactorTestValue = 1.6;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
@@ -182,6 +240,8 @@ void main() {
     await t.goBack();
     await t.choose('الدعوات');
     await t.choose('ياسين');
+    await t.choose('بلّغ عن مشكلة');
+    await t.goBack();
     await t.goBack();
     await t.choose('حسابي');
     await t.choose('خروج');

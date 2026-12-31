@@ -5,6 +5,7 @@ import '../data/labels.dart';
 import '../ui/common.dart';
 import '../ui/theme.dart';
 import 'players.dart';
+import 'reports.dart';
 
 /// Every invitation I am part of. Those waiting for me come first.
 class InvitationsScreen extends StatelessWidget {
@@ -166,6 +167,19 @@ class _InvitationViewState extends State<_InvitationView> {
         if (i.live && !i.waitsForMe)
           ActionButton('الغي الدعوة',
               () => _no('تلغي الدعوة؟', (api, why) => api.cancelInvitation(i.id, why), yes: 'الغي الدعوة'), main: false, color: Court.bad),
+        Column(children: [
+          for (final (label, screen) in [
+            ('بلّغ عن مشكلة', ReportScreen.invitation(i)),
+            if (guardian) ('احظر المدرب أو النادي', BlockScreen(i)),
+          ])
+            TextButton(
+                onPressed: () async {
+                  await context.open<void>(screen);
+                  await widget.reload();
+                },
+                style: TextButton.styleFrom(foregroundColor: Court.bad),
+                child: Text(label)),
+        ]),
       ],
     );
   }

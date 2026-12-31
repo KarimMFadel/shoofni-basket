@@ -61,12 +61,25 @@ const invitationStates = {
 };
 const consentTitles = {'show_profile': 'عرض البطاقة والفيديو', 'ask_previous_club': 'السؤال عنه في ناديه السابق'};
 const mandateKinds = {'coach': 'مدرب', 'officer': 'إداري'};
+const reportAbout = {
+  'coach': 'المدرب', 'officer': 'إداري النادي', 'guardian': 'ولي الأمر', 'invitation': 'تفاصيل الدعوة',
+  'player_card': 'بطاقة لاعب', //
+};
+const reportReasons = {
+  'money': 'طلب فلوس',
+  'changed_place': 'غيّر المكان بره المنصة',
+  'impersonation': 'مش هو الشخص اللي بيقول عليه',
+  'behaviour': 'تصرف مش مناسب',
+  'false_information': 'كلام مش صح',
+  'other': 'حاجة تانية',
+};
+const blockWho = {'coach': 'المدرب ده', 'club': 'النادي كله'};
 const notices = {
   'player_published': 'المراجع وافق على البطاقة، وبقت ظاهرة للمدربين',
   'player_sent_back': 'المراجع رجّع البطاقة ومحتاجة تعديل',
   'video_approved': 'المراجع وافق على الفيديو',
   'video_rejected': 'المراجع رفض فيديو. افتح البطاقة وشوف السبب',
-  'report_closed': 'راجعنا بلاغك وقفلناه. شكرًا إنك بلّغتنا',
+  'report_closed': 'المراجع خلّص مراجعة بلاغك',
   'video_failed': 'فيديو ما نفعش. افتح البطاقة وشوف السبب',
   'invitation_to_confirm': 'دعوة جديدة محتاجة تأكيد النادي',
   'invitation_changed': 'ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني',
@@ -100,6 +113,9 @@ const _errors = {
   'invitation_changed': 'الدعوة اتغيّرت وإنت فاتحها. راجع التفاصيل الجديدة قبل ما ترد.',
   'time_has_passed': 'الميعاد لازم يكون لسه ما جاش.',
   'question_missing': 'اكتب المعلومة اللي محتاجها.',
+  'nobody_to_report': 'لسه مفيش إداري رد على الدعوة دي.',
+  'own_side': 'ما ينفعش تبلّغ عن نفسك.',
+  'too_many_reports': 'عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.',
   'invalid_request': 'فيه بيانات مش مظبوطة. راجعها وجرّب تاني.',
   'not_found': 'الحاجة دي ما بقتش متاحة. ممكن تكون اتمسحت أو اتقفلت.',
 };
@@ -110,8 +126,8 @@ String errorText(Object error) => switch (error) {
       _ => 'حصلت مشكلة. جرّب تاني.',
     };
 
-String endReasonText(String reason) =>
-    reason == 'no_longer_allowed' ? 'الموافقة أو تفويض المدرب ما بقاش ساري' : reason;
+/// Also the reason after a block, so it must not guess at one.
+String endReasonText(String reason) => reason == 'no_longer_allowed' ? 'الدعوة ما بقتش متاحة' : reason;
 
 String videoFailureText(String failure) => switch (failure) {
       'too_long' => 'الفيديوهات مع بعض أطول من الوقت المسموح.',

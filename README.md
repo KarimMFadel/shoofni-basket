@@ -133,7 +133,6 @@ website) and no push notifications.
 
 The website has a plain stand-in look until the design is chosen, and a
 placeholder name. It was tried in Chrome only, not on an iPhone or in Safari.
-The mobile app has no screens for reports and blocks yet.
 
 SMS or WhatsApp codes, push notifications, coach reminders, backups, and limits per network address.
 The consent texts are drafts for the lawyer to replace.

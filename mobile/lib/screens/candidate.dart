@@ -8,6 +8,7 @@ import 'invitations.dart';
 import 'needs.dart';
 import 'player.dart';
 import 'players.dart';
+import 'reports.dart';
 import 'watch.dart';
 
 /// One player as the coach sees them, with the four answers always in reach.
@@ -114,6 +115,10 @@ class _CandidateScreenState extends State<CandidateScreen> {
             CardFacts(c),
             Fact('ناديه السابق', c.mayAskPreviousClub ? 'ولي الأمر موافق إنك تسأل عنه' : 'ولي الأمر لسه ما وافقش إنك تسأل عنه'),
           ]),
+          TextButton(
+              onPressed: () => context.open<void>(ReportScreen.card(c.id)),
+              style: TextButton.styleFrom(foregroundColor: Court.bad),
+              child: const Text('بلّغ عن البطاقة')),
           if (c.synthetic) Text('لاعب وهمي للتجربة، مش شخص حقيقي.', style: context.text.bodySmall),
         ],
       ),

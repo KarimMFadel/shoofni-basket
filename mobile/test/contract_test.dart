@@ -141,6 +141,31 @@ void main() {
     i = await api.guardianDecision(i, accept: true, sharePhone: true);
     expect(i.state, 'accepted');
 
+    // The guardian blocks: the coach sees neither the player nor why. Then all is undone.
+    await api.report({'invitation_id': i.id, 'about': 'coach', 'reason': 'money', 'note': 'طلب فلوس', 'block': 'club'});
+    expect((await api.reports()).single.reason, 'money');
+    await api.unblock((await api.blocks()).single.id);
+    await enter('+201900000002');
+    expect((await api.invitation(i.id)).endReason, 'no_longer_allowed');
+    await api.report({'player_id': player.id, 'about': 'player_card', 'reason': 'other', 'note': 'الطول مش مظبوط'});
+    i = await api.invite(need.id, player.id, details);
+    await enter('+201900000005');
+    expect(() => api.block(i.id, 'coach'), throwsA(isA<ApiError>())); // Not theirs to see yet.
+    await enter('+201900000004');
+    i = await api.clubDecision(i, approve: true);
+    await enter('+201900000005');
+    await api.block(i.id, 'coach');
+    await enter('+201900000002');
+    expect((await api.candidates(need.id)).where((c) => c.id == player.id), isEmpty);
+    await enter('+201900000005');
+    await api.unblock((await api.blocks()).single.id);
+    await enter('+201900000002');
+    i = await api.invite(need.id, player.id, details);
+    await enter('+201900000004');
+    i = await api.clubDecision(i, approve: true);
+    await enter('+201900000005');
+    i = await api.guardianDecision(i, accept: true, sharePhone: true);
+
     // A new place voids both answers, and the guardian doesn't see it before the club does.
     final before = i;
     await enter('+201900000002');
@@ -168,7 +193,7 @@ void main() {
     final operations = {
       for (final path in (spec['paths'] as YamlMap).entries)
         for (final op in (path.value as YamlMap).values)
-          if (!RegExp('^/v1/(review|reports|blocks|.*passkeys?)').hasMatch(path.key as String)) // The website's, for now.
+          if (!RegExp('^/v1/(review|.*passkeys?)').hasMatch(path.key as String)) // The website's, for now.
             (op as YamlMap)['operationId'] as String,
     };
     // The two upload steps are called from the background, in uploads.dart.
@@ -192,6 +217,9 @@ void main() {
       (labels.decisions, 'Response', 'decision'),
       (labels.invitationStates, 'Invitation', 'state'),
       (labels.mandateKinds, 'Mandate', 'kind'),
+      (labels.reportAbout, 'ReportInput', 'about'),
+      (labels.reportReasons, 'ReportInput', 'reason'),
+      (labels.blockWho, 'Block', 'who'),
       (labels.consentTitles, 'GrantRequestBody', 'kind'),
     ]) {
       expect(map.keys.toSet(), enumOf(type, field).toSet(), reason: '$type.$field');
@@ -208,8 +236,8 @@ void main() {
       for (final m in RegExp(r'"((?:player|video|report|invitation)_[a-z_]+)"').allMatches(go)) m[1]!,
     }..removeAll({'player_id', 'video_id', 'invitation_id', 'player_card', 'report_opened'}); // Not notifications.
     expect(labels.notices.keys.toSet(), sent);
-    final errors = {for (final m in RegExp(r'(?:conflict|invalid|fail)\((?:[\w.]+, )?"([a-z_]+)"').allMatches(read('|/(review|reports|passkeys).go'))) m[1]!}
-      ..removeAll({'internal', 'forbidden', 'wrong_side', 'not_uploading', 'parts_missing', 'bad_date', 'bad_age_range', 'second_step_needed'});
+    final errors = {for (final m in RegExp(r'(?:conflict|invalid|fail)\((?:[\w.]+, )?"([a-z_]+)"').allMatches(read('|/(review|passkeys).go'))) m[1]!}
+      ..removeAll({'internal', 'forbidden', 'wrong_side', 'not_uploading', 'parts_missing', 'bad_date', 'bad_age_range', 'second_step_needed', 'wrong_target', 'already_closed', 'own_report'});
     for (final code in errors) {
       expect(labels.errorText(ApiError(409, code)), isNot(labels.errorText(const ApiError(500, 'internal'))), reason: code);
     }

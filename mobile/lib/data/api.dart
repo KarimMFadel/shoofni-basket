@@ -138,6 +138,15 @@ class Api {
   Future<Invitation> cancelInvitation(String id, String reason) =>
       _invitation('POST', '/$id/cancel', {'reason': reason});
 
+  // Reports and blocks
+  Future<void> report(Json report) => _send('POST', '/reports', report);
+  Future<List<MyReport>> reports() => _list('/reports', MyReport.read);
+
+  /// [who] is `coach` or `club`. A side of an invitation, because nobody has the other's id.
+  Future<void> block(String invitation, String who) => _send('POST', '/blocks', {'invitation_id': invitation, 'who': who});
+  Future<List<Block>> blocks() => _list('/blocks', Block.read);
+  Future<void> unblock(String id) => _send('DELETE', '/blocks/$id');
+
   Future<Invitation> _invitation(String method, String path, [Json? body]) async =>
       Invitation.read(await _send(method, '/invitations$path', body) as Json);
 }
@@ -195,6 +204,25 @@ class Notice {
   final String? playerId, invitationId;
   final bool read_;
   final DateTime createdAt;
+}
+
+class MyReport {
+  MyReport.read(Json j)
+      : about = j['about'] as String,
+        reason = j['reason'] as String,
+        open = j['status'] == 'open',
+        createdAt = _time(j['created_at']);
+  final String about, reason;
+  final bool open;
+  final DateTime createdAt;
+}
+
+class Block {
+  Block.read(Json j)
+      : id = j['id'] as String,
+        who = j['who'] as String,
+        name = j['name'] as String;
+  final String id, who, name;
 }
 
 /// What a coach and a guardian both see of a player.
