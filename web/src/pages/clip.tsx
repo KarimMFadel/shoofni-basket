@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLoaderData, useNavigate } from 'react-router';
+import { api, ApiError, counts, roomLeft, type Moment, type Player, type VideoInput } from '../api';
+import { ar, minutes, wireDate } from '../format';
+import { uploads } from '../uploads';
+import { say } from '../ui/ask';
+import { Page, useSession } from '../ui/page';
+import { Act, Box, Empty, Field, Go, Pick, Tag } from '../ui/parts';
+import { moments, settings } from '../words';
+
+/** A clip this small gains nothing from being shrunk again. */
+const smallEnough = 4_000_000; // bits per second
+
+/** Choose a clip, keep the best part, mark the moments, send. All times are milliseconds. */
+export function NewClip() {
+  const player = useLoaderData<Player>(), { meta, me } = useSession(), navigate = useNavigate();
+  const back = `/players/${player.id}`, room = Math.floor(roomLeft(player, meta));
+  const [file, setFile] = useState<File>(), [url, setUrl] = useState<string>();
+  const [total, setTotal] = useState(0), [part, setPart] = useState({ from: 0, to: 0 });
+  const [marked, setMarked] = useState<Moment[]>([]);
+  const [setting, setSetting] = useState<VideoInput['setting']>(), [jersey, setJersey] = useState(''), [recorded, setRecorded] = useState('');
+  const [shrinking, setShrinking] = useState<number>();
+  const preview = useRef<HTMLVideoElement>(null);
+  const here = useRef(true);
+
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  useEffect(() => () => URL.revokeObjectURL(url ?? ''), [url]);
+
+  function choose(files: FileList | null) {
+    const next = files?.[0];
+    if (!next) return;
+    setFile(next);
+    setUrl(URL.createObjectURL(next));
+    setTotal(0);
+    setMarked([]);
+  }
+
+  /** Moving one end past the limit pulls the other end along. */
+  function move(end: 'from' | 'to', value: number) {
+    let { from, to } = end === 'from' ? { ...part, from: value } : { ...part, to: value };
+    if (to - from > room) {
+      if (end === 'from') to = from + room;
+      else from = to - room;
+    }
+    if (to - from < 1000) return;
+    setPart({ from, to });
+    if (preview.current) preview.current.currentTime = value / 1000;
+  }
+
+  function mark(kind: Moment['kind']) {
+    const at_ms = Math.round((preview.current?.currentTime ?? 0) * 1000);
+    if (at_ms < part.from || at_ms > part.to) return say('اللحظة دي بره الجزء اللي اخترته');
+    setMarked([...marked, { kind, at_ms }]);
+  }
+
+  async function send() {
+    if (!file || !setting) return;
+    preview.current?.pause();
+    const { from, to } = part, whole = from === 0 && to === total;
+    let clip: Blob = file;
+    if (!whole || (file.size * 8000) / total > smallEnough) {
+      setShrinking(0);
+      try {
+        const { shrink } = await import('../shrink');
+        clip = await shrink(file, from, to, setShrinking);
+      } catch {
+        if (!whole) {
+          setShrinking(undefined);
+          return say('المتصفح ده مش بيقدر يقص الفيديو. قصّه من تطبيق الصور على موبايلك، وارجع اختاره.');
+        }
+        // The whole clip fits the time, so it can go as it is, only slower.
+      }
+      if (!here.current) return; // The person left meanwhile.
+    }
+    try {
+      await start(clip);
+    } finally {
+      setShrinking(undefined);
+    }
+  }
+
+  async function start(clip: Blob) {
+    const { from, to } = part;
+    if (clip.size > meta.max_upload_bytes) throw new ApiError(422, 'file_too_big');
+    const { video_id } = await api.startVideo(player.id, {
+      size_bytes: clip.size,
+      duration_ms: Math.round(to - from),
+      setting: setting!,
+      recorded_on: recorded || undefined,
+      jersey: jersey.trim(),
+      moments: marked.filter((m) => m.at_ms >= from && m.at_ms <= to).map((m) => ({ kind: m.kind, at_ms: Math.round(m.at_ms - from) })),
+    });
+    const kept = await uploads.start(me!.id, video_id, clip);
+    say(kept ? 'الرفع بدأ. لو النت قطع هيكمّل لوحده.' : 'الرفع بدأ. سيب الصفحة مفتوحة لحد ما يخلص.');
+    await navigate(back, { replace: true });
+  }
+
+  if (room < 1000 || (player.videos ?? []).filter(counts).length >= meta.max_clips)
+    return (
+      <Page title="فيديو جديد" back={back}>
+        <Empty title="مفيش مكان لفيديو جديد">
+          <p>امسح فيديو من بطاقة {player.first_name} الأول.</p>
+          <Go to={back}>ارجع للبطاقة</Go>
+        </Empty>
+      </Page>
+    );
+  if (shrinking !== undefined)
+    return (
+      <Page title="فيديو جديد" back={back}>
+        <Empty title="بنصغّر الفيديو عشان يترفع أسرع">
+          <p>ده بيوفّر باقة النت. سيب الصفحة مفتوحة شوية.</p>
+          <progress value={shrinking || undefined} aria-label="تصغير الفيديو" />
+        </Empty>
+      </Page>
+    );
+
+  const picker = (text: string, look: string, camera?: boolean) => (
+    <label className={`btn choice ${look}`}>
+      <input type="file" accept="video/*" capture={camera ? 'environment' : undefined} aria-label={text} onChange={(e) => choose(e.target.files)} />
+      {text}
+    </label>
+  );
+  if (!url)
+    return (
+      <Page title="فيديو جديد" back={back}>
+        <Box title={`فاضل ${minutes(room)} دقيقة لـ${player.first_name}`}>
+          <ul>
+            <li>من ماتش أحسن من تمرين</li>
+            <li>رقم القميص باين، والموبايل بالعرض</li>
+            <li>لقطات بالكورة، ومن غيرها، وتسديد</li>
+            <li>لو الفيديو طويل، هتختار الجزء اللي يترفع</li>
+          </ul>
+        </Box>
+        {picker('اختار فيديو', 'main')}
+        {matchMedia('(pointer: coarse)').matches && picker('صوّر دلوقتي', '', true)}
+      </Page>
+    );
+
+  const slider = (end: 'from' | 'to', name: string) => (
+    <label>
+      {name} {minutes(part[end])}
+      {/* Time runs from left to right on every player. */}
+      <input type="range" dir="ltr" min={0} max={total} step={100} value={part[end]} aria-valuetext={minutes(part[end])} onChange={(e) => move(end, Number(e.target.value))} />
+    </label>
+  );
+  return (
+    <Page
+      title="فيديو جديد"
+      back={back}
+      bottom={
+        <Act look="main wide" disabled={!setting || !total} does={send}>
+          {setting ? `ارفع ${minutes(part.to - part.from)} دقيقة` : 'اختار ماتش ولا تمرين الأول'}
+        </Act>
+      }
+    >
+      <video
+        ref={preview}
+        className="video"
+        src={url}
+        controls
+        playsInline
+        muted
+        onLoadedMetadata={(e) => {
+          const length = Math.round(e.currentTarget.duration * 1000);
+          if (!Number.isFinite(length) || length < 1000 || !e.currentTarget.videoWidth) return e.currentTarget.dispatchEvent(new Event('error'));
+          setTotal(length);
+          setPart({ from: 0, to: Math.min(length, room) });
+        }}
+        onError={() => {
+          setUrl(undefined);
+          setFile(undefined);
+          say('المتصفح مش قادر يقرا الفيديو ده. جرّب واحد تاني.');
+        }}
+      />
+      {total > 0 && (
+        <>
+          <Box title="الجزء اللي هيترفع" end={<Tag>{minutes(part.to - part.from)}</Tag>}>
+            {total > room && <p>الفيديو أطول من المتاح. اختار أحسن {minutes(room)} دقيقة فيه.</p>}
+            {slider('from', 'من')}
+            {slider('to', 'لحد')}
+          </Box>
+          <Box title="علّم اللحظات المهمة">
+            <p>شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.</p>
+            <div className="wrap">
+              {(Object.keys(moments) as Moment['kind'][]).map((kind) => (
+                <button key={kind} type="button" className="btn" disabled={marked.length >= 20} onClick={() => mark(kind)}>
+                  + {moments[kind]}
+                </button>
+              ))}
+            </div>
+            {marked.map((m, i) => (
+              <div key={i} className="row">
+                <span className="grow">
+                  {ar(i + 1)}. {moments[m.kind]} {minutes(m.at_ms)}
+                </span>
+                <button type="button" className="btn text bad" onClick={() => setMarked(marked.filter((x) => x !== m))}>
+                  شيل
+                </button>
+              </div>
+            ))}
+          </Box>
+          <Box title="عن الفيديو">
+            <Pick label="ماتش ولا تمرين؟" options={settings} value={setting} onChange={setSetting} />
+            <Field label="رقم القميص ولونه" maxLength={60} placeholder="مثال: ٧ أزرق" value={jersey} onChange={setJersey} />
+            <Field label="اتصوّر إمتى؟ (اختياري)" type="date" max={wireDate(new Date())} value={recorded} onChange={setRecorded} />
+          </Box>
+        </>
+      )}
+      {picker('اختار فيديو تاني', 'text')}
+    </Page>
+  );
+}

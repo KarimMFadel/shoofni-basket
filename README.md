@@ -1,7 +1,7 @@
 # Basketball scouting
 
-One repository for the whole product: `backend/` (Go) and `mobile/` (Flutter).
-The website (`web/`) comes next.
+One repository for the whole product: `backend/` (Go), `mobile/` (Flutter) and
+`web/` (React with TypeScript).
 
 **Made-up players only.** The database refuses anything else, on purpose, until
 the legal questions are answered. The server also refuses to start outside
@@ -45,6 +45,26 @@ officer, and checks every request against `backend/openapi.yaml`. With
 real clip to the running backend over a slow line, cuts the line, kills the app,
 and checks that the clip still arrives.
 
+## Run the website
+
+You need Node 22.22 or later, and the backend above running.
+
+```
+cd web
+npm ci
+npm run dev       # http://localhost:5173, for working on it
+npm run build     # makes web/dist, plain files that the Go server sends
+```
+
+To see it as visitors will, start the backend with `WEB_DIR=../web/dist make run`
+and open http://localhost:8080.
+
+`npm run check` checks the types, also against `backend/openapi.yaml` after
+`npm run api`. `npm test` runs the small tests. `npm run e2e` walks through the
+whole journey in Chrome, with a real backend and a fresh database of made-up
+people: it needs the backend's services, `psql` or Docker, FFmpeg and Google Chrome.
+With `SHOTS=folder` it also saves pictures of the screens.
+
 ## What works
 
 1. A guardian adds a player card, agrees to a consent text, and uploads clips.
@@ -85,8 +105,12 @@ that up. The real bucket needs a CORS rule by hand: allow `PUT` with the
 
 ## Not built yet
 
-The mobile app has no iPhone version, no reviewer screens (they belong to the
+The mobile app has no iPhone version, no reviewer screens (they are on the
 website) and no push notifications.
+
+The website has a plain stand-in look until the design is chosen, and a
+placeholder name. It was tried in Chrome only, not on an iPhone or in Safari. The
+Docker image does not include it yet, and the server sends its files uncompressed.
 
 SMS or WhatsApp codes, push notifications, reports and blocking, a second sign-in
 step for the reviewer, coach reminders, backups, and limits per network address.

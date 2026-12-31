@@ -34,3 +34,23 @@
 - `lib/data/demo.dart` stands in for the backend when `API_URL` is not set. New
   operations go there too, with made-up people only.
 - `android/app/trial.keystore` signs trial builds. A store needs a real key that is not in git.
+
+## Website
+
+- React with TypeScript, React Router and Vite. No Next.js, component library or
+  state library: ask Karim before adding a big dependency, and give a plain reason.
+- `src/schema.d.ts` is generated: `npm run api` after the backend's `openapi.yaml`
+  changes, then `npm run check`. `src/api.ts` is the only file that calls the server.
+- All words for values and errors of the API are in `src/words.ts`, the same as the
+  app's `labels.dart`. Change both.
+- The look is in `src/theme.css`: colours, type, spacing. `src/style.css` uses only
+  those names, and "start" and "end" instead of left and right.
+- The name in `src/words.ts` (`siteName`) and `index.html` is a placeholder. Youssef
+  doesn't want a name tied to scouting.
+- The server sends a strict Content-Security-Policy: no inline scripts or styles, and
+  nothing from other sites. Test with `npm run e2e`, which goes through that server.
+- Clips: `shrink.ts` cuts and shrinks in the browser, `uploads.ts` sends. The server
+  knows which parts arrived. A clip waits in IndexedDB and is erased at sign-out or
+  when somebody else signs in.
+- Pages load their data in `router.tsx`. A page that loads again without a connection
+  keeps what it shows, so forms are not lost.

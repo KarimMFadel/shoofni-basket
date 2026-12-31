@@ -1,0 +1,311 @@
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Link, useRevalidator } from 'react-router';
+import { ApiError, type Player } from '../api';
+import { height, latinDigits, wireDay } from '../format';
+import { days, errorText, hands, positions, registrations, sources, type Tone, type Words } from '../words';
+import { question, say, toast } from './ask';
+
+/** Runs some work once at a time and says what went wrong. */
+export function useRun() {
+  const [busy, setBusy] = useState(false);
+  const { revalidate } = useRevalidator();
+  async function run(work: () => Promise<unknown>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      say(errorText(error));
+      // The session ended: loading again finds out and leads to the sign-in page.
+      if (error instanceof ApiError && error.code === 'signed_out') await revalidate();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return [run, busy] as const;
+}
+
+interface ActProps extends Omit<ComponentProps<'button'>, 'onClick'> {
+  does: () => Promise<unknown>;
+  look?: string;
+}
+
+/** A button that waits for its work and can't be pressed twice. */
+export function Act({ does, look = '', disabled, children, ...rest }: ActProps) {
+  const [run, busy] = useRun();
+  return (
+    <button type="button" className={`btn ${look}`} disabled={disabled || busy} aria-busy={busy} onClick={() => run(does)} {...rest}>
+      {children}
+    </button>
+  );
+}
+
+/** A form whose button works like Act. */
+export function Form({ does, children, ...rest }: { does: () => Promise<unknown>; children: (busy: boolean) => ReactNode } & Omit<ComponentProps<'form'>, 'children' | 'onSubmit'>) {
+  const [run, busy] = useRun();
+  return (
+    <form
+      noValidate
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(does);
+      }}
+      {...rest}
+    >
+      {children(busy)}
+    </form>
+  );
+}
+
+export const Submit = ({ busy, children, ...rest }: { busy: boolean } & ComponentProps<'button'>) => (
+  <button className="btn main wide" aria-busy={busy} {...rest} disabled={busy || rest.disabled}>
+    {children}
+  </button>
+);
+
+export const Tag = ({ tone = 'quiet', children }: { tone?: Tone; children: ReactNode }) => <span className={`tag ${tone}`}>{children}</span>;
+
+export function Box({ title, end, children }: { title?: ReactNode; end?: ReactNode; children?: ReactNode }) {
+  return (
+    <section className="box">
+      {title && (
+        <div className="box-head">
+          <h2>{title}</h2>
+          {end}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <h2>{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+/** Names and values. Skips values nobody filled in. */
+export function Facts({ of }: { of: [name: string, value: ReactNode][] }) {
+  return (
+    <dl className="facts">
+      {of.map(([name, value]) =>
+        value ? (
+          <div key={name} style={{ display: 'contents' }}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ) : null,
+      )}
+    </dl>
+  );
+}
+
+/** Phone numbers read from left to right inside Arabic text. */
+export const Phone = ({ children }: { children: string }) => <bdi dir="ltr">{children}</bdi>;
+
+type LineOf = Pick<Player, 'first_name' | 'position'> & { second_position?: Player['second_position'] };
+
+/** A player in one glance: name, position, and a few facts. */
+export function PlayerLine({ of, facts, children }: { of: LineOf; facts: string[]; children?: ReactNode }) {
+  const second = of.second_position && `أو ${positions[of.second_position]}`;
+  return (
+    <div className="stack" style={{ gap: 'var(--space-1)' }}>
+      <h2>{of.first_name}</h2>
+      <p>{[[positions[of.position], second].filter(Boolean).join(' '), ...facts].join('، ')}</p>
+      {children && <div className="wrap">{children}</div>}
+    </div>
+  );
+}
+
+type CardOf = Pick<
+  Player,
+  'second_position' | 'height_cm' | 'height_measured_on' | 'dominant_hand' | 'experience' | 'registration' | 'strengths' |
+  'improving' | 'stats' | 'governorate' | 'travel' | 'training_days' | 'information_source'
+>;
+
+export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, ReactNode][] }) {
+  return (
+    <Facts
+      of={[
+        ['مركز تاني', c.second_position && positions[c.second_position]],
+        ['الطول', height(c.height_cm) + (c.height_cm && c.height_measured_on ? `، اتقاس ${wireDay(c.height_measured_on)}` : '')],
+        ['الإيد الأساسية', c.dominant_hand && hands[c.dominant_hand]],
+        ['لعب فين', c.experience],
+        ['القيد', `${registrations[c.registration]} (حسب كلامه)`],
+        ['أقوى حاجة', c.strengths?.join('، ')],
+        ['بيحسّن', c.improving],
+        ['إحصائيات', c.stats],
+        ['المحافظة', c.governorate],
+        ['يسافر لحد', c.travel],
+        ['أيامه', c.training_days?.map((d) => days[d]).join('، ')],
+        ['مصدر الكلام', sources[c.information_source]],
+        ...more,
+      ]}
+    />
+  );
+}
+
+interface FieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+  error?: string | false;
+  lines?: number;
+}
+
+/** One question with a written answer. Numbers may be typed with Arabic digits. */
+export function Field({ label, value, onChange, hint, error, lines, inputMode, ...rest }: FieldProps & Omit<ComponentProps<'input'>, keyof FieldProps>) {
+  const id = useId();
+  const numeric = inputMode === 'numeric' || inputMode === 'tel';
+  const shared = {
+    id,
+    value,
+    className: 'input',
+    inputMode,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error || hint ? `${id}-hint` : undefined,
+    onChange: (e: { target: { value: string } }) => onChange(numeric ? latinDigits(e.target.value) : e.target.value),
+  };
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {lines ? <textarea rows={lines} {...shared} {...(rest as ComponentProps<'textarea'>)} /> : <input {...shared} {...rest} />}
+      {(error || hint) && (
+        <p id={`${id}-hint`} className={error ? 'problem' : 'quiet'}>
+          {error || hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Select({ label, value, onChange, options, error }: { label: string; value: string; onChange: (value: string) => void; options: Words; error?: string | false }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} className="input" value={value} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-hint` : undefined} onChange={(e) => onChange(e.target.value)}>
+        <option value="" disabled>
+          اختار
+        </option>
+        {Object.entries(options).map(([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </select>
+      {error && (
+        <p id={`${id}-hint`} className="problem">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface PickProps<K extends string> {
+  label: string;
+  options: Partial<Readonly<Record<K, string>>>;
+  value: K | undefined;
+  onChange: (value: K | undefined) => void;
+  error?: string | false;
+  /** Pressing the chosen one again takes it off. */
+  optional?: boolean;
+}
+
+/** Choices that fit on the screen, one of which can be picked. */
+export function Pick<K extends string>({ label, options, value, onChange, error, optional }: PickProps<K>) {
+  const id = useId();
+  return (
+    <fieldset className="pick" aria-describedby={error ? `${id}-hint` : undefined} aria-invalid={error ? true : undefined}>
+      <legend>{optional ? `${label} (اختياري)` : label}</legend>
+      <div className="wrap">
+        {(Object.entries(options) as [K, string][]).map(([key, text]) => (
+          <label key={key} className="choice">
+            <input
+              type={optional ? 'checkbox' : 'radio'}
+              name={id}
+              checked={value === key}
+              onChange={(e) => onChange(e.target.checked ? key : undefined)}
+            />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+      {error && (
+        <p id={`${id}-hint`} className="problem">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+export function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{children}</span>
+    </label>
+  );
+}
+
+/** Takes the person to the first answer that needs fixing. */
+export const showFirstProblem = () =>
+  requestAnimationFrame(() => {
+    const bad = document.querySelector<HTMLElement>('main [aria-invalid="true"]');
+    (bad?.matches('fieldset') ? bad.querySelector('input') : bad)?.focus();
+  });
+
+/** The one dialog and the one message line of the site. */
+export function Over() {
+  const q = question.use(), message = toast.use();
+  const box = useRef<HTMLDialogElement>(null);
+  const [text, setText] = useState('');
+  useEffect(() => {
+    setText(q?.text?.start ?? '');
+    if (q) box.current?.showModal();
+    else box.current?.close();
+  }, [q]);
+  const missing = q?.text?.needed && !text.trim();
+  return (
+    <>
+      <dialog ref={box} aria-labelledby="question" onCancel={() => q?.answer(null)} onClose={() => q?.answer(null)}>
+        {q && (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!missing) q.answer(text.trim());
+            }}
+          >
+            <h2 id="question">{q.title}</h2>
+            {q.body && <p>{q.body}</p>}
+            {q.text && (
+              <textarea className="input" autoFocus rows={3} aria-labelledby="question" placeholder={q.text.hint} maxLength={q.text.max ?? 300} value={text} onChange={(e) => setText(e.target.value)} />
+            )}
+            <button className={`btn main ${q.bad ? 'bad' : ''}`} disabled={missing}>
+              {q.yes}
+            </button>
+            <button type="button" className="btn" autoFocus={!q.text} onClick={() => q.answer(null)}>
+              رجوع
+            </button>
+          </form>
+        )}
+      </dialog>
+      <div className="toast" role="status">{message}</div>
+    </>
+  );
+}
+
+export const Go = ({ to, look = '', children }: { to: string; look?: string; children: ReactNode }) => (
+  <Link to={to} className={`btn ${look}`}>
+    {children}
+  </Link>
+);

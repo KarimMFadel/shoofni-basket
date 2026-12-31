@@ -1,0 +1,187 @@
+/**
+ * The backend's API. Paths, fields and allowed values come from schema.d.ts,
+ * which is generated from backend/openapi.yaml, so a change there that breaks
+ * the site fails `npm run check`. The app can't do this, because old versions of
+ * it stay on phones. The site is always as new as the server that sends it.
+ */
+import type { components, paths } from './schema';
+
+type Schemas = components['schemas'];
+type Method = 'get' | 'post' | 'put' | 'delete';
+type PathsWith<M extends Method> = {
+  [P in keyof paths]: paths[P][M] extends { responses: unknown } ? P : never;
+}[keyof paths];
+
+type Answer<O> = O extends { responses: { 200: { content: { 'application/json': infer B } } } } ? B : void;
+type Options<O> = (O extends { parameters: { path: infer P } } ? { path: P } : { path?: never }) &
+  (O extends { parameters: { query?: infer Q } } ? { query?: Q } : { query?: never }) &
+  (O extends { requestBody: { content: { 'application/json': infer B } } } ? { body: Omit<B, '$schema'> } : { body?: never });
+type Args<O> = Record<string, never> extends Options<O> ? [Options<O>?] : [Options<O>];
+
+/** An answer from the server that isn't a success. `code` is stable. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`${status} ${code}`);
+  }
+}
+
+/** The server could not be reached. */
+export class Offline extends Error {}
+
+async function call<M extends Method, P extends PathsWith<M>>(method: M, path: P, ...[options]: Args<paths[P][M]>) {
+  const { path: ids, query, body } = (options ?? {}) as { path?: object; query?: Record<string, string>; body?: unknown };
+  let url: string = path;
+  for (const [name, value] of Object.entries(ids ?? {})) url = url.replace(`{${name}}`, encodeURIComponent(String(value)));
+  if (query) url += `?${new URLSearchParams(query)}`;
+
+  let response: Response, text: string;
+  try {
+    response = await fetch(url, {
+      method: method.toUpperCase(),
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    });
+    text = await response.text();
+  } catch {
+    throw new Offline();
+  }
+  let answer: unknown;
+  try {
+    answer = text ? JSON.parse(text) : undefined;
+  } catch {
+    throw new Offline(); // Not our server: a proxy, or the login page of a public network.
+  }
+  if (!response.ok) throw new ApiError(response.status, (answer as { code?: string } | undefined)?.code ?? 'internal');
+  return answer as Answer<paths[P][M]>;
+}
+
+export type Meta = Schemas['Meta'];
+export type Me = Schemas['Me'];
+export type Mandate = Schemas['Mandate'];
+export type Notice = Schemas['Notification'];
+export type Player = Schemas['Player'];
+export type PlayerInput = Omit<Schemas['PlayerInput'], '$schema'>;
+export type Consent = Schemas['Consent'];
+export type ConsentText = Schemas['ConsentText'];
+export type ConsentKind = Schemas['GrantRequestBody']['kind'];
+export type Video = Schemas['Video'];
+export type VideoInput = Omit<Schemas['VideoInput'], '$schema'>;
+export type Moment = Schemas['Moment'];
+export type Upload = Schemas['Upload'];
+export type UploadPart = Schemas['UploadPart'];
+export type Need = Schemas['Need'];
+export type NeedInput = Omit<Schemas['NeedInput'], '$schema'>;
+/** The spec can't say "or null" about a named type, so these say it here. */
+export type Candidate = Omit<Schemas['Candidate'], 'response'> & { response: Schemas['Response'] | null };
+export type Invitation = Omit<Schemas['Invitation'], 'details' | 'confirmed_by' | 'player'> & {
+  player: Omit<Schemas['InvitedPlayer'], 'position'> & Pick<Player, 'position'>;
+  details: Schemas['InvitationDetails'] | null;
+  confirmed_by: Schemas['Officer'] | null;
+};
+export type Details = Omit<Schemas['InvitationDetails'], '$schema'>;
+export type Decision = Schemas['ResponseInput']['decision'];
+export type Club = Schemas['Club'];
+export type ClubInput = Omit<Schemas['ClubInput'], '$schema'>;
+export type MandateInput = Omit<Schemas['MandateRequestBody'], '$schema'>;
+export type AuditEntry = Schemas['AuditEntry'];
+export type Person = Schemas['Person'];
+export type VideoToReview = Schemas['VideoToReview'];
+
+const all = async <T>(list: Promise<T[] | null | void>) => (await list) ?? [];
+const invitation = async (answer: Promise<Schemas['Invitation']>) => (await answer) as Invitation;
+
+export const api = {
+  meta: () => call('get', '/v1/meta'),
+  /** Holds the code itself in development only. */
+  requestCode: async (phone: string) => (await call('post', '/v1/auth/code', { body: { phone } })).dev_code,
+  login: (phone: string, code: string) => call('post', '/v1/auth/login', { body: { phone, code, client: 'web' } }),
+  logout: (everywhere: boolean) => call('post', '/v1/auth/logout', { body: { everywhere } }),
+  me: () => call('get', '/v1/me'),
+  deleteMe: () => call('delete', '/v1/me'),
+  notices: () => all(call('get', '/v1/notifications')),
+  readNotices: () => call('post', '/v1/notifications/read'),
+
+  players: () => all(call('get', '/v1/players')),
+  player: (id: string) => call('get', '/v1/players/{id}', { path: { id } }),
+  createPlayer: (body: PlayerInput) => call('post', '/v1/players', { body }),
+  changePlayer: (id: string, body: PlayerInput) => call('put', '/v1/players/{id}', { path: { id }, body }),
+  deletePlayer: (id: string) => call('delete', '/v1/players/{id}', { path: { id } }),
+  submitPlayer: (id: string) => call('post', '/v1/players/{id}/submit', { path: { id } }),
+  consentTexts: () => all(call('get', '/v1/consent-texts')),
+  grantConsent: (id: string, kind: ConsentKind, version: number) =>
+    call('post', '/v1/players/{id}/consents', { path: { id }, body: { kind, version } }),
+  withdrawConsent: (id: string, kind: ConsentKind) => call('delete', '/v1/players/{id}/consents/{kind}', { path: { id, kind } }),
+
+  startVideo: (player: string, body: VideoInput) => call('post', '/v1/players/{id}/videos', { path: { id: player }, body }),
+  upload: (id: string) => call('get', '/v1/videos/{id}/upload', { path: { id } }),
+  completeVideo: (id: string) => call('post', '/v1/videos/{id}/complete', { path: { id } }),
+  deleteVideo: (id: string) => call('delete', '/v1/videos/{id}', { path: { id } }),
+  watchLink: async (id: string, quality: '480' | '720') =>
+    (await call('get', '/v1/videos/{id}/link', { path: { id }, query: { quality } })).url,
+
+  needs: () => all(call('get', '/v1/needs')),
+  createNeed: (body: NeedInput) => call('post', '/v1/needs', { body }),
+  closeNeed: (id: string) => call('post', '/v1/needs/{id}/close', { path: { id } }),
+  candidates: async (id: string) => (await all(call('get', '/v1/needs/{id}/players', { path: { id } }))) as Candidate[],
+  respond: (id: string, player_id: string, decision: Decision, note: string) =>
+    call('put', '/v1/needs/{id}/players/{player_id}/response', { path: { id, player_id }, body: { decision, note } }),
+
+  invitations: async () => (await all(call('get', '/v1/invitations'))) as Invitation[],
+  invitation: (id: string) => invitation(call('get', '/v1/invitations/{id}', { path: { id } })),
+  invite: (need_id: string, player_id: string, details: Details) =>
+    invitation(call('post', '/v1/invitations', { body: { need_id, player_id, ...details } })),
+  changeInvitation: (id: string, body: Details) => invitation(call('put', '/v1/invitations/{id}/details', { path: { id }, body })),
+  clubDecision: (i: Invitation, approve: boolean, reason = '') =>
+    invitation(call('post', '/v1/invitations/{id}/club-decision', { path: { id: i.id }, body: { revision: i.revision, approve, reason } })),
+  guardianDecision: (i: Invitation, accept: boolean, { reason = '', share_phone = false } = {}) =>
+    invitation(
+      call('post', '/v1/invitations/{id}/guardian-decision', {
+        path: { id: i.id },
+        body: { revision: i.revision, accept, share_phone, reason },
+      }),
+    ),
+  cancelInvitation: (id: string, reason: string) =>
+    invitation(call('post', '/v1/invitations/{id}/cancel', { path: { id }, body: { reason } })),
+
+  queue: async () => {
+    const { players, videos } = await call('get', '/v1/review/queue');
+    return { players: players ?? [], videos: videos ?? [] };
+  },
+  reviewPlayer: (id: string, approve: boolean, reason = '') =>
+    call('post', '/v1/review/players/{id}', { path: { id }, body: { approve, reason } }),
+  reviewVideo: (id: string, approve: boolean, reason = '') =>
+    call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
+  people: () => all(call('get', '/v1/review/people')),
+  createPerson: (name: string, phone: string) => call('post', '/v1/review/people', { body: { name, phone } }),
+  verifyPerson: (id: string) => call('post', '/v1/review/people/{id}/verify', { path: { id } }),
+  suspendPerson: (id: string) => call('post', '/v1/review/people/{id}/suspend', { path: { id } }),
+  unsuspendPerson: (id: string) => call('post', '/v1/review/people/{id}/unsuspend', { path: { id } }),
+  clubs: () => all(call('get', '/v1/review/clubs')),
+  createClub: (body: ClubInput) => call('post', '/v1/review/clubs', { body }),
+  createMandate: (body: MandateInput) => call('post', '/v1/review/mandates', { body }),
+  revokeMandate: (id: string) => call('post', '/v1/review/mandates/{id}/revoke', { path: { id } }),
+  history: (id: string) => all(call('get', '/v1/review/history/{id}', { path: { id } })),
+};
+
+export const live = (i: Invitation) => ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state);
+
+/** Whether the next step belongs to the signed-in person. */
+export const waitsForMe = (i: Invitation) =>
+  (i.state === 'awaiting_club' && i.as === 'officer') || (i.state === 'awaiting_guardian' && i.as === 'guardian');
+
+/** The yes that counts right now, if there is one. */
+export const consentOf = (p: Player, kind: ConsentKind): Consent | undefined =>
+  p.consents?.find((c) => c.kind === kind && !c.withdrawn_at && Date.parse(c.expires_at) > Date.now());
+
+export const playable = (v: Pick<Video, 'status'>) => v.status === 'in_review' || v.status === 'approved';
+
+/** Failed and refused clips don't use up the player's time. */
+export const counts = (v: Video) => v.status !== 'failed' && v.status !== 'rejected';
+
+/** Milliseconds of video this player may still add. */
+export const roomLeft = (p: Player, meta: Meta) =>
+  meta.max_player_seconds * 1000 - (p.videos ?? []).filter(counts).reduce((sum, v) => sum + v.duration_ms, 0);
