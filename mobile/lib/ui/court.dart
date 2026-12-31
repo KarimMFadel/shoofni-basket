@@ -13,18 +13,19 @@ const _spots = {
 };
 
 class _HalfCourt extends CustomPainter {
-  const _HalfCourt(this.position, this.second, {required this.detailed});
+  const _HalfCourt(this.look, this.position, this.second, {required this.detailed});
+  final Look look;
   final String? position, second;
   final bool detailed;
 
   @override
   void paint(Canvas canvas, Size s) {
     final w = s.width, h = s.height;
-    canvas.drawRect(Offset.zero & s, Paint()..color = Court.floor);
+    canvas.drawRect(Offset.zero & s, Paint()..color = look.court);
     final key = Rect.fromLTWH(w * .335, 0, w * .33, h * .41);
-    canvas.drawRect(key, Paint()..color = Court.deep);
+    canvas.drawRect(key, Paint()..color = look.courtKey);
     final line = Paint()
-      ..color = Colors.white.withValues(alpha: .85)
+      ..color = look.courtLine
       ..style = PaintingStyle.stroke
       ..strokeWidth = w * .013;
     canvas.drawRect(key, line);
@@ -42,19 +43,19 @@ class _HalfCourt extends CustomPainter {
     for (final MapEntry(:key, value: spot) in _spots.entries) {
       final at = Offset(spot.dx * w, spot.dy * h), r = w * (detailed ? .062 : .1);
       if (key == position) {
-        canvas.drawCircle(at, r * 1.35, Paint()..color = Colors.white);
-        canvas.drawCircle(at, r * 1.05, Paint()..color = Court.ball);
+        canvas.drawCircle(at, r * 1.35, Paint()..color = look.ink);
+        canvas.drawCircle(at, r * 1.05, Paint()..shader = look.heat.createShader(Rect.fromCircle(center: at, radius: r * 1.05)));
       } else if (key == second) {
         canvas.drawCircle(at, r, line..strokeWidth = w * .03);
         line.strokeWidth = w * .013;
       } else if (detailed) {
-        canvas.drawCircle(at, r, Paint()..color = Colors.white.withValues(alpha: .9));
+        canvas.drawCircle(at, r, Paint()..color = look.border);
       }
     }
   }
 
   @override
-  bool shouldRepaint(_HalfCourt old) => old.position != position || old.second != second;
+  bool shouldRepaint(_HalfCourt old) => old.position != position || old.second != second || old.look != look;
 }
 
 /// A small court with the ball where this player plays.
@@ -69,7 +70,7 @@ class CourtBadge extends StatelessWidget {
         label: positions[position],
         child: ClipRRect(
           borderRadius: BorderRadius.circular(size * .14),
-          child: CustomPaint(size: Size(size, size * .94), painter: _HalfCourt(position, second, detailed: false)),
+          child: CustomPaint(size: Size(size, size * .94), painter: _HalfCourt(context.look, position, second, detailed: false)),
         ),
       );
 }
@@ -88,7 +89,7 @@ class CourtPicker extends StatelessWidget {
           child: LayoutBuilder(builder: (context, box) {
             final w = box.maxWidth, h = box.maxHeight;
             return Stack(children: [
-              Positioned.fill(child: CustomPaint(painter: _HalfCourt(value, null, detailed: true))),
+              Positioned.fill(child: CustomPaint(painter: _HalfCourt(context.look, value, null, detailed: true))),
               for (final MapEntry(:key, value: spot) in _spots.entries)
                 Positioned(
                   left: spot.dx * w - 56,
@@ -108,10 +109,10 @@ class CourtPicker extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           decoration: BoxDecoration(
-                              color: Court.deep.withValues(alpha: .82), borderRadius: Round.tag),
+                              color: context.look.card.withValues(alpha: .88), borderRadius: Round.tag),
                           child: Text(positions[key]!,
                               maxLines: 1,
-                              style: tagText.copyWith(color: Colors.white, fontWeight: key == value ? FontWeight.w600 : FontWeight.w400)),
+                              style: tagText.copyWith(color: context.look.ink, fontWeight: key == value ? FontWeight.w600 : FontWeight.w400)),
                         ),
                       ),
                     ),

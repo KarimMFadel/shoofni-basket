@@ -191,7 +191,7 @@ class _AddClipState extends State<AddClip> {
                         for (final m in _moments)
                           InputChip(
                               label: Text('${moments[m.kind]} ${minutes(m.at)}'),
-                              backgroundColor: Court.paint,
+                              backgroundColor: context.look.tint,
                               deleteButtonTooltipMessage: 'شيل',
                               onDeleted: () => setState(() => _moments.remove(m))),
                       ]),

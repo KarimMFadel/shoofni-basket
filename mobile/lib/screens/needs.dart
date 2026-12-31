@@ -4,7 +4,6 @@ import '../data/api.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
 import '../ui/court.dart';
-import '../ui/theme.dart';
 import 'candidate.dart';
 import 'players.dart';
 
@@ -217,4 +216,3 @@ const decisionIcons = {
   'save': Icons.bookmark_border,
   'decline': Icons.close,
 };
-const decisionColors = {'trial': Court.ball, 'question': Court.floor, 'save': Court.floor, 'decline': Court.bad};

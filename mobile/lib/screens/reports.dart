@@ -175,7 +175,7 @@ class _BlockScreenState extends State<BlockScreen> {
                     context.say('اتعمل الحظر. تقدر تشيله في أي وقت من حسابك.');
                     Navigator.pop(context);
                   },
-            color: Court.bad),
+            color: context.look.bad),
         children: [
           const Text(_whatBlockDoes),
           Box(children: [

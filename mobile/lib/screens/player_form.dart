@@ -141,7 +141,7 @@ class _PlayerFormState extends State<PlayerForm> {
                           _position = v;
                           _missing = null;
                         })),
-                if (_missing != null) Text(_missing!, style: const TextStyle(color: Court.bad)),
+                if (_missing != null) Text(_missing!, style: TextStyle(color: context.look.bad)),
                 Pick(
                     label: 'مركز تاني',
                     optional: true,

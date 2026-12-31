@@ -71,7 +71,7 @@ class _SignInState extends State<SignIn> {
                   Text(what, style: context.text.bodySmall),
                 ]),
               ),
-              const Icon(Icons.chevron_right, color: Court.quiet),
+              Icon(Icons.chevron_right, color: context.look.quiet),
             ]),
           ]),
       ];

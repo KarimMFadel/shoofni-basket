@@ -166,7 +166,7 @@ class _InvitationViewState extends State<_InvitationView> {
           }, main: false),
         if (i.live && !i.waitsForMe)
           ActionButton('الغي الدعوة',
-              () => _no('تلغي الدعوة؟', (api, why) => api.cancelInvitation(i.id, why), yes: 'الغي الدعوة'), main: false, color: Court.bad),
+              () => _no('تلغي الدعوة؟', (api, why) => api.cancelInvitation(i.id, why), yes: 'الغي الدعوة'), main: false, color: context.look.bad),
         Column(children: [
           for (final (label, screen) in [
             ('بلّغ عن مشكلة', ReportScreen.invitation(i)),
@@ -177,7 +177,7 @@ class _InvitationViewState extends State<_InvitationView> {
                   await context.open<void>(screen);
                   await widget.reload();
                 },
-                style: TextButton.styleFrom(foregroundColor: Court.bad),
+                style: TextButton.styleFrom(foregroundColor: context.look.bad),
                 child: Text(label)),
         ]),
       ],
@@ -209,8 +209,8 @@ class _Steps extends StatelessWidget {
                   Tone.bad => Icons.cancel,
                   Tone.quiet => Icons.circle_outlined,
                 },
-                color: switch (tone) { Tone.good => Court.good, Tone.wait => Court.wait, Tone.bad => Court.bad, Tone.quiet => const Color(0xFFAFBBD0) }),
-            Text(name, style: context.text.bodySmall!.copyWith(color: Court.ink)),
+                color: switch (tone) { Tone.good => context.look.good, Tone.wait => context.look.wait, Tone.bad => context.look.bad, Tone.quiet => context.look.border }),
+            Text(name, style: context.text.bodySmall!.copyWith(color: context.look.ink)),
           ]),
         );
     return Row(children: [step('المدرب دعا', Tone.good), step('النادي', club), step('ولي الأمر', guardian)]);

@@ -140,7 +140,7 @@ class _PlayerViewState extends State<_PlayerView> {
               facts: [years(ageOn(p.birthDate, DateTime.now())), height(p.heightCm)],
               tag: Tag(playerStatuses[p.status] ?? p.status, tone: playerTone(p.status))),
           if (p.status == 'rejected' && p.reviewNote.isNotEmpty)
-            Text('المراجع كتب: ${p.reviewNote}', style: const TextStyle(color: Court.bad)),
+            Text('المراجع كتب: ${p.reviewNote}', style: TextStyle(color: context.look.bad)),
           if (p.status == 'draft')
             const Text('المدربين مش شايفين البطاقة لسه. راجعها، وضيف فيديو لو عندك، وابعتها.'),
         ]),
@@ -152,7 +152,7 @@ class _PlayerViewState extends State<_PlayerView> {
                 value: (used.inMilliseconds / 1000 / meta.maxSeconds).clamp(0, 1),
                 minHeight: 6,
                 borderRadius: Round.bar,
-                backgroundColor: Court.paint),
+                backgroundColor: context.look.tint),
             if (p.videos.isEmpty)
               Text('لحد ${ar(meta.maxClips)} فيديوهات، مجموعهم ${minutes(Duration(seconds: meta.maxSeconds))} دقيقة. '
                   'أحسن فيديو من ماتش، ورقم القميص باين.'),
@@ -192,11 +192,11 @@ class _PlayerViewState extends State<_PlayerView> {
                         if (context.mounted) context.say(errorText(e));
                       }
                     },
-                    style: TextButton.styleFrom(foregroundColor: Court.bad),
+                    style: TextButton.styleFrom(foregroundColor: context.look.bad),
                     child: const Text('اسحب')),
             ]),
         ]),
-        ActionButton('امسح البطاقة', _delete, main: false, color: Court.bad),
+        ActionButton('امسح البطاقة', _delete, main: false, color: context.look.bad),
       ],
     );
   }
@@ -272,14 +272,14 @@ class _ClipRow extends StatelessWidget {
             if (sending && up != null && up.failure == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: LinearProgressIndicator(value: up.progress, minHeight: 6, borderRadius: Round.bar, backgroundColor: Court.paint),
+                child: LinearProgressIndicator(value: up.progress, minHeight: 6, borderRadius: Round.bar, backgroundColor: context.look.tint),
               ),
             Text(note, style: context.text.bodySmall),
           ]),
         ),
         IconButton(
           tooltip: 'امسح الفيديو',
-          icon: const Icon(Icons.delete_outline, color: Court.quiet),
+          icon: Icon(Icons.delete_outline, color: context.look.quiet),
           onPressed: () async {
             if (!await sure(context, title: 'تمسح الفيديو؟', body: 'هيتمسح من عندنا نهائي.', yes: 'امسح') || !context.mounted) return;
             final uploads = context.session.uploads;

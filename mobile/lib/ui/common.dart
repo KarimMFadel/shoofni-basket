@@ -137,7 +137,7 @@ class _ActionButtonState extends State<ActionButton> {
         ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
         : Text(widget.label, textAlign: TextAlign.center);
     return widget.main
-        ? FilledButton(onPressed: press, style: FilledButton.styleFrom(backgroundColor: widget.color), child: child)
+        ? FilledButton(onPressed: press, style: widget.color == null ? null : danger(context), child: child)
         : OutlinedButton(onPressed: press, style: OutlinedButton.styleFrom(foregroundColor: widget.color), child: child);
   }
 }
@@ -152,10 +152,10 @@ class Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (front, back) = switch (tone) {
-      Tone.quiet => (Court.deep, Court.paint),
-      Tone.good => (Court.good, Court.goodBack),
-      Tone.wait => (Court.wait, Court.waitBack),
-      Tone.bad => (Court.bad, Court.badBack),
+      Tone.quiet => (context.look.onTint, context.look.tint),
+      Tone.good => (context.look.good, context.look.goodBack),
+      Tone.wait => (context.look.wait, context.look.waitBack),
+      Tone.bad => (context.look.bad, context.look.badBack),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
@@ -211,7 +211,7 @@ class Fact extends StatelessWidget {
   Widget build(BuildContext context) => value == null || value!.isEmpty
       ? const SizedBox.shrink()
       : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 116, child: Text(name, style: context.text.bodyMedium!.copyWith(color: Court.quiet))),
+          SizedBox(width: 116, child: Text(name, style: context.text.bodyMedium!.copyWith(color: context.look.quiet))),
           Expanded(child: Text(value!, style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600))),
         ]);
 }
@@ -237,8 +237,8 @@ class Screen extends StatelessWidget {
         ),
         if (bottom != null)
           Material(
-            color: Colors.white,
-            shape: const Border(top: BorderSide(color: Court.line)),
+            color: context.look.card,
+            shape: Border(top: BorderSide(color: context.look.line)),
             child: SafeArea(
               top: false,
               child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: SizedBox(width: double.infinity, child: bottom)),
@@ -258,7 +258,7 @@ Future<bool> sure(BuildContext context, {required String title, required String 
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
           FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(backgroundColor: Court.bad),
+              style: danger(context),
               child: Text(yes)),
         ],
       ),
@@ -339,7 +339,7 @@ class Pick extends StatelessWidget {
               onSelected: (on) => onChanged(on ? key : (optional ? null : key)),
             ),
         ]),
-        if (error != null) Text(error!, style: context.text.bodySmall!.copyWith(color: Court.bad)),
+        if (error != null) Text(error!, style: context.text.bodySmall!.copyWith(color: context.look.bad)),
       ]);
 }
 

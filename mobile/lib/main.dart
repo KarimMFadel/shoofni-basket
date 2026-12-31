@@ -11,12 +11,14 @@ import 'data/uploads.dart';
 import 'screens/home.dart';
 import 'screens/sign_in.dart';
 import 'ui/common.dart';
+import 'ui/mode.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await initializeDateFormatting('ar_EG');
+  await mode.load();
   final Session session;
   if (apiUrl.isEmpty) {
     final backend = DemoBackend();
@@ -59,13 +61,16 @@ class _ScoutingAppState extends State<ScoutingApp> {
   Widget build(BuildContext context) => SessionScope(
         session: widget.session,
         child: ListenableBuilder(
-          listenable: widget.session,
+          listenable: Listenable.merge([widget.session, mode]),
           // A new key drops every open screen when someone signs in or out.
           builder: (context, _) => MaterialApp(
             key: ValueKey((widget.session.stage, widget.session.me?.id)),
             title: appName,
             debugShowCheckedModeBanner: false,
-            theme: theme(),
+            theme: theme(Look.light),
+            darkTheme: theme(Look.dark),
+            themeMode: mode.value,
+            builder: (context, child) => AnnotatedRegion(value: overlay(context.look), child: child!),
             locale: const Locale('ar', 'EG'),
             supportedLocales: const [Locale('ar', 'EG')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,

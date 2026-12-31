@@ -13,6 +13,7 @@ import 'package:scouting/data/demo.dart';
 import 'package:scouting/data/media.dart';
 import 'package:scouting/data/session.dart';
 import 'package:scouting/main.dart';
+import 'package:scouting/ui/mode.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 /// Real letters in test pictures instead of grey boxes.
@@ -78,6 +79,7 @@ Future<Session> openApp(WidgetTester t, {Size size = const Size(360, 740)}) asyn
   t.view.physicalSize = size * 2;
   t.view.devicePixelRatio = 2;
   addTearDown(t.view.reset);
+  mode.value = Platform.environment['MODE'] == 'light' ? ThemeMode.light : ThemeMode.dark;
   player = FakePlayer();
   VideoPlayerPlatform.instance = player;
   await t.runAsync(() async {
@@ -130,7 +132,7 @@ extension Hands on WidgetTester {
   }
 }
 
-/// Set SHOTS=folder to keep pictures of the screens.
+/// Set SHOTS=folder to keep pictures of the screens, and MODE=light for the light ones.
 final _shots = Platform.environment['SHOTS'];
 
 Future<void> shot(WidgetTester t, String name) async {

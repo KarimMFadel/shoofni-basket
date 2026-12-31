@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/labels.dart';
 import '../data/session.dart';
 import '../ui/common.dart';
+import '../ui/mode.dart';
 import '../ui/theme.dart';
 import 'reports.dart';
 
@@ -30,6 +31,7 @@ class AccountScreen extends StatelessWidget {
         if (me.isReviewer)
           const Box(title: 'المراجعة', children: [Text('مراجعة البطاقات والفيديوهات هتبقى من الموقع.')]),
         OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: const Text('بلاغاتي والحظر')),
+        Box(children: [Pick(label: 'شكل التطبيق', options: modes, value: mode.value.name, onChanged: (v) => mode.choose(v!))]),
         const SizedBox(height: 8),
         ActionButton('خروج', session.signOut, main: false),
         if (!session.demo) ...[
@@ -40,7 +42,7 @@ class AccountScreen extends StatelessWidget {
                 body: 'هنمسح حسابك وبطاقات اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
                 yes: 'امسح كل حاجة');
             if (yes) await session.deleteAccount();
-          }, main: false, color: Court.bad),
+          }, main: false, color: context.look.bad),
         ],
         Text('نسخة ${ar(appVersion)}', style: context.text.bodySmall, textAlign: TextAlign.center),
       ]),

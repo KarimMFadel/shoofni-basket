@@ -90,7 +90,7 @@ class _WatchState extends State<Watch> {
           Wrap(spacing: 8, runSpacing: 4, children: [
             for (final m in widget.video.moments)
               ActionChip(
-                avatar: const Icon(Icons.play_arrow, size: 18, color: Court.ball),
+                avatar: Icon(Icons.play_arrow, size: 18, color: context.look.accent),
                 label: Text('${moments[m.kind] ?? m.kind} ${minutes(m.at)}'),
                 onPressed: _player == null
                     ? null
@@ -139,7 +139,7 @@ class PlayerFrame extends StatelessWidget {
       return AspectRatio(
         aspectRatio: 16 / 9,
         child: Container(
-          decoration: BoxDecoration(color: Court.ink, borderRadius: Round.control),
+          decoration: BoxDecoration(color: Colors.black, borderRadius: Round.control),
           alignment: Alignment.center,
           child: error == null
               ? const CircularProgressIndicator(color: Colors.white)
@@ -161,7 +161,7 @@ class PlayerFrame extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .5),
               child: ColoredBox(
-                color: Court.ink,
+                color: Colors.black,
                 child: Center(
                   heightFactor: 1,
                   child: AspectRatio(
@@ -174,7 +174,7 @@ class PlayerFrame extends StatelessWidget {
                         child: Stack(alignment: Alignment.center, children: [
                           VideoPlayer(p),
                           if (!v.isPlaying)
-                            const CircleAvatar(radius: 30, backgroundColor: Court.ball, child: Icon(Icons.play_arrow, size: 36, color: Colors.white)),
+                            CircleAvatar(radius: 30, backgroundColor: context.look.accent, child: Icon(Icons.play_arrow, size: 36, color: Colors.white)),
                         ]),
                       ),
                     ),

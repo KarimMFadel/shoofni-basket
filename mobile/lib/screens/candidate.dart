@@ -78,9 +78,9 @@ class _CandidateScreenState extends State<CandidateScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
                     decoration: BoxDecoration(
-                        color: _decision == key ? Court.paint : null, borderRadius: Round.chip),
+                        color: _decision == key ? context.look.tint : null, borderRadius: Round.chip),
                     child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                      Icon(decisionIcons[key], color: decisionColors[key]),
+                      Icon(decisionIcons[key], color: key == 'decline' ? context.look.bad : context.look.accent),
                       Text(value, textAlign: TextAlign.center, style: tagText.copyWith(fontSize: 12, height: 1.3)),
                     ]),
                   ),
@@ -117,7 +117,7 @@ class _CandidateScreenState extends State<CandidateScreen> {
           ]),
           TextButton(
               onPressed: () => context.open<void>(ReportScreen.card(c.id)),
-              style: TextButton.styleFrom(foregroundColor: Court.bad),
+              style: TextButton.styleFrom(foregroundColor: context.look.bad),
               child: const Text('بلّغ عن البطاقة')),
           if (c.synthetic) Text('لاعب وهمي للتجربة، مش شخص حقيقي.', style: context.text.bodySmall),
         ],

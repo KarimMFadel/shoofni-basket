@@ -54,7 +54,7 @@ class _HomeState extends State<Home> {
         actions: [
           IconButton(
             tooltip: 'الإشعارات',
-            icon: Badge(isLabelVisible: _unread, backgroundColor: Court.ball, child: const Icon(Icons.notifications_none)),
+            icon: Badge(isLabelVisible: _unread, backgroundColor: context.look.accent, child: Icon(Icons.notifications_none)),
             onPressed: () async {
               await context.open<void>(const NoticesScreen());
               await _checkNotices();
@@ -95,7 +95,7 @@ class NoticesScreen extends StatelessWidget {
                       Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
-                          child: CircleAvatar(radius: 4, backgroundColor: n.read_ ? Court.line : Court.ball),
+                          child: CircleAvatar(radius: 4, backgroundColor: n.read_ ? context.look.line : context.look.accent),
                         ),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
