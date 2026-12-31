@@ -5,7 +5,7 @@ export interface Clip {
   clip: Blob;
 }
 
-const done = <T,>(request: IDBRequest<T>) =>
+const done = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);

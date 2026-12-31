@@ -14,19 +14,23 @@ export const Face = ({ of }: { of: Player['category'] }) => (
 );
 
 type Position = Player['position'];
-/** Where each position stands on the half court below, and its usual number. */
+/** Where each position stands on the half court below, as in the app, and its usual number. The court never turns with the language. */
 const spots: Record<Position, [x: number, y: number, number: number]> = {
   point_guard: [150, 208, 1],
-  shooting_guard: [52, 158, 2],
-  small_forward: [248, 158, 3],
-  power_forward: [92, 78, 4],
-  center: [206, 58, 5],
+  shooting_guard: [248, 158, 2],
+  small_forward: [52, 158, 3],
+  power_forward: [208, 78, 4],
+  center: [94, 58, 5],
 };
 
 function Floor({ at }: { at?: Position }) {
   const [x, y, number] = at ? spots[at] : [0, 0, 0];
   return (
-    <svg className="court" viewBox="0 0 300 250" {...(at ? { role: 'img', 'aria-label': t(`المكان في الملعب: ${positions[at]}`, `Place on the court: ${positions[at]}`) } : { 'aria-hidden': true })}>
+    <svg
+      className="court"
+      viewBox="0 0 300 250"
+      {...(at ? { role: 'img', 'aria-label': t(`المكان في الملعب: ${positions[at]}`, `Place on the court: ${positions[at]}`) } : { 'aria-hidden': true })}
+    >
       <rect className="floor" width="300" height="250" rx="10" />
       <rect className="key" x="101" y="1" width="98" height="115" />
       <path

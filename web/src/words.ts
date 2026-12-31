@@ -8,6 +8,9 @@ export { siteName } from './name';
 export type Tone = 'quiet' | 'good' | 'wait' | 'bad';
 export type Words = Readonly<Record<string, string>>;
 
+/** Arabic words differ for a girl and a boy. */
+export const by = (category: Player['category'], boy: string, girl: string) => (category === 'girls' ? girl : boy);
+
 export const modes = { device: t('زي الجهاز', 'Same as device'), dark: t('غامق', 'Dark'), light: t('فاتح', 'Light') } as const;
 
 export const positions = {
@@ -19,7 +22,9 @@ export const positions = {
 } as const;
 export const categories = { boys: t('بنين', 'Boys'), girls: t('بنات', 'Girls') } as const;
 export const registrations = { free: t('حر', 'Free agent'), registered: t('مقيّد', 'Registered'), unsure: t('مش متأكد', 'Not sure') } as const;
-export const hands = { right: t('اليمين', 'Right'), left: t('الشمال', 'Left'), both: t('الاتنين', 'Both') } as const;
+export const registrationName = (p: Pick<Player, 'registration' | 'category'>) =>
+  t(by(p.category, registrations[p.registration], { free: 'حرة', registered: 'مقيّدة', unsure: 'مش متأكد' }[p.registration]), registrations[p.registration]);
+export const hands = { right: t('اليمين', 'Right'), left: t('الشمال', 'Left'), both: t('الإيدين', 'Both') } as const;
 export const sources = {
   player: t('كلام اللاعب', 'The player'),
   former_coach: t('مدرب سابق', 'A former coach'),
@@ -47,6 +52,9 @@ export const decisions: Record<Decision, string> = {
   save: t('أحفظه لبعدين', 'Save for later'),
   decline: t('مش مناسب', 'Not a fit'),
 };
+/** The same about a girl. */
+const aboutHer: Record<Decision, string> = { trial: 'أشوفها في تمرينة', question: 'محتاج معلومة', save: 'أحفظها لبعدين', decline: 'مش مناسبة' };
+export const decisionName = (d: Decision, category: Player['category']) => t(by(category, decisions[d], aboutHer[d]), decisions[d]);
 export const decisionTones: Record<Decision, Tone> = { trial: 'good', question: 'wait', save: 'quiet', decline: 'bad' };
 export const playerStatuses: Record<Player['status'], string> = {
   draft: t('لسه ما اتبعتش', 'Not sent yet'),
@@ -81,7 +89,7 @@ export const invitationTones: Record<Invitation['state'], Tone> = {
 };
 export const consentTitles = {
   show_profile: t('عرض الكارت والفيديو', 'Showing the card and videos'),
-  ask_previous_club: t('السؤال عنه في ناديه السابق', 'Asking the previous club'),
+  ask_previous_club: t('السؤال في النادي السابق', 'Asking the previous club'),
 } as const;
 export const mandateKinds: Record<Mandate['kind'], string> = { coach: t('مدرب', 'Coach'), officer: t('إداري', 'Club officer') };
 export const reportAbout: Record<ReportAbout, string> = {

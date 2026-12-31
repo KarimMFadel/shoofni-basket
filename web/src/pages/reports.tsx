@@ -22,7 +22,10 @@ const Danger = () => (
   </Note>
 );
 
-const reported = t('البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.', "Only the reviewer gets the report. Whoever you report won't know there is a report or who sent it.");
+const reported = t(
+  'البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.',
+  "Only the reviewer gets the report. Whoever you report won't know there is a report or who sent it.",
+);
 
 interface FormProps {
   abouts: ReportAbout[];
@@ -35,12 +38,17 @@ interface FormProps {
 
 function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
   const [about, setAbout] = useState<ReportAbout | undefined>(abouts.length === 1 ? abouts[0] : undefined);
-  const [reason, setReason] = useState<ReportReason>(), [note, setNote] = useState(''), [block, setBlock] = useState<Block['who']>();
-  const [tried, setTried] = useState(false), [sent, setSent] = useState(false);
+  const [reason, setReason] = useState<ReportReason>(),
+    [note, setNote] = useState(''),
+    [block, setBlock] = useState<Block['who']>();
+  const [tried, setTried] = useState(false),
+    [sent, setSent] = useState(false);
   if (sent)
     return (
       <Page title={t('البلاغ وصل', 'Report received')} back={back}>
-        <p>{t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته.', "The reviewer will read it, and you'll get a notification when they finish.")} {reported}</p>
+        <p>
+          {t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته.', "The reviewer will read it, and you'll get a notification when they finish.")} {reported}
+        </p>
         {block && <p>{t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'The block is on too, and the open invitations with them are cancelled.')}</p>}
         <Danger />
         <Go to="/reports">{t('بلاغاتي والحظر', 'My reports and blocks')}</Go>
@@ -68,10 +76,30 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
         {(busy) => (
           <>
             {abouts.length > 1 && (
-              <Pick label={t('البلاغ عن إيه', 'What is the report about')} options={Object.fromEntries(abouts.map((a) => [a, reportAbout[a]]))} value={about} onChange={(a) => setAbout(a as ReportAbout)} error={shown.about} />
+              <Pick
+                label={t('البلاغ عن إيه', 'What is the report about')}
+                options={Object.fromEntries(abouts.map((a) => [a, reportAbout[a]]))}
+                value={about}
+                onChange={(a) => setAbout(a as ReportAbout)}
+                error={shown.about}
+              />
             )}
-            <Pick label={t('السبب', 'Reason')} options={Object.fromEntries(reasons.map((r) => [r, reportReasons[r]]))} value={reason} onChange={(r) => setReason(r as ReportReason)} error={shown.reason} />
-            <Field label={reason === 'other' ? t('إيه اللي حصل', 'What happened') : t('إيه اللي حصل (اختياري)', 'What happened (optional)')} lines={4} maxLength={1000} hint={t('اكتب اللي شفته أو اتقالك، وإمتى', 'Write what you saw or were told, and when')} value={note} onChange={setNote} error={shown.note} />
+            <Pick
+              label={t('السبب', 'Reason')}
+              options={Object.fromEntries(reasons.map((r) => [r, reportReasons[r]]))}
+              value={reason}
+              onChange={(r) => setReason(r as ReportReason)}
+              error={shown.reason}
+            />
+            <Field
+              label={reason === 'other' ? t('إيه اللي حصل', 'What happened') : t('إيه اللي حصل (اختياري)', 'What happened (optional)')}
+              lines={4}
+              maxLength={1000}
+              hint={t('اكتب اللي شفته أو اتقالك، وإمتى', 'Write what you saw or were told, and when')}
+              value={note}
+              onChange={setNote}
+              error={shown.note}
+            />
             {mayBlock && (
               <>
                 <Pick label={t('وتحظر كمان؟', 'Block them too?')} optional options={blockWho} value={block} onChange={setBlock} />
@@ -86,11 +114,15 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
   );
 }
 
-const whatBlockDoes = t('الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.', 'A block cancels the open invitations with them, and stops them seeing your players or inviting them again. They only see that the invitation was cancelled.');
+const whatBlockDoes = t(
+  'الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.',
+  'A block cancels the open invitations with them, and stops them seeing your players or inviting them again. They only see that the invitation was cancelled.',
+);
 
 /** From an invitation: any side about the others, and the guardian may block. */
 export function ReportInvitation() {
-  const i = useLoaderData<Invitation>(), back = `/invitations/${i.id}`;
+  const i = useLoaderData<Invitation>(),
+    back = `/invitations/${i.id}`;
   // The club's officer is only known after answering.
   const sides: ReportAbout[] = ['coach', ...(i.confirmed_by ? (['officer'] as const) : []), 'guardian'];
   const abouts: ReportAbout[] = [...sides.filter((side) => side !== i.as), 'invitation'];
@@ -106,8 +138,11 @@ export function ReportInvitation() {
 }
 
 export function BlockFromInvitation() {
-  const i = useLoaderData<Invitation>(), back = `/invitations/${i.id}`;
-  const [who, setWho] = useState<Block['who']>(), [tried, setTried] = useState(false), [done, setDone] = useState(false);
+  const i = useLoaderData<Invitation>(),
+    back = `/invitations/${i.id}`;
+  const [who, setWho] = useState<Block['who']>(),
+    [tried, setTried] = useState(false),
+    [done, setDone] = useState(false);
   if (done)
     return (
       <Page title={t('اتعمل الحظر', 'Blocked')} back="/invitations">
@@ -128,7 +163,13 @@ export function BlockFromInvitation() {
       >
         {(busy) => (
           <>
-            <Pick label={t('تحظر مين', 'Block whom')} options={{ coach: t(`المدرب ${i.coach_name}`, `Coach ${i.coach_name}`), club: t(`${i.club.name} وكل مدربينه`, `${i.club.name} and all its coaches`) }} value={who} onChange={setWho} error={tried && !who && t('اختار تحظر مين', 'Choose whom to block')} />
+            <Pick
+              label={t('تحظر مين', 'Block whom')}
+              options={{ coach: t(`المدرب ${i.coach_name}`, `Coach ${i.coach_name}`), club: t(`${i.club.name} وكل مدربينه`, `${i.club.name} and all its coaches`) }}
+              value={who}
+              onChange={setWho}
+              error={tried && !who && t('اختار تحظر مين', 'Choose whom to block')}
+            />
             <Submit busy={busy}>{t('احظر', 'Block')}</Submit>
           </>
         )}
@@ -140,12 +181,14 @@ export function BlockFromInvitation() {
 
 /** From a player's card, for a coach who doubts it. */
 export function ReportCard() {
-  const { id, player } = useParams(), back = `/needs/${id}/players/${player}`;
+  const { id, player } = useParams(),
+    back = `/needs/${id}/players/${player}`;
   return <ReportForm abouts={['player_card']} reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']} target={{ player_id: player }} back={back} />;
 }
 
 export function MyReports() {
-  const { reports, blocks } = useLoaderData<{ reports: MyReport[]; blocks: Block[] }>(), { revalidate } = useRevalidator();
+  const { reports, blocks } = useLoaderData<{ reports: MyReport[]; blocks: Block[] }>(),
+    { revalidate } = useRevalidator();
   return (
     <Page title={t('بلاغاتي والحظر', 'My reports and blocks')} back="/account">
       {!reports.length && !blocks.length && (
@@ -155,9 +198,14 @@ export function MyReports() {
       )}
       {!!reports.length && <h2>{t('بلاغاتي', 'My reports')}</h2>}
       {reports.map((r) => (
-        <Box key={r.id} title={reportReasons[r.reason]} end={<Tag tone={r.status === 'open' ? 'wait' : 'good'}>{r.status === 'open' ? t('عند المراجع', 'In review') : t('اتقفل', 'Closed')}</Tag>}>
+        <Box
+          key={r.id}
+          title={reportReasons[r.reason]}
+          end={<Tag tone={r.status === 'open' ? 'wait' : 'good'}>{r.status === 'open' ? t('عند المراجع', 'In review') : t('اتقفل', 'Closed')}</Tag>}
+        >
           <p className="quiet">
-            {reportAbout[r.about]}{t('،', ',')} {dayAndTime(r.created_at)}
+            {reportAbout[r.about]}
+            {t('،', ',')} {dayAndTime(r.created_at)}
           </p>
         </Box>
       ))}
@@ -167,7 +215,14 @@ export function MyReports() {
           <Act
             aria-label={t(`شيل الحظر عن ${b.name}`, `Unblock ${b.name}`)}
             does={async () => {
-              if (!(await sure(t(`تشيل الحظر عن ${b.name}؟`, `Unblock ${b.name}?`), t('هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.', "They'll be able to see your published cards and send invitations again."), t('شيل الحظر', 'Unblock')))) return;
+              if (
+                !(await sure(
+                  t(`تشيل الحظر عن ${b.name}؟`, `Unblock ${b.name}?`),
+                  t('هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.', "They'll be able to see your published cards and send invitations again."),
+                  t('شيل الحظر', 'Unblock'),
+                ))
+              )
+                return;
               await api.unblock(b.id);
               await revalidate();
             }}

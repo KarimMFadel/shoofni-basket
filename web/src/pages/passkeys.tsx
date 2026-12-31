@@ -12,19 +12,29 @@ const why = t('المراجع بيشوف بيانات كل اللاعيبة، ف
 
 /** Between the phone code and the reviewer's pages. */
 export function SecondStep() {
-  const me = useSession().me!, { revalidate } = useRevalidator(), [query] = useSearchParams();
+  const me = useSession().me!,
+    { revalidate } = useRevalidator(),
+    [query] = useSearchParams();
   const [lost, setLost] = useState(false);
   if (me.reviewer_step !== 'enrol' && me.reviewer_step !== 'verify') return <Navigate to={safeNext(query.get('next'))} replace />;
   if (me.reviewer_step === 'enrol')
     return (
       <Page title={t('مفتاح الدخول', 'Passkey')} back="/account">
-        <p>{why} {t('اعمل مفتاح دخول على الجهاز ده، وبعد كده هتدخل ببصمتك أو وشّك أو قفل الجهاز.', "Make a passkey on this device, and after that you'll sign in with your fingerprint, face or screen lock.")}</p>
+        <p>
+          {why}{' '}
+          {t(
+            'اعمل مفتاح دخول على الجهاز ده، وبعد كده هتدخل ببصمتك أو وشّك أو قفل الجهاز.',
+            "Make a passkey on this device, and after that you'll sign in with your fingerprint, face or screen lock.",
+          )}
+        </p>
         <AddPasskey done={revalidate} />
       </Page>
     );
   return (
     <Page title={t('خطوة كمان', 'One more step')} back="/account">
-      <p>{why} {t('استخدم مفتاح الدخول بتاعك.', 'Use your passkey.')}</p>
+      <p>
+        {why} {t('استخدم مفتاح الدخول بتاعك.', 'Use your passkey.')}
+      </p>
       <Act
         look="main"
         does={async () => {
@@ -34,7 +44,9 @@ export function SecondStep() {
       >
         {t('ادخل بمفتاح الدخول', 'Sign in with the passkey')}
       </Act>
-      <p className="quiet">{t('لو المفتاح على موبايل تاني، المتصفح هيعرض عليك تستخدمه من هناك.', 'If the passkey is on another phone, the browser will offer to use it from there.')}</p>
+      <p className="quiet">
+        {t('لو المفتاح على موبايل تاني، المتصفح هيعرض عليك تستخدمه من هناك.', 'If the passkey is on another phone, the browser will offer to use it from there.')}
+      </p>
       {lost ? (
         <Box title={t('مفتاح جديد', 'New passkey')}>
           <AddPasskey coded done={revalidate} />
@@ -50,7 +62,9 @@ export function SecondStep() {
 
 /** The first passkey may need a one-time code from whoever runs the server, so a stolen phone number is not enough. */
 function AddPasskey({ coded = false, done }: { coded?: boolean; done: () => Promise<void> }) {
-  const [name, setName] = useState(''), [code, setCode] = useState(''), [needsCode, setNeedsCode] = useState(coded);
+  const [name, setName] = useState(''),
+    [code, setCode] = useState(''),
+    [needsCode, setNeedsCode] = useState(coded);
   return (
     <Form
       does={async () => {
@@ -68,9 +82,23 @@ function AddPasskey({ coded = false, done }: { coded?: boolean; done: () => Prom
     >
       {(busy) => (
         <>
-          <Field label={t('اسم الجهاز', 'Device name')} maxLength={60} placeholder={t('مثال: موبايلي', 'Example: my phone')} value={name} onChange={setName} hint={t('عشان تعرفه لو عندك أكتر من جهاز', 'So you can tell it apart if you have more than one device')} />
+          <Field
+            label={t('اسم الجهاز', 'Device name')}
+            maxLength={60}
+            placeholder={t('مثال: موبايلي', 'Example: my phone')}
+            value={name}
+            onChange={setName}
+            hint={t('عشان تعرفه لو عندك أكتر من جهاز', 'So you can tell it apart if you have more than one device')}
+          />
           {needsCode && (
-            <Field label={t('كود التفعيل', 'Activation code')} dir="ltr" autoComplete="off" value={code} onChange={setCode} hint={t('كود من المسؤول عن السيرفر، بيتستخدم مرة واحدة', 'A code from whoever runs the server, used once')} />
+            <Field
+              label={t('كود التفعيل', 'Activation code')}
+              dir="ltr"
+              autoComplete="off"
+              value={code}
+              onChange={setCode}
+              hint={t('كود من المسؤول عن السيرفر، بيتستخدم مرة واحدة', 'A code from whoever runs the server, used once')}
+            />
           )}
           <Submit busy={busy} disabled={!name.trim() || (needsCode && !code.trim())}>
             {t('اعمل مفتاح دخول', 'Make a passkey')}
@@ -82,7 +110,8 @@ function AddPasskey({ coded = false, done }: { coded?: boolean; done: () => Prom
 }
 
 export function Passkeys() {
-  const list = useLoaderData<Passkey[]>(), { revalidate } = useRevalidator();
+  const list = useLoaderData<Passkey[]>(),
+    { revalidate } = useRevalidator();
   return (
     <Page title={t('مفاتيح الدخول', 'Passkeys')} back="/account">
       <p>{t('خلّي عندك مفتاح على جهازين، عشان لو واحد ضاع تقدر تدخل من التاني.', 'Keep a passkey on two devices, so if one is lost you can sign in with the other.')}</p>
@@ -97,10 +126,17 @@ export function Passkeys() {
           />
           <Act
             look="bad"
-            aria-label={t(`امسح مفتاح ${k.name}`, `Delete passkey ${k.name}`)}
+            aria-label={t(`امسح مفتاح ${k.name}`, `Delete the passkey ${k.name}`)}
             disabled={list.length === 1}
             does={async () => {
-              if (!(await sure(t(`تمسح مفتاح ${k.name}؟`, `Delete passkey ${k.name}?`), t('الجهاز ده مش هيقدر يفتح صفحات المراجع تاني.', "This device won't be able to open the reviewer's pages again."), t('امسح المفتاح', 'Delete the passkey')))) return;
+              if (
+                !(await sure(
+                  t(`تمسح مفتاح ${k.name}؟`, `Delete passkey ${k.name}?`),
+                  t('الجهاز ده مش هيقدر يفتح صفحات المراجع تاني.', "This device won't be able to open the reviewer's pages again."),
+                  t('امسح المفتاح', 'Delete the passkey'),
+                ))
+              )
+                return;
               await api.deletePasskey(k.id);
               await revalidate();
             }}

@@ -4,7 +4,8 @@ import { api, type Notice } from '../api';
 import { digits, dayAndTime, phoneToWire, safeNext, shortDate } from '../format';
 import { lang, setLang, t } from '../lang';
 import { mode, setMode } from '../mode';
-import { uploads } from '../uploads';
+import { keepDraft, readDraft } from '../drafts';
+import { leave } from '../leave';
 import { say, sure } from '../ui/ask';
 import { Icon, type IconName } from '../ui/icon';
 import { Brand, Open, Page, useSession } from '../ui/page';
@@ -12,14 +13,19 @@ import { Act, Box, Empty, Facts, Field, Form, Line, Note, Phone, Pick, Submit, T
 import { errorText, mandateKinds, modes, notices } from '../words';
 import { siteName } from '../name';
 
+const nothingSent = { phone: '', sentTo: undefined as string | undefined, devCode: undefined as string | undefined, at: 0 };
+
 export function Login() {
   const { me } = useSession(),
     { revalidate } = useRevalidator(),
     [query] = useSearchParams();
-  const [phone, setPhone] = useState(''),
+  // Kept while the code is good, because changing the language loads the page again.
+  const [before] = useState(() => readDraft('login', nothingSent)),
+    kept = before && Date.now() - before.at < 10 * 60_000 ? before : nothingSent;
+  const [phone, setPhone] = useState(kept.phone),
     [code, setCode] = useState('');
-  const [sentTo, setSentTo] = useState<string>(),
-    [devCode, setDevCode] = useState<string>();
+  const [sentTo, setSentTo] = useState(kept.sentTo),
+    [devCode, setDevCode] = useState(kept.devCode);
   const [problem, setProblem] = useState('');
 
   if (me) return <Navigate to={safeNext(query.get('next'))} replace />;
@@ -28,12 +34,15 @@ export function Login() {
     const wire = phoneToWire(phone);
     setProblem(wire ? '' : t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678'));
     if (!wire) return;
-    setDevCode(await api.requestCode(wire));
+    const dev = await api.requestCode(wire);
+    keepDraft('login', nothingSent, { phone, sentTo: wire, devCode: dev, at: Date.now() });
+    setDevCode(dev);
     setSentTo(wire);
     setCode('');
   }
   async function enter() {
     await api.login(sentTo!, code);
+    keepDraft('login', nothingSent, nothingSent);
     await revalidate();
   }
 
@@ -50,16 +59,26 @@ export function Login() {
       <div className="in">
         <div className="auth">
           <Brand />
+          {query.has('unsure') && (
+            <Note>
+              <p>
+                {t(
+                  'خرجت من الجهاز ده، بس مش متأكدين إن باقي الطلب اتنفذ. ادخل تاني وشوف.',
+                  "You're signed out here, but we're not sure the rest was done. Sign in again to check.",
+                )}
+              </p>
+            </Note>
+          )}
           <div className="box">
             <div>
               <h1>{t('أهلًا بيك', 'Welcome')}</h1>
               <p className="quiet">
                 {sentTo ? (
                   <>
-                    {t('كتبنالك كود على', 'We sent a code to')} <Phone>{digits(sentTo)}</Phone>
+                    {t('بعتنالك كود على', 'We sent a code to')} <Phone>{digits(sentTo)}</Phone>
                   </>
                 ) : (
-                  t('اكتب رقم موبايلك، وهنبعتلك كود من ٦ أرقام.', "Write your mobile number, and we'll send you a 6-digit code.")
+                  t('اكتب رقمك، وهنبعت لك كود من ٦ أرقام.', "Enter your number and we'll send a 6-digit code.")
                 )}
               </p>
             </div>
@@ -75,10 +94,10 @@ export function Login() {
                       dir="ltr"
                       value={phone}
                       onChange={setPhone}
-                      hint={t('رقمك مش بيظهر لحد من غير موافقتك', 'Nobody sees your number unless you agree')}
+                      hint={t('رقمك مش بيظهر للمدربين، ولا للنادي غير لو وافقت.', 'Coaches never see your number. The club sees it only if you agree.')}
                       error={problem}
                     />
-                    <Submit busy={busy}>{t('ابعت الكود', 'Send the code')}</Submit>
+                    <Submit busy={busy}>{t('ابعت لي الكود', 'Send the code')}</Submit>
                   </>
                 )}
               </Form>
@@ -105,9 +124,16 @@ export function Login() {
                       onChange={(v) => setCode(v.replace(/\D/g, ''))}
                     />
                     <Submit busy={busy} disabled={code.length !== 6}>
-                      {t('دخول', 'Sign in')}
+                      {t('ادخل', 'Sign in')}
                     </Submit>
-                    <button type="button" className="btn text" onClick={() => setSentTo(undefined)}>
+                    <button
+                      type="button"
+                      className="btn text"
+                      onClick={() => {
+                        keepDraft('login', nothingSent, nothingSent);
+                        setSentTo(undefined);
+                      }}
+                    >
                       {t('غيّر الرقم أو اطلب كود جديد', 'Change the number or ask for a new code')}
                     </button>
                   </>
@@ -116,10 +142,7 @@ export function Login() {
             )}
           </div>
           <p className="quiet center">
-            {t(
-              'الحسابات بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.',
-              "Accounts are by invitation for now. If you don't have one, contact whoever invited you.",
-            )}
+            {t('الحسابات بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.', 'Accounts are by invitation only for now. No account? Contact whoever invited you.')}
           </p>
         </div>
       </div>
@@ -129,13 +152,10 @@ export function Login() {
 
 export function Account() {
   const me = useSession().me!,
-    { revalidate } = useRevalidator(),
-    look = mode.use();
-  async function leave(work: () => Promise<unknown>) {
-    await work();
-    await uploads.cancelAll();
-    await revalidate();
-  }
+    look = mode.use(),
+    [chosen, setChosen] = useState(lang); // The choice shows at once, and the page follows.
+  const works = me.is_reviewer || !!me.mandates?.length,
+    coach = me.mandates?.some((m) => m.kind === 'coach');
   return (
     <Page
       title={t('حسابي', 'Account')}
@@ -145,7 +165,7 @@ export function Account() {
             <Act look="wide" does={() => leave(() => api.logout(false))}>
               {t('خروج', 'Sign out')}
             </Act>
-            <Act look="wide" does={() => leave(() => api.logout(true))}>
+            <Act look="wide" does={() => leave(() => api.logout(true), true)}>
               {t('خروج من كل الأجهزة', 'Sign out of all devices')}
             </Act>
             <Act
@@ -153,13 +173,23 @@ export function Account() {
               does={async () => {
                 const yes = await sure(
                   t('تمسح حسابك؟', 'Delete your account?'),
-                  t(
-                    'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
-                    "We'll delete your account, the players' cards and their videos, and cancel their invitations. This can't be undone.",
-                  ),
+                  !works
+                    ? t(
+                        'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
+                        "We'll delete your account, the players' cards and their videos, and cancel their invitations. This can't be undone.",
+                      )
+                    : coach
+                      ? t(
+                          'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                          "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards of yours are deleted too. This can't be undone.",
+                        )
+                      : t(
+                          'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                          "We'll delete your account, and you can't do your work here any more. Any player cards of yours are deleted too. This can't be undone.",
+                        ),
                   t('امسح كل حاجة', 'Delete everything'),
                 );
-                if (yes) await leave(api.deleteMe);
+                if (yes) await leave(api.deleteMe, true);
               }}
             >
               {t('امسح حسابي', 'Delete my account')}
@@ -189,13 +219,15 @@ export function Account() {
         <Pick
           label={t('اللغة (Language)', 'Language (اللغة)')}
           options={{ ar: 'العربية', en: 'English' }}
-          value={lang}
+          value={chosen}
           onChange={async (l) => {
             if (!l || l === lang) return;
+            setChosen(l);
             try {
               await api.setLanguage(l);
               setLang(l);
             } catch (error) {
+              setChosen(lang);
               say(errorText(error));
             }
           }}
@@ -204,6 +236,11 @@ export function Account() {
       </Box>
       <Box>
         <div>
+          {works && (
+            <Line to="/players" icon="id" title={t('كروت ولادي', "My children's cards")}>
+              {t('لو إنت ولي أمر كمان', "If you're a parent too")}
+            </Line>
+          )}
           <Line to="/reports" icon="flag" title={t('بلاغاتي والحظر', 'My reports and blocks')}>
             {t('اللي بلّغت عنه واللي حظرته', 'What you reported and who you blocked')}
           </Line>

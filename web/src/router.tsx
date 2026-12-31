@@ -1,11 +1,15 @@
 import { createBrowserRouter, Navigate, Outlet, redirect, ScrollRestoration, useLocation, useNavigation, type LoaderFunctionArgs } from 'react-router';
 import { api, ApiError, Offline } from './api';
+import { eraseDrafts } from './drafts';
 import { followAccount } from './lang';
 import { say } from './ui/ask';
 import { Over } from './ui/parts';
 import { NotFound, Problem, useSession, type Session } from './ui/page';
 import { uploads } from './uploads';
 import { errorText } from './words';
+
+/** Whose data the pages below keep. */
+let whose: string | undefined;
 
 async function session(): Promise<Session> {
   const [meta, me] = await Promise.all([
@@ -15,7 +19,11 @@ async function session(): Promise<Session> {
       throw error;
     }),
   ]);
+  // Somebody else signed in from another tab. What is on this screen isn't theirs.
+  if (me && whose && whose !== me.id) location.reload();
   if (me) {
+    whose = me.id;
+    eraseDrafts(me.id);
     void uploads.resume(me.id);
     followAccount(me, api.setLanguage);
   }
@@ -40,8 +48,8 @@ const signInFor = (path: string) => `/login?next=${encodeURIComponent(path)}`;
 /** Everything behind the sign-in. The server checks every request by itself; this only leads the way. */
 function SignedIn() {
   const { me } = useSession(),
-    { pathname } = useLocation();
-  return me ? <Outlet /> : <Navigate to={signInFor(pathname)} replace />;
+    { pathname, search } = useLocation();
+  return me ? <Outlet /> : <Navigate to={signInFor(pathname + search)} replace />;
 }
 
 function Reviewers() {
@@ -53,26 +61,28 @@ function Reviewers() {
 type Id = { id: string };
 /**
  * A loader that leads to the sign-in page when the session has ended. Loading
- * the same page again without a connection keeps what it shows, so a weak line
- * never takes away a half-filled form.
+ * the same page again without a connection, or while the server is unwell, keeps
+ * what it shows, so a weak line never takes away a half-filled form.
  */
 function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
-  let last: { url: string; data: T } | undefined;
+  let last: { url: string; data: T; whose?: string } | undefined;
   return async ({ params, request: { url } }: LoaderFunctionArgs) => {
     try {
       const data = await get(params as Id);
-      last = { url, data };
+      last = { url, data, whose };
       return data;
     } catch (error) {
       if (error instanceof ApiError && error.code === 'signed_out') {
         last = undefined;
-        throw redirect(signInFor(new URL(url).pathname));
+        const { pathname, search } = new URL(url);
+        throw redirect(signInFor(pathname + search));
       }
       if (error instanceof ApiError && error.code === 'second_step_needed') {
         last = undefined;
         throw redirect(secondStepFor(new URL(url).pathname));
       }
-      if (error instanceof Offline && last && (sameEverywhere || last.url === url) && url === location.href) {
+      const passing = error instanceof Offline || (error instanceof ApiError && error.status >= 500);
+      if (passing && last && last.whose === whose && (sameEverywhere || last.url === url) && url === location.href) {
         say(errorText(error));
         return last.data;
       }
@@ -89,7 +99,15 @@ const reports = () => import('./pages/reports');
 const passkeys = () => import('./pages/passkeys');
 const account = () => import('./pages/account');
 
-const page = <M,>(from: () => Promise<M>, name: keyof M) => ({ Component: async () => (await from())[name] as React.ComponentType });
+const page = <M,>(from: () => Promise<M>, name: keyof M) => ({
+  Component: async () => {
+    try {
+      return (await from())[name] as React.ComponentType;
+    } catch {
+      throw new Offline(); // A part of the site that could not be fetched. main.tsx deals with an old version.
+    }
+  },
+});
 
 export const router = createBrowserRouter([
   {

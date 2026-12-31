@@ -20,12 +20,14 @@ import { ageOn, digits, dayAndTime, height, minutes, shortDate, wireDate, years 
 import { lang, t } from '../lang';
 import { uploads, type UploadState } from '../uploads';
 import { sure } from '../ui/ask';
+import { useDraft } from '../ui/draft';
 import { CourtPick, Face } from '../ui/art';
 import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { Act, Box, CardFacts, Check, Empty, Field, Form, Go, Note, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import {
+  by,
   categories,
   consentTitles,
   days,
@@ -146,7 +148,7 @@ export function PlayerPage() {
             'الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.',
             'The card disappears from coaches at once, the invitations are cancelled, and the videos are deleted for good.',
           )
-        : t(`المدرب مش هيقدر يسأل عن ${p.first_name} في ناديه السابق.`, `The coach won't be able to ask about ${p.first_name} at the previous club.`),
+        : t(`المدرب مش هيقدر يسأل عن ${p.first_name} في النادي السابق.`, `The coach won't be able to ask about ${p.first_name} at the previous club.`),
       t('اسحب الموافقة', 'Withdraw consent'),
     );
     if (!yes) return;
@@ -179,6 +181,32 @@ export function PlayerPage() {
       }
       side={
         <>
+          {(p.status === 'draft' || p.status === 'rejected') && (
+            <Box title={t(agreed ? 'فاضل خطوة' : 'فاضل خطوتين', agreed ? 'One step left' : 'Two steps left')}>
+              <p className="quiet">
+                {t(
+                  'المدربين مش شايفين الكارت لسه. راجعه وابعته، والمراجع هيشوفه الأول.',
+                  "Coaches can't see the card yet. Check it and send it. The reviewer looks at it first.",
+                )}
+              </p>
+              <ul className="sure tips">
+                {(
+                  [
+                    [true, t('الكارت كامل', 'The card is complete')],
+                    [agreed, t('الموافقة على عرض الكارت والفيديو', 'Your consent to showing the card and video')],
+                    [videos.some(playable), t('فيه فيديو (اختياري)', 'It has a video (optional)')],
+                  ] as const
+                ).map(([done, text]) => (
+                  <li key={text} className={done ? '' : 'todo'}>
+                    <Icon name={done ? 'ok' : 'clock'} />
+                    <span>
+                      {text} {!done && <span className="quiet">{t('لسه', 'Not yet')}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Box>
+          )}
           <Box title={t('موافقتك', 'Your consent')}>
             {(Object.keys(consentTitles) as ConsentKind[]).map((kind) => {
               const yes = consentOf(p, kind);
@@ -187,7 +215,7 @@ export function PlayerPage() {
                   <div className="grow">
                     <p>{consentTitles[kind]}</p>
                     <p className="quiet">
-                      {yes ? t(`موافق لحد ${shortDate(yes.expires_at)}`, `You agreed until ${shortDate(yes.expires_at)}`) : t('مش موافق', 'Not agreed')}
+                      {yes ? t(`موافق لحد ${shortDate(yes.expires_at)}`, `You agreed until ${shortDate(yes.expires_at)}`) : t('لسه ما وافقتش', "You haven't agreed")}
                     </p>
                   </div>
                   {yes ? (
@@ -196,7 +224,7 @@ export function PlayerPage() {
                     </Act>
                   ) : (
                     <Go to={`${here}/consent/${kind}`} look="text">
-                      {t('اقرا ووافق', 'Read and agree')}
+                      {t('اقرا وقرر', 'Read and decide')}
                     </Go>
                   )}
                 </div>
@@ -218,7 +246,7 @@ export function PlayerPage() {
               await navigate('/players', { replace: true });
             }}
           >
-            {t('امسح الكارت', 'Delete the card')}
+            {t(`امسح كارت ${p.first_name}`, `Delete ${p.first_name}'s card`)}
           </Act>
         </>
       }
@@ -236,16 +264,6 @@ export function PlayerPage() {
           </p>
         </Note>
       )}
-      {p.status === 'draft' && (
-        <Note icon="id">
-          <p>
-            {t(
-              'المدربين مش شايفين الكارت لسه. راجعه، وضيف فيديو لو عندك، وابعته.',
-              "Coaches can't see the card yet. Check it, add a video if you have one, and send it.",
-            )}
-          </p>
-        </Note>
-      )}
 
       <Box
         title={t('الفيديو', 'Video')}
@@ -256,7 +274,7 @@ export function PlayerPage() {
           <p>
             {t(
               `لحد ${digits(meta.max_clips)} فيديوهات، مجموعهم ${minutes(limit)} دقيقة. أحسن فيديو من ماتش، ورقم القميص باين.`,
-              `Up to ${digits(meta.max_clips)} videos, ${minutes(limit)} minutes in all. A game is best, with the shirt number visible.`,
+              `Up to ${digits(meta.max_clips)} videos, ${minutes(limit)} in all. A game video is best, with the shirt number in view.`,
             )}
           </p>
         )}
@@ -264,7 +282,7 @@ export function PlayerPage() {
         {room && (
           <Go to={agreed ? `${here}/clip` : `${here}/consent/show_profile?then=clip`}>
             <Icon name="plus" />
-            {t('ضيف فيديو', 'Add a video')}
+            {t('ضيف فيديو', 'Add video')}
           </Go>
         )}
       </Box>
@@ -377,7 +395,7 @@ export function ConsentPage() {
       back={here}
       bottom={
         <Act look="main wide" does={agree}>
-          {then === 'submit' ? t('قريت وموافق، ابعت الكارت', "I've read it and agree, send the card") : t('قريت وموافق', "I've read it and agree")}
+          {then === 'submit' ? t('قريت وموافق، ابعت الكارت', 'I have read this and agree, send the card') : t('قريت وموافق', 'I have read this and agree')}
         </Act>
       }
     >
@@ -392,6 +410,8 @@ export function ConsentPage() {
   );
 }
 
+const girlRegistrations = { ...registrations, free: t('حرة', registrations.free), registered: t('مقيّدة', registrations.registered) };
+
 export const NewPlayer = () => <PlayerForm />;
 export function EditPlayer() {
   const player = useLoaderData<Player>();
@@ -401,7 +421,7 @@ export function EditPlayer() {
 function PlayerForm({ old }: { old?: Player }) {
   const navigate = useNavigate(),
     today = new Date();
-  const [f, setF] = useState({
+  const draft = useDraft(old ? `card:${old.id}` : 'card', {
     first_name: old?.first_name ?? '',
     birth_date: old?.birth_date ?? '',
     category: old?.category,
@@ -421,6 +441,8 @@ function PlayerForm({ old }: { old?: Player }) {
     travel: old?.travel ?? '',
     training_days: old?.training_days ?? [],
   });
+  const { value: f, setValue: setF } = draft;
+  const g = (boy: string, girl: string) => by(f.category ?? 'boys', boy, girl);
   const [tried, setTried] = useState(false);
   /** Follows one answer: `{...at('stats')}` gives a field its value and its onChange. */
   const at = <K extends keyof typeof f>(key: K) => ({
@@ -470,15 +492,17 @@ function PlayerForm({ old }: { old?: Player }) {
       information_source: f.information_source,
     };
     const saved = await (old ? api.changePlayer(old.id, card) : api.createPlayer(card));
+    draft.forget();
     await navigate(`/players/${saved.id}`, { replace: true });
   }
 
   const { [f.position ?? 'none']: _, ...others } = positions as Record<string, string>;
   return (
     <Page title={old ? t('تعديل الكارت', 'Edit the card') : t('كارت لاعب جديد', 'New player card')} back={old ? `/players/${old.id}` : '/players'} full docked>
+      {draft.note}
       {old?.status === 'published' && (
         <Note>
-          <p>{t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني', 'Any change sends the card back to the reviewer before it shows again')}</p>
+          <p>{t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.', 'After any change, the card goes back to the reviewer before coaches can see it again.')}</p>
         </Note>
       )}
       <Form does={save} className="cols two">
@@ -490,7 +514,7 @@ function PlayerForm({ old }: { old?: Player }) {
                   <Field
                     label={t('الاسم الأول', 'First name')}
                     maxLength={40}
-                    hint={t('الاسم الأول بس. اسم العيلة ما بيتكتبش.', 'First name only. The family name is never written.')}
+                    hint={t('من غير اسم العيلة', 'No family name')}
                     error={shown.first_name}
                     {...at('first_name')}
                   />
@@ -499,7 +523,7 @@ function PlayerForm({ old }: { old?: Player }) {
                     type="date"
                     min={`${today.getFullYear() - 18}-01-01`}
                     max={wireDate(today)}
-                    hint={t('المدرب بيشوف السن بس، مش تاريخ الميلاد.', 'Coaches see the age only, never the date of birth.')}
+                    hint={t('المدرب بيشوف السن بس', 'Coaches see only the age')}
                     error={shown.birth_date}
                     {...at('birth_date')}
                   />
@@ -528,19 +552,24 @@ function PlayerForm({ old }: { old?: Player }) {
               </Box>
               <Box title={t('اللعب', 'Playing')}>
                 <Field
-                  label={t('لعب فين وفي أنهي مواسم', 'Where they played, and in which seasons')}
+                  label={t(g('لعب فين وفي أنهي مواسم', 'لعبت فين وفي أنهي مواسم'), 'Where they played, and which seasons')}
                   lines={2}
                   maxLength={500}
                   placeholder={t('مثال: أكاديمية موسمين', 'Example: an academy, two seasons')}
                   error={shown.experience}
                   {...at('experience')}
                 />
-                <Pick label={t('القيد في الاتحاد', 'Registration with the federation')} options={registrations} error={shown.registration} {...at('registration')} />
+                <Pick
+                  label={t('القيد في الاتحاد', 'Federation registration')}
+                  options={f.category === 'girls' ? girlRegistrations : registrations}
+                  error={shown.registration}
+                  {...at('registration')}
+                />
                 <div className="stack fields">
-                  <Field label={t('أقوى حاجة عنده', 'Greatest strength')} maxLength={100} {...at('strength1')} />
+                  <Field label={t('أقوى حاجة', 'Main strength')} maxLength={100} {...at('strength1')} />
                   <Field label={t('تاني أقوى حاجة', 'Second strength')} maxLength={100} {...at('strength2')} />
                 </div>
-                <Field label={t('حاجة بيشتغل على تحسينها', "Something they're working on")} maxLength={200} {...at('improving')} />
+                <Field label={t(g('بيشتغل على تحسين إيه', 'بتشتغل على تحسين إيه'), 'What they are working on')} maxLength={200} {...at('improving')} />
                 <Field
                   label={t('إحصائيات (اختياري)', 'Statistics (optional)')}
                   maxLength={500}
@@ -556,9 +585,9 @@ function PlayerForm({ old }: { old?: Player }) {
               </Box>
             </div>
             <div className="side">
-              <Box title={t('المكان والمواعيد', 'Place and times')}>
+              <Box title={t('المكان والمواعيد', 'Place and days')}>
                 <Select label={t('المحافظة', 'Governorate')} options={governorates} error={shown.governorate} {...at('governorate')} />
-                <Field label={t('يقدر يسافر لحد فين', 'How far they can travel')} maxLength={200} {...at('travel')} />
+                <Field label={t(g('يقدر يسافر لحد فين', 'تقدر تسافر لحد فين'), 'How far they can travel')} maxLength={200} {...at('travel')} />
                 <fieldset className="pick">
                   <legend>{t('الأيام المناسبة للتمرينة', 'Days that suit a tryout')}</legend>
                   <div className="wrap">
@@ -576,7 +605,7 @@ function PlayerForm({ old }: { old?: Player }) {
                 </fieldset>
               </Box>
               <div className="dock">
-                <Submit busy={busy}>{t('احفظ الكارت', 'Save the card')}</Submit>
+                <Submit busy={busy}>{t('احفظ الكارت', 'Save card')}</Submit>
               </div>
             </div>
           </>

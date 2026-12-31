@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { answer, clip, coach, enrolCode, fingerprint, look, officer, reviewer, signIn } from './helpers';
+import { answer, clip, coach, comeBack, enrolCode, fingerprint, look, officer, reviewer, signIn } from './helpers';
 
 // One player from an empty account to a confirmed trial, and back out again.
 // Every person keeps their own browser open the whole time, as in real life.
@@ -16,7 +16,7 @@ test('a visitor sees no player and is led to the sign-in', async ({ page }) => {
   await page.goto('/players');
   await expect(page).toHaveURL('/login?next=%2Fplayers');
   await page.getByLabel('رقم الموبايل').fill('123');
-  await page.getByRole('button', { name: 'ابعت الكود' }).click();
+  await page.getByRole('button', { name: 'ابعت لي الكود' }).click();
   await expect(page.getByText('اكتب رقم الموبايل كامل')).toBeVisible();
   await look(page, '02-sign-in');
 });
@@ -66,6 +66,9 @@ test('the guardian agrees, cuts a clip and sends it over a broken line', async (
   await expect(guardian.getByText('موافق إن بطاقة اللاعب والفيديو')).toBeVisible();
   await look(guardian, '06-consent');
   await guardian.getByRole('button', { name: 'قريت وموافق' }).click();
+  await expect(guardian.getByLabel('اختار فيديو')).toBeAttached();
+  const { consents } = await (await guardian.request.get(`/v1${players}`)).json();
+  expect(consents[0].language).toBe('ar'); // The text that was on the screen.
   await guardian.getByLabel('اختار فيديو').setInputFiles(clip('phone', 20));
   await guardian.getByLabel(/^لحد/).fill('15000');
   await guardian.getByLabel(/^من/).fill('3000');
@@ -77,7 +80,8 @@ test('the guardian agrees, cuts a clip and sends it over a broken line', async (
   await look(guardian, '07-clip');
 
   // The first tries to reach the store fail, as on a weak line.
-  let cut = 2, sent = 0;
+  let cut = 2,
+    sent = 0;
   await guardian.route(/:8333\//, (route) => {
     sent = Math.max(sent, route.request().postDataBuffer()?.length ?? 0);
     return cut-- > 0 ? route.abort() : route.continue();
@@ -153,7 +157,7 @@ test('the coach finds the player and invites them', async ({ browser }) => {
   await expect(coaching.getByText('اختار اليوم والساعة')).toBeVisible();
   await coaching.getByLabel('اليوم والساعة').fill(inDays(3));
   await coaching.getByLabel('المكان بالتفصيل').fill('الصالة المغطاة، بوابة ٢');
-  await coaching.getByLabel('مين يستلم اللاعب ويسلّمه').fill('إداري السلة عند البوابة');
+  await coaching.getByLabel('مين يستلم من الأهل ويرجّع لهم').fill('إداري السلة عند البوابة');
   await look(coaching, '13-invite');
   await coaching.getByRole('button', { name: 'ابعت الدعوة للنادي' }).click();
   await expect(coaching.getByRole('button', { name: 'أشوفه في تمرينة' })).toHaveAttribute('aria-pressed', 'true');
@@ -183,6 +187,8 @@ test('the club confirms before the guardian sees it, and the guardian accepts', 
   await guardian.getByRole('link', { name: /النادي أكد دعوة/ }).click();
   await expect(guardian.getByText('الصالة المغطاة، بوابة ٢')).toBeVisible();
   invitation = guardian.url();
+  await expect(guardian.getByLabel('إداري النادي يشوف رقمي')).not.toBeChecked();
+  await expect(guardian.getByRole('link', { name: /كلّم النادي/ })).toHaveAttribute('href', /^tel:/);
   await guardian.getByLabel('إداري النادي يشوف رقمي').check();
   await look(guardian, '16-guardian-invitation');
   await guardian.goto('/invitations');
@@ -192,7 +198,8 @@ test('the club confirms before the guardian sees it, and the guardian accepts', 
   await expect(guardian.getByRole('link', { name: 'شوف الدعوة' })).toBeVisible();
   await look(guardian, '36-players');
   await guardian.getByRole('link', { name: 'شوف الدعوة' }).click();
-  await expect(guardian.getByRole('button', { name: 'موافق إن نور يروح' })).toBeVisible();
+  await expect(guardian.getByRole('button', { name: 'موافق على التمرينة' })).toBeVisible();
+  await guardian.getByLabel('إداري النادي يشوف رقمي').check(); // For these details only: see the next test.
 });
 
 test('a yes to details that changed meanwhile does not count', async () => {
@@ -202,7 +209,7 @@ test('a yes to details that changed meanwhile does not count', async () => {
   await coaching.getByRole('button', { name: 'ابعت التغيير للنادي' }).click();
   await expect(coaching.getByText('مستنية تأكيد النادي')).toBeVisible();
 
-  await guardian.getByRole('button', { name: 'موافق إن نور يروح' }).click();
+  await guardian.getByRole('button', { name: 'موافق على التمرينة' }).click();
   await expect(guardian.getByText('الدعوة اتغيّرت وإنت فاتحها')).toBeVisible();
   await expect(guardian.getByText('الميعاد القديم اتلغى')).toBeVisible();
   await expect(guardian.getByText('بوابة')).toHaveCount(0);
@@ -211,10 +218,12 @@ test('a yes to details that changed meanwhile does not count', async () => {
   await club.reload();
   await club.getByRole('button', { name: 'أكد الدعوة عن النادي' }).click();
   await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
-  await guardian.reload();
+  await comeBack(guardian);
   await expect(guardian.getByText('الملعب المكشوف، بوابة ٥')).toBeVisible();
+  await expect(guardian.getByText('التفاصيل اتغيّرت وإنت فاتح الصفحة')).toBeVisible();
+  await expect(guardian.getByLabel('إداري النادي يشوف رقمي')).not.toBeChecked();
   await guardian.getByLabel('إداري النادي يشوف رقمي').check();
-  await guardian.getByRole('button', { name: 'موافق إن نور يروح' }).click();
+  await guardian.getByRole('button', { name: 'موافق على التمرينة' }).click();
   await expect(guardian.getByText('مؤكدة')).toBeVisible();
   await club.reload();
   await expect(club.getByRole('link', { name: /كلّم ولي الأمر/ })).toHaveAttribute('href', 'tel:+201900000077');
@@ -230,6 +239,7 @@ test('the guardian reports the coach and blocks them, and the coach only sees a 
   await guardian.getByLabel('طلب فلوس').check();
   await guardian.getByLabel(/إيه اللي حصل/).fill('طلب ٥٠٠ جنيه قبل التمرينة');
   await guardian.getByLabel('المدرب ده').check();
+  await expect(guardian.getByRole('link', { name: 'كلّم ١٦٠٠٠' })).toHaveAttribute('href', 'tel:16000');
   await look(guardian, '24-report');
   await guardian.getByRole('button', { name: 'ابعت البلاغ' }).click();
   await expect(guardian.getByRole('heading', { name: 'البلاغ وصل' })).toBeVisible();
@@ -287,7 +297,8 @@ test('the reviewer signs in on another phone with the passkey and handles the re
   await review.goto('/review');
   await review.getByRole('link', { name: 'بلاغات مفتوحة: ٢' }).click();
   await look(review, '29-reports');
-  const money = review.locator('section.box', { hasText: 'طلب ٥٠٠ جنيه' }), card = review.locator('section.box', { hasText: 'كلام مش صح' });
+  const money = review.locator('section.box', { hasText: 'طلب ٥٠٠ جنيه' }),
+    card = review.locator('section.box', { hasText: 'كلام مش صح' });
   await expect(money.getByText('الملعب المكشوف، بوابة ٥')).toBeVisible();
   await money.getByRole('button', { name: 'الغي الدعوة' }).click();
   await answer(review, 'الغي الدعوة', 'مشكلة في الترتيب');
@@ -356,7 +367,7 @@ test('a second invitation goes the same way', async () => {
   await coaching.goto(`${candidate}/invite`);
   await coaching.getByLabel('اليوم والساعة').fill(inDays(4));
   await coaching.getByLabel('المكان بالتفصيل').fill('الصالة المغطاة، بوابة ٢');
-  await coaching.getByLabel('مين يستلم اللاعب ويسلّمه').fill('إداري السلة عند البوابة');
+  await coaching.getByLabel('مين يستلم من الأهل ويرجّع لهم').fill('إداري السلة عند البوابة');
   await coaching.getByRole('button', { name: 'ابعت الدعوة للنادي' }).click();
   await expect(coaching.getByRole('button', { name: 'أشوفه في تمرينة' })).toBeVisible();
   await club.goto('/invitations');
@@ -364,7 +375,7 @@ test('a second invitation goes the same way', async () => {
   await club.getByRole('button', { name: 'أكد الدعوة عن النادي' }).click();
   await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
   await guardian.goto(new URL(club.url()).pathname);
-  await expect(guardian.getByRole('button', { name: 'موافق إن نور يروح' })).toBeVisible();
+  await expect(guardian.getByRole('button', { name: 'موافق على التمرينة' })).toBeVisible();
 });
 
 test('taking the mandate away stops the coach at once', async () => {

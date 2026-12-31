@@ -3,7 +3,8 @@ import { store } from './ui/store';
 /** Dark or light. "device" follows the phone's own setting, also when that changes at sunset. */
 export type Mode = 'device' | 'dark' | 'light';
 
-const root = document.documentElement, device = matchMedia('(prefers-color-scheme: dark)');
+const root = document.documentElement,
+  device = matchMedia('(prefers-color-scheme: dark)');
 
 function saved(): Mode {
   try {

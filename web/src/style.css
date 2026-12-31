@@ -9,7 +9,7 @@
 html {
   background: var(--page);
   -webkit-text-size-adjust: 100%;
-  scroll-padding-block: 6rem 9rem;
+  scroll-padding-block: 90px 120px;
 }
 body {
   margin: 0;
@@ -39,7 +39,7 @@ h3,
 .num {
   font-family: var(--font-head);
   font-weight: 400;
-  line-height: 1.25;
+  line-height: var(--line-head);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -144,6 +144,9 @@ small,
   grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
 }
+.pair.fit {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+}
 .sr {
   position: absolute;
   width: 1px;
@@ -177,7 +180,7 @@ small,
   gap: 0.625rem;
   min-height: var(--tap);
   color: inherit;
-  font: 400 1.5rem / 1.22 var(--font-head);
+  font: 400 1.625rem / 1.22 var(--font-brand);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -628,7 +631,7 @@ a.box {
 .btn[aria-pressed='true'] .i {
   color: var(--main);
 }
-.btn:disabled:not([aria-busy='true']) {
+.btn:disabled {
   border: 1px solid var(--border);
   background: var(--band);
   color: var(--quiet);
@@ -860,6 +863,9 @@ progress::-moz-progress-bar {
   display: grid;
   font-weight: 400;
 }
+.todo .i {
+  color: var(--quiet);
+}
 .other b {
   font: 400 1.5rem / 1.3 var(--font-head);
 }
@@ -1073,6 +1079,11 @@ progress::-moz-progress-bar {
 }
 .tall .quiet {
   grid-column: 1 / -1;
+}
+.tall .unknown {
+  font-size: 2.125rem;
+  line-height: var(--line-head);
+  white-space: normal;
 }
 .ruler {
   position: relative;
@@ -1376,9 +1387,16 @@ progress::-moz-progress-bar {
   margin-block: 0.75rem 0.5rem;
   font-size: 3.125rem;
 }
+[dir='ltr'] .hero h1 {
+  font-size: var(--text-hero);
+}
 .hero p {
   color: var(--quiet);
   font-size: 1.125rem;
+}
+.hero .invited {
+  margin-block: -0.5rem 1.25rem;
+  font-size: var(--text-s);
 }
 .pill {
   display: inline-flex;
@@ -1573,6 +1591,89 @@ footer .in {
   }
 }
 
+/* Letters at twice their size, or a very narrow screen: everything goes under each other. */
+@media (max-width: 17rem) {
+  .person,
+  .hero-card,
+  .tall,
+  .pair,
+  .answers,
+  .pc,
+  .pc dl {
+    display: grid;
+    grid-template: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .person .face,
+  .hero-card .face {
+    max-width: 6.5rem;
+    width: 100%;
+  }
+  .facts > div,
+  .box-head,
+  .row {
+    flex-wrap: wrap;
+  }
+  .facts dt {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .facts dd {
+    text-align: start;
+  }
+  .bar h1 {
+    font-size: 1.25rem;
+  }
+  .top > .in {
+    flex-wrap: wrap;
+    padding-block: var(--space-2);
+  }
+  .top .in,
+  .ends {
+    flex-wrap: wrap;
+  }
+  .tabs {
+    padding-inline: 0;
+  }
+  .tabs a {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .tabs a span {
+    width: 100%;
+  }
+  .way {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .way li + li::before {
+    display: none;
+  }
+  .btn {
+    flex-wrap: wrap;
+    max-width: 100%;
+    padding-inline: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+  h1,
+  .hero h1,
+  .sec h2 {
+    font-size: 2rem;
+  }
+}
+/* A phone on its side: bars that stay would hide most of the page. */
+@media (max-height: 32.5rem) and (max-width: 50rem) {
+  .dock {
+    position: static;
+  }
+  .page.in-tabs .tabs {
+    position: static;
+    margin-block-start: 0;
+  }
+}
+
 @media (min-width: 50rem) {
   .in {
     padding-inline: var(--space-8);
@@ -1583,7 +1684,7 @@ footer .in {
     gap: 1.875rem;
   }
   .brand {
-    font-size: 1.5625rem;
+    font-size: 1.75rem;
     gap: var(--space-3);
   }
   .brand i {
@@ -1974,7 +2075,9 @@ dialog::backdrop {
   font-weight: var(--bold);
 }
 .toast:empty {
-  display: none;
+  /* Still there for screen readers, which only hear changes to what they already know. */
+  padding: 0;
+  background: none;
 }
 .loading {
   position: fixed;

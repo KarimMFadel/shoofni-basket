@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { guardian2, look, signIn } from './helpers';
+import { comeBack, guardian2, look, signIn } from './helpers';
 
 test('a clip goes on after the page was closed', async ({ browser }) => {
   let page = await signIn(browser, guardian2, '/players');
@@ -23,15 +23,7 @@ test('a clip goes on after the page was closed', async ({ browser }) => {
   await page.getByRole('link', { name: 'عدّل' }).click();
   await page.getByLabel('الاسم الأول').fill('اسم جديد');
   await context.setOffline(true);
-  await page.evaluate(() => {
-    const now = Date.now(), turn = (hidden: boolean) => {
-      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
-      document.dispatchEvent(new Event('visibilitychange'));
-    };
-    turn(true);
-    Date.now = () => now + 120_000;
-    turn(false);
-  });
+  await comeBack(page);
   await expect(page.getByText('مفيش اتصال بالسيرفر')).toBeVisible();
   await expect(page.getByLabel('الاسم الأول')).toHaveValue('اسم جديد');
   await context.setOffline(false);

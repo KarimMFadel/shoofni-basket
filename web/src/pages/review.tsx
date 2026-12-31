@@ -76,7 +76,7 @@ const Clip = ({ v, of }: { v: VideoToReview; of: string }) => (
     <Decide
       what={t(`فيديو ${of}`, `${of}'s video`)}
       yes={t('اقبل الفيديو', 'Accept the video')}
-      no={t('ارفض الفيديو', 'Refuse the video')}
+      no={t('ارفض الفيديو', 'Reject the video')}
       send={(ok, why) => api.reviewVideo(v.id, ok, why)}
     />
   </>
@@ -88,7 +88,7 @@ export function Queue() {
   const alone = videos.filter((v) => !players.some((p) => p.id === v.player_id));
   return (
     <Page title={t('المراجعة', 'Review')}>
-      <div className="pair">
+      <div className="pair fit">
         <Go to="/review/reports" look={open_reports ? 'bad' : ''}>
           <Icon name="flag" />
           {open_reports ? t(`بلاغات مفتوحة: ${digits(open_reports)}`, `Open reports: ${digits(open_reports)}`) : t('البلاغات', 'Reports')}

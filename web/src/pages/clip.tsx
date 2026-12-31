@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
-import { api, ApiError, counts, roomLeft, type Moment, type Player, type VideoInput } from '../api';
+import { api, ApiError, counts, Offline, roomLeft, type Moment, type Player, type VideoInput } from '../api';
 import { digits, minutes, wireDate } from '../format';
 import { t } from '../lang';
 import { uploads } from '../uploads';
@@ -9,6 +9,8 @@ import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { Act, Box, Empty, Field, Go, Pick, Tag } from '../ui/parts';
 import { moments, settings } from '../words';
+
+const loadShrink = () => import('../shrink');
 
 /** A clip this small gains nothing from being shrunk again. */
 const smallEnough = 4_000_000; // bits per second
@@ -30,12 +32,15 @@ export function NewClip() {
     [recorded, setRecorded] = useState('');
   const [shrinking, setShrinking] = useState<number>();
   const preview = useRef<HTMLVideoElement>(null);
-  const here = useRef(true);
+  const here = useRef(true),
+    made = useRef<{ of: string; clip: Blob }>(undefined);
 
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
   }, []);
+  // While there is a connection, so a weak line later can't stop the cutting.
+  useEffect(() => void loadShrink().catch(() => {}), []);
   useEffect(() => () => URL.revokeObjectURL(url ?? ''), [url]);
 
   function choose(files: FileList | null) {
@@ -45,6 +50,7 @@ export function NewClip() {
     setUrl(URL.createObjectURL(next));
     setTotal(0);
     setMarked([]);
+    made.current = undefined;
   }
 
   /** Moving one end past the limit pulls the other end along. */
@@ -70,16 +76,27 @@ export function NewClip() {
     preview.current?.pause();
     const { from, to } = part,
       whole = from === 0 && to === total;
+    const of = `${from}-${to}`;
     let clip: Blob = file;
-    if (!whole || (file.size * 8000) / total > smallEnough) {
+    if (made.current?.of === of)
+      clip = made.current.clip; // Cut before, and the upload didn't start.
+    else if (!whole || (file.size * 8000) / total > smallEnough) {
+      const { shrink } = await loadShrink().catch(() => {
+        throw new Offline();
+      });
       setShrinking(0);
       try {
-        const { shrink } = await import('../shrink');
         clip = await shrink(file, from, to, setShrinking);
+        made.current = { of, clip };
       } catch {
         if (!whole) {
           setShrinking(undefined);
-          return say(t('المتصفح ده مش بيقدر يقص الفيديو. قصّه من تطبيق الصور على موبايلك، وارجع اختاره.', "This browser can't cut videos. Cut it in your phone's photos app, then choose it here."));
+          return say(
+            t(
+              'المتصفح ده مش بيقدر يقص الفيديو. قصّه من تطبيق الصور على موبايلك، وارجع اختاره.',
+              "This browser can't cut videos. Cut it in your phone's photos app, then choose it here.",
+            ),
+          );
         }
         // The whole clip fits the time, so it can go as it is, only slower.
       }
@@ -104,7 +121,11 @@ export function NewClip() {
       moments: marked.filter((m) => m.at_ms >= from && m.at_ms <= to).map((m) => ({ kind: m.kind, at_ms: Math.round(m.at_ms - from) })),
     });
     const kept = await uploads.start(me!.id, video_id, clip);
-    say(kept ? t('الرفع بدأ. لو النت قطع هيكمّل لوحده.', 'The upload has started. If the internet drops, it goes on by itself.') : t('الرفع بدأ. سيب الصفحة مفتوحة لحد ما يخلص.', 'The upload has started. Keep the page open until it finishes.'));
+    say(
+      kept
+        ? t('الرفع بدأ. لو النت قطع هيكمّل لوحده.', 'The upload has started. If the internet drops, it goes on by itself.')
+        : t('الرفع بدأ. سيب الصفحة مفتوحة لحد ما يخلص.', 'The upload has started. Keep the page open until it finishes.'),
+    );
     await navigate(back, { replace: true });
   }
 
@@ -112,7 +133,7 @@ export function NewClip() {
     return (
       <Page title={t('فيديو جديد', 'New video')} back={back}>
         <Empty title={t('مفيش مكان لفيديو جديد', 'No room for a new video')}>
-          <p>{t('امسح فيديو من كارت', 'First delete a video from the card of')} {player.first_name} {t('الأول.', '')}</p>
+          <p>{t(`امسح فيديو من كارت ${player.first_name} الأول.`, `Delete a video from ${player.first_name}'s card first.`)}</p>
           <Go to={back}>{t('ارجع للكارت', 'Back to the card')}</Go>
         </Empty>
       </Page>
@@ -136,9 +157,14 @@ export function NewClip() {
   if (!url)
     return (
       <Page title={t('فيديو جديد', 'New video')} back={back}>
-        <Box title={t(`فاضل ${minutes(room)} دقيقة لـ${player.first_name}`, `${minutes(room)} minutes left for ${player.first_name}`)}>
+        <Box title={t(`فاضل ${minutes(room)} دقيقة لـ${player.first_name}`, `${minutes(room)} left for ${player.first_name}`)}>
           <ul className="sure tips">
-            {[t('من ماتش أحسن من تمرين', 'A game is better than a practice'), t('رقم القميص باين، والموبايل بالعرض', 'Shirt number visible, phone held sideways'), t('لقطات بالكورة، ومن غيرها، وتسديد', 'Clips with the ball, off the ball, and shooting'), t('لو الفيديو طويل، هتختار الجزء اللي يترفع', "If the video is long, you'll choose the part to upload")].map((tip) => (
+            {[
+              t('من ماتش أحسن من تمرين', 'A game is better than a practice'),
+              t('رقم القميص باين، والموبايل بالعرض', 'Shirt number visible, phone held sideways'),
+              t('لقطات بالكورة، ومن غيرها، وتسديد', 'Clips with the ball, off the ball, and shooting'),
+              t('لو الفيديو طويل، هتختار الجزء اللي يترفع', "If the video is long, you'll choose the part to upload"),
+            ].map((tip) => (
               <li key={tip}>
                 <Icon name="ok" />
                 {tip}
@@ -170,7 +196,9 @@ export function NewClip() {
       back={back}
       bottom={
         <Act look="main wide" disabled={!setting || !total} does={send}>
-          {setting ? t(`ارفع ${minutes(part.to - part.from)} دقيقة`, `Upload ${minutes(part.to - part.from)} minutes`) : t('اختار ماتش ولا تمرين الأول', 'Choose game or practice first')}
+          {setting
+            ? t(`ارفع ${minutes(part.to - part.from)} دقيقة`, `Upload ${minutes(part.to - part.from)}`)
+            : t('اختار ماتش ولا تمرين الأول', 'Choose game or practice first')}
         </Act>
       }
     >
@@ -185,8 +213,9 @@ export function NewClip() {
           onLoadedMetadata={(e) => {
             const length = Math.round(e.currentTarget.duration * 1000);
             if (!Number.isFinite(length) || length < 1000 || !e.currentTarget.videoWidth) return e.currentTarget.dispatchEvent(new Event('error'));
+            // The player also loads again after a try that didn't get through. The chosen part stays.
+            if (!total) setPart({ from: 0, to: Math.min(length, room) });
             setTotal(length);
-            setPart({ from: 0, to: Math.min(length, room) });
           }}
           onError={() => {
             setUrl(undefined);
@@ -198,7 +227,9 @@ export function NewClip() {
       {total > 0 && (
         <>
           <Box title={t('الجزء اللي هيترفع', 'The part to upload')} end={<Tag>{minutes(part.to - part.from)}</Tag>}>
-            {total > room && <p>{t('الفيديو أطول من المتاح. اختار أحسن', 'The video is longer than the time left. Choose the best')} {minutes(room)} {t('دقيقة فيه.', 'minutes of it.')}</p>}
+            {total > room && (
+              <p>{t(`الفيديو أطول من المتاح. اختار أحسن ${minutes(room)} دقيقة فيه.`, `The video is longer than the time left. Choose the best ${minutes(room)}.`)}</p>
+            )}
             {/* Time runs from left to right on every player. A handle is 28px wide. */}
             <div className="trim">
               <i style={{ left: `calc((100% - 28px) * ${part.from / total})`, right: `calc((100% - 28px) * ${1 - part.to / total})` }} />
@@ -206,12 +237,18 @@ export function NewClip() {
               {slider('to', t('لحد', 'Until'))}
             </div>
             <div className="time spread" aria-hidden="true">
-              <span>{t('من', 'From')} {minutes(part.from)}</span>
-              <span>{t('لحد', 'Until')} {minutes(part.to)}</span>
+              <span>
+                {t('من', 'From')} {minutes(part.from)}
+              </span>
+              <span>
+                {t('لحد', 'Until')} {minutes(part.to)}
+              </span>
             </div>
           </Box>
           <Box title={t('علّم اللحظات المهمة', 'Mark the important moments')}>
-            <p>{t('شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.', 'Play the video and press when a moment comes. The coach jumps to it with one press.')}</p>
+            <p>
+              {t('شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.', 'Play the video and press when a moment comes. The coach jumps to it with one press.')}
+            </p>
             <div className="wrap">
               {(Object.keys(moments) as Moment['kind'][]).map((kind) => (
                 <button key={kind} type="button" className="btn small" disabled={marked.length >= 20} onClick={() => mark(kind)}>
@@ -233,7 +270,13 @@ export function NewClip() {
           </Box>
           <Box title={t('عن الفيديو', 'About the video')}>
             <Pick label={t('ماتش ولا تمرين؟', 'Game or practice?')} options={settings} value={setting} onChange={setSetting} />
-            <Field label={t('رقم القميص ولونه', 'Shirt number and colour')} maxLength={60} placeholder={t('مثال: ٧ أزرق', 'Example: 7 blue')} value={jersey} onChange={setJersey} />
+            <Field
+              label={t('رقم القميص ولونه', 'Shirt number and colour')}
+              maxLength={60}
+              placeholder={t('مثال: ٧ أزرق', 'Example: 7 blue')}
+              value={jersey}
+              onChange={setJersey}
+            />
             <Field label={t('اتصوّر إمتى؟ (اختياري)', 'When was it filmed? (optional)')} type="date" max={wireDate(new Date())} value={recorded} onChange={setRecorded} />
           </Box>
         </>

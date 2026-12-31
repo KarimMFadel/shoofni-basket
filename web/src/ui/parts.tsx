@@ -1,19 +1,21 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { Link, useRevalidator } from 'react-router';
+import { Link, useLocation, useRevalidator } from 'react-router';
 import { ApiError, type Player } from '../api';
-import { height, latinDigits, wireDay } from '../format';
+import { height, latinDigits, wireMonth } from '../format';
 import { t } from '../lang';
-import { days, errorText, governorateName, hands, positions, registrations, sources, type Tone, type Words } from '../words';
+import { by, days, errorText, governorateName, hands, positions, registrationName, sources, type Tone, type Words } from '../words';
 import { Court } from './art';
 import { question, say, toast } from './ask';
 import { Icon, type IconName } from './icon';
 
 /** Runs some work once at a time and says what went wrong. */
 export function useRun() {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false),
+    now = useRef(false);
   const { revalidate } = useRevalidator();
   async function run(work: () => Promise<unknown>) {
-    if (busy) return;
+    if (now.current) return;
+    now.current = true;
     setBusy(true);
     try {
       await work();
@@ -22,7 +24,12 @@ export function useRun() {
       // The session ended, or the reviewer's second step did: loading again finds out and leads to the sign-in page.
       if (error instanceof ApiError && ['signed_out', 'second_step_needed'].includes(error.code)) await revalidate();
     } finally {
+      now.current = false;
       setBusy(false);
+      // The button may be gone with its work. The keyboard then starts again from the page, not from the browser.
+      setTimeout(() => {
+        if (document.activeElement === document.body) document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true });
+      }, 50);
     }
   }
   return [run, busy] as const;
@@ -33,11 +40,11 @@ interface ActProps extends Omit<ComponentProps<'button'>, 'onClick'> {
   look?: string;
 }
 
-/** A button that waits for its work and can't be pressed twice. */
+/** A button that waits for its work and can't be pressed twice. It keeps the keyboard's place meanwhile, so it isn't `disabled`. */
 export function Act({ does, look = '', disabled, children, ...rest }: ActProps) {
   const [run, busy] = useRun();
   return (
-    <button type="button" className={`btn ${look}`} disabled={disabled || busy} aria-busy={busy} onClick={() => run(does)} {...rest}>
+    <button type="button" className={`btn ${look}`} disabled={disabled} aria-disabled={busy || undefined} aria-busy={busy} onClick={() => run(does)} {...rest}>
       {children}
     </button>
   );
@@ -66,7 +73,7 @@ export function Form({
 }
 
 export const Submit = ({ busy, children, ...rest }: { busy: boolean } & ComponentProps<'button'>) => (
-  <button className="btn main wide" aria-busy={busy} {...rest} disabled={busy || rest.disabled}>
+  <button className="btn main wide" aria-busy={busy} aria-disabled={busy || undefined} {...rest}>
     {children}
   </button>
 );
@@ -141,7 +148,7 @@ type LineOf = Pick<Player, 'first_name' | 'position'> & { second_position?: Play
 
 /** A player in one glance: name, position, and a few facts. */
 export function PlayerLine({ of, facts, children }: { of: LineOf; facts: string[]; children?: ReactNode }) {
-  const second = of.second_position && t(`أو ${positions[of.second_position]}`, `or ${positions[of.second_position].toLowerCase()}`);
+  const second = of.second_position && t(`أو ${positions[of.second_position]}`, `or ${positions[of.second_position]?.toLowerCase()}`);
   return (
     <div className="stack tight">
       <h2>{of.first_name}</h2>
@@ -153,6 +160,7 @@ export function PlayerLine({ of, facts, children }: { of: LineOf; facts: string[
 
 type CardOf = Pick<
   Player,
+  | 'category'
   | 'second_position'
   | 'height_cm'
   | 'height_measured_on'
@@ -170,23 +178,34 @@ type CardOf = Pick<
 
 export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, ReactNode][] }) {
   return (
-    <Facts
-      of={[
-        [t('مركز تاني', 'Second position'), c.second_position && positions[c.second_position]],
-        [t('الطول', 'Height'), height(c.height_cm) + (c.height_cm && c.height_measured_on ? t(`، اتقاس ${wireDay(c.height_measured_on)}`, `, measured ${wireDay(c.height_measured_on)}`) : '')],
-        [t('الإيد الأساسية', 'Main hand'), c.dominant_hand && hands[c.dominant_hand]],
-        [t('لعب فين', 'Where they played'), c.experience],
-        [t('القيد', 'Registration'), t(`${registrations[c.registration]} (حسب كلامه)`, `${registrations[c.registration]} (by their own account)`)],
-        [t('أقوى حاجة', 'Strengths'), c.strengths?.join(t('، ', ', '))],
-        [t('بيحسّن', 'Working on'), c.improving],
-        [t('إحصائيات', 'Statistics'), c.stats],
-        [t('المحافظة', 'Governorate'), governorateName(c.governorate)],
-        [t('يسافر لحد', 'Can travel to'), c.travel],
-        [t('أيامه', 'Days'), c.training_days?.map((d) => days[d]).join(t('، ', ', '))],
-        [t('مصدر الكلام', 'Source'), sources[c.information_source]],
-        ...more,
-      ]}
-    />
+    <>
+      <p className="quiet">
+        {t(
+          `مصدر المعلومات: ${sources[c.information_source]}. احنا ما راجعناش الأرقام.`,
+          `Source: ${sources[c.information_source].toLowerCase()}. We have not checked the numbers.`,
+        )}
+      </p>
+      <Facts
+        of={[
+          [t('مركز تاني', 'Second position'), c.second_position && positions[c.second_position]],
+          [
+            t('الطول', 'Height'),
+            height(c.height_cm) +
+              (c.height_cm && c.height_measured_on ? t(`، اتقاس في ${wireMonth(c.height_measured_on)}`, `, measured in ${wireMonth(c.height_measured_on)}`) : ''),
+          ],
+          [t('الإيد الأساسية', 'Main hand'), c.dominant_hand && hands[c.dominant_hand]],
+          [t(by(c.category, 'لعب فين', 'لعبت فين'), 'Played at'), c.experience],
+          [t('القيد', 'Registration'), registrationName(c)],
+          [t('أقوى حاجة', 'Strengths'), c.strengths?.join(t('، ', ', '))],
+          [t(by(c.category, 'بيشتغل على', 'بتشتغل على'), 'Working on'), c.improving],
+          [t('إحصائيات', 'Statistics'), c.stats],
+          [t('المحافظة', 'Governorate'), governorateName(c.governorate)],
+          [t('السفر لحد', 'Can travel to'), c.travel],
+          [t('أيام مناسبة للتمرينة', 'Days that suit a tryout'), c.training_days?.map((d) => days[d]).join(t('، ', ', '))],
+          ...more,
+        ]}
+      />
+    </>
   );
 }
 
@@ -321,7 +340,9 @@ export const showFirstProblem = () =>
 export function Over() {
   const q = question.use(),
     message = toast.use();
-  const box = useRef<HTMLDialogElement>(null);
+  const box = useRef<HTMLDialogElement>(null),
+    { key } = useLocation();
+  useEffect(() => () => question.get()?.answer(null), [key]); // Going back leaves the question too.
   const [text, setText] = useState('');
   useEffect(() => {
     setText(q?.text?.start ?? '');
@@ -372,7 +393,7 @@ export function Over() {
 
 /** Who has said yes so far: coach, club, guardian, always in this order. */
 export function Way({ club, guardian, coach = 'good' }: { coach?: Tone; club: Tone; guardian: Tone }) {
-  const said: Record<Tone, string> = { good: t('تمام', 'Yes'), wait: t('مستنيين الرد', 'Waiting'), bad: t('لأ', 'No'), quiet: t('لسه', 'Not yet') };
+  const said: Record<Tone, string> = { good: t('تمام', 'Confirmed'), wait: t('مستنيين الرد', 'Waiting'), bad: t('لأ', 'No'), quiet: t('لسه', 'Not yet') };
   const icons: Record<Tone, IconName> = { good: 'ok', wait: 'clock', bad: 'no', quiet: 'user' };
   const steps: [string, Tone][] = [
     [t('المدرب', 'Coach'), coach],

@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { Link, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router';
 import { api, type Candidate, type Decision, type Need, type NeedInput } from '../api';
-import { digits, height, minutes, remaining, wireDay, years } from '../format';
+import { digits, height, minutes, remaining, wireMonth, years } from '../format';
 import { t } from '../lang';
 import { Court, CourtPick, Face } from '../ui/art';
 import { askText, say, sure } from '../ui/ask';
+import { useDraft } from '../ui/draft';
 import { Icon, type IconName } from '../ui/icon';
 import { NotFound, Page, useSession } from '../ui/page';
 import { Act, Box, CardFacts, Empty, Field, Form, Go, Note, Pick, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
-import { categories, decisions, decisionTones, governorateName, positions, registrations } from '../words';
+import { by, categories, decisionName, decisions, decisionTones, governorateName, positions, registrationName } from '../words';
 import { DetailsForm } from './invitations';
 
-const Answer = ({ of }: { of: Decision }) => <Tag tone={decisionTones[of]}>{decisions[of]}</Tag>;
-const ages = (n: Need) => (n.min_age === n.max_age ? years(n.min_age) : t(`من ${digits(n.min_age)} لـ ${digits(n.max_age)} سنة`, `${digits(n.min_age)} to ${digits(n.max_age)} years old`));
+const Answer = ({ of: c }: { of: Candidate }) => c.response && <Tag tone={decisionTones[c.response.decision]}>{decisionName(c.response.decision, c.category)}</Tag>;
+const ages = (n: Need) =>
+  n.min_age === n.max_age ? years(n.min_age) : t(`من ${digits(n.min_age)} لـ ${digits(n.max_age)} سنة`, `${digits(n.min_age)} to ${digits(n.max_age)} years old`);
 
 /** What the coach is looking for. */
 export function Needs() {
@@ -24,7 +26,7 @@ export function Needs() {
         <Empty title={t('محتاج لاعب في مركز إيه؟', 'Which position do you need?')}>
           <p>{t('اكتب المركز والسن، وهتشوف اللاعيبة المناسبين بس.', 'Write the position and age, and see only the players who fit.')}</p>
           <Go to="/needs/new" look="main">
-            {t('اكتب احتياج', 'Write a need')}
+            {t('اكتب احتياج', 'Post a need')}
           </Go>
         </Empty>
       </Page>
@@ -46,7 +48,11 @@ export function Needs() {
             <>
               <span className="pos">{positions[n.position]}</span>
               <h2>{ages(n)}</h2>
-              <p>{[categories[n.category], n.min_height_cm && t(`من ${height(n.min_height_cm)}`, `${height(n.min_height_cm)} or taller`)].filter(Boolean).join(t('، ', ', '))}</p>
+              <p>
+                {[categories[n.category], n.min_height_cm && t(`من ${height(n.min_height_cm)}`, `${height(n.min_height_cm)} or taller`)]
+                  .filter(Boolean)
+                  .join(t('، ', ', '))}
+              </p>
               {n.note && <p className="quiet">{n.note}</p>}
               {n.open ? <Left of={n} /> : <Tag>{t('اتقفل', 'Closed')}</Tag>}
             </>
@@ -71,7 +77,7 @@ const ageOptions = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [Stri
 export function NewNeed() {
   const coaching = useSession().me!.mandates?.filter((m) => m.kind === 'coach') ?? [],
     navigate = useNavigate();
-  const [f, setF] = useState({
+  const draft = useDraft('need', {
     club_id: coaching[0]?.club_id ?? '',
     category: undefined as NeedInput['category'] | undefined,
     position: undefined as NeedInput['position'] | undefined,
@@ -80,6 +86,7 @@ export function NewNeed() {
     height: '',
     note: '',
   });
+  const { value: f, setValue: setF } = draft;
   const [tried, setTried] = useState(false);
   const at = <K extends keyof typeof f>(key: K) => ({
     value: f[key],
@@ -106,19 +113,23 @@ export function NewNeed() {
       min_height_cm: f.height ? least : undefined,
       note: f.note.trim(),
     });
+    draft.forget();
     await navigate(`/needs/${need.id}`, { replace: true });
   }
   return (
     <Page title={t('احتياج جديد', 'New need')} back="/needs" full docked>
+      {draft.note}
       <Form does={save} className="cols two">
         {(busy) => (
           <>
             <Box title={t('المركز', 'Position')}>
-              <CourtPick label={t('اللاعب هيلعب فين؟', 'Where will the player play?')} error={shown.position} {...at('position')} />
+              <CourtPick label={t('دوس على المكان في الملعب', 'Press the place on the court')} error={shown.position} {...at('position')} />
             </Box>
             <div className="side">
               <Box>
-                {coaching.length > 1 && <Select label={t('النادي', 'Club')} options={Object.fromEntries(coaching.map((m) => [m.club_id, m.club_name]))} {...at('club_id')} />}
+                {coaching.length > 1 && (
+                  <Select label={t('النادي', 'Club')} options={Object.fromEntries(coaching.map((m) => [m.club_id, m.club_name]))} {...at('club_id')} />
+                )}
                 <Pick label={t('الفئة', 'Category')} options={categories} error={shown.category} {...at('category')} />
                 <div className="pair">
                   <Select label={t('أصغر سن', 'Youngest age')} options={ageOptions} {...at('min_age')} />
@@ -126,8 +137,15 @@ export function NewNeed() {
                 </div>
               </Box>
               <Box title={t('اختياري', 'Optional')}>
-                <Field label={t('أقل طول بالسنتي', 'Least height in cm')} inputMode="numeric" maxLength={3} hint={t('اللي طوله مش معروف هيظهر برضه', "Players whose height isn't known still show")} error={shown.height} {...at('height')} />
-                <Field label={t('ملاحظة ليك', 'Note to yourself')} lines={2} maxLength={500} {...at('note')} />
+                <Field
+                  label={t('أقل طول بالسنتي', 'Minimum height in cm')}
+                  inputMode="numeric"
+                  maxLength={3}
+                  hint={t('اللي طوله مش معروف هيظهر برضه', "Players whose height isn't known still appear")}
+                  error={shown.height}
+                  {...at('height')}
+                />
+                <Field label={t('ملاحظة ليك', 'A note for you')} hint={t('إنت بس اللي بتشوفها', 'Only you see it')} lines={2} maxLength={500} {...at('note')} />
               </Box>
               <div className="dock">
                 <Submit busy={busy}>{t('شوف اللاعيبة المناسبين', 'See players who fit')}</Submit>
@@ -152,7 +170,10 @@ function fits(n: number): [title: string, gold?: string] {
   if (n === 2) return [t('اتنين مناسبين', '2 players fit'), t('لاحتياجك', 'your need')];
   return [n <= 10 ? t(`${digits(n)} مناسبين`, `${digits(n)} players fit`) : t(`${digits(n)} لاعب مناسب`, `${digits(n)} players fit`), t('لاحتياجك', 'your need')];
 }
-const wanted = (n: Need) => [positions[n.position], categories[n.category], ages(n), n.min_height_cm && t(`من ${height(n.min_height_cm)}`, `${height(n.min_height_cm)} or taller`)].filter(Boolean).join(t('، ', ', '));
+const wanted = (n: Need) =>
+  [positions[n.position], categories[n.category], ages(n), n.min_height_cm && t(`من ${height(n.min_height_cm)}`, `${height(n.min_height_cm)} or taller`)]
+    .filter(Boolean)
+    .join(t('، ', ', '));
 const Left = ({ of: n }: { of: Need }) => <Tag tone={Date.parse(n.reply_by) < Date.now() ? 'bad' : 'wait'}>{remaining(n.reply_by)}</Tag>;
 const length = (c: Candidate) => c.videos?.length && minutes(c.videos.reduce((sum, v) => sum + v.duration_ms, 0));
 
@@ -189,13 +210,17 @@ function PlayerCard({ of: c, to }: { of: Candidate; to: string }) {
       </dl>
       <div className="foot">
         <span className="quiet">
-          {t('القيد:', 'Registration:')} <b>{registrations[c.registration]}</b>
+          {t('القيد:', 'Registration:')} <b>{registrationName(c)}</b>
           <br />
           {t('الفيديو:', 'Video:')} <b>{clip || t('لسه مفيش', 'None yet')}</b>
         </span>
-        {c.response && <Answer of={c.response.decision} />}
+        <Answer of={c} />
         <Link to={to} className="open">
-          {t('افتح الكارت', 'Open card')}<span className="sr"> {t('بتاع', 'for')} {c.first_name}</span>
+          {t('افتح الكارت', 'Open card')}
+          <span className="sr">
+            {' '}
+            {t('بتاع', 'for')} {c.first_name}
+          </span>
         </Link>
       </div>
     </article>
@@ -230,7 +255,14 @@ export function Candidates() {
           <Act
             look="text bad"
             does={async () => {
-              if (!(await sure(t('تقفل الاحتياج؟', 'Close the need?'), t('مش هتشوف لاعيبته تاني. الدعوات اللي بعتها هتفضل زي ما هي.', "You won't see its players again. The invitations you sent stay as they are."), t('اقفله', 'Close it')))) return;
+              if (
+                !(await sure(
+                  t('تقفل الاحتياج؟', 'Close the need?'),
+                  t('مش هتشوف لاعيبته تاني. الدعوات اللي بعتها هتفضل زي ما هي.', "You won't see its players again. The invitations you sent stay as they are."),
+                  t('اقفله', 'Close it'),
+                ))
+              )
+                return;
               await api.closeNeed(need.id);
               await navigate('/needs', { replace: true });
             }}
@@ -242,18 +274,22 @@ export function Candidates() {
     >
       {!candidates.length && (
         <Empty title={t('مفيش لاعيبة مناسبين دلوقتي', 'No players fit right now')}>
-          <p>{t('جرّب توسّع السن أو تشيل شرط الطول في احتياج جديد.', 'Try a wider age, or leave out the height, in a new need.')}</p>
+          <p>{t('جرّب توسّع السن أو تشيل شرط الطول في احتياج جديد.', 'Try a wider age range or no minimum height in a new need.')}</p>
         </Empty>
       )}
       {!!waiting.length && (
         <>
-          <h2>{t('مستنيين ردك:', 'Waiting for your answer:')} {digits(waiting.length)}</h2>
+          <h2>
+            {t('مستنيين ردك:', 'Waiting for your answer:')} {digits(waiting.length)}
+          </h2>
           {cards(waiting)}
         </>
       )}
       {!!answered.length && (
         <>
-          <h2>{t('رديت عليهم:', 'Answered:')} {digits(answered.length)}</h2>
+          <h2>
+            {t('رديت عليهم:', 'Answered:')} {digits(answered.length)}
+          </h2>
           {cards(answered)}
         </>
       )}
@@ -275,25 +311,36 @@ function Height({ of: c, least }: { of: Candidate; least?: number | null }) {
   if (!tall)
     return (
       <div className="tall">
-        <p className="when">{t('الطول مش معروف', 'Height not known')}</p>
+        <p className="num unknown">{t('الطول مش معروف', 'Height not known')}</p>
       </div>
     );
-  const low = Math.min(tall, least ?? tall) - 20,
-    high = Math.max(tall, least ?? tall) + 15;
+  // From 15 below what is needed to 20 above it, or wider when the player is outside that.
+  const low = Math.min(tall - 5, (least ?? tall) - 15),
+    high = Math.max(tall + 5, (least ?? tall) + 20);
   return (
     <div className="tall">
       <p className="num">
         <em>{digits(tall)}</em> <small>{t('سم', 'cm')}</small>
       </p>
-      <div className="ruler" role="img" aria-label={least ? t(`الطول ${digits(tall)}، والمطلوب من ${digits(least)}`, `Height ${digits(tall)}, needed ${digits(least)} or more`) : t(`الطول ${digits(tall)}`, `Height ${digits(tall)}`)}>
-        <i style={{ width: share(tall, low, high) }} />
-        {!!least && (
+      {!!least && (
+        <div
+          className="ruler"
+          role="img"
+          aria-label={t(`الطول ${digits(tall)}، والمطلوب ${digits(least)} أو أكتر`, `Height ${digits(tall)}, needed ${digits(least)} or taller`)}
+        >
+          <i style={{ width: share(tall, low, high) }} />
           <u style={{ insetInlineStart: share(least, low, high) }}>
-            <span>{t('المطلوب', 'Needed')} {digits(least)}</span>
+            <span>
+              {t('المطلوب', 'Needed')} {digits(least)}
+            </span>
           </u>
-        )}
-      </div>
-      {c.height_measured_on && <p className="quiet">{t('ولي الأمر كتبه، واتقاس', 'Written by the guardian, measured')} {wireDay(c.height_measured_on)}</p>}
+        </div>
+      )}
+      {c.height_measured_on && (
+        <p className="quiet">
+          {t('اتقاس في', 'Measured in')} {wireMonth(c.height_measured_on)}
+        </p>
+      )}
     </div>
   );
 }
@@ -317,9 +364,22 @@ export function CandidatePage() {
     const old = mine?.note ?? '';
     const note =
       decision === 'question'
-        ? await askText({ title: t('محتاج تعرف إيه؟', 'What do you need to know?'), yes: t('احفظ', 'Save'), text: { hint: t('مثال: عايز أشوف دفاعه', "Example: I'd like to see their defence"), start: old, needed: true, max: 500 } })
+        ? await askText({
+            title: t('محتاج تعرف إيه؟', 'What do you need to know?'),
+            yes: t('احفظ', 'Save'),
+            text: {
+              hint: t(by(c!.category, 'مثال: عايز أشوف دفاعه', 'مثال: عايز أشوف دفاعها'), 'Example: I want to see more defence'),
+              start: old,
+              needed: true,
+              max: 500,
+            },
+          })
         : decision === 'decline'
-          ? await askText({ title: t('ليه مش مناسب؟ (اختياري)', 'Why not? (optional)'), yes: t('مش مناسب', 'Not a fit'), text: { hint: t('إنت بس اللي هتقرا ده', 'Only you will read this'), start: old, max: 500 } })
+          ? await askText({
+              title: t(by(c!.category, 'ليه مش مناسب؟ (اختياري)', 'ليه مش مناسبة؟ (اختياري)'), 'Why not? (optional)'),
+              yes: decisionName('decline', c!.category),
+              text: { hint: t('إنت بس اللي هتقرا ده', 'Only you will read this'), start: old, max: 500 },
+            })
           : old;
     if (note === null) return;
     await api.respond(need.id, c!.id, decision, note);
@@ -332,7 +392,9 @@ export function CandidatePage() {
       back={`/needs/${need.id}`}
       strip={
         <>
-          <span>{t('احتياجك:', 'Your need:')} {wanted(need)}</span>
+          <span>
+            {t('احتياجك:', 'Your need:')} {wanted(need)}
+          </span>
           <Left of={need} />
         </>
       }
@@ -345,9 +407,10 @@ export function CandidatePage() {
               {c.first_name}
             </p>
             <p className="quiet">
-              {years(c.age)}{t('،', ',')} {governorateName(c.governorate)}
+              {years(c.age)}
+              {t('،', ',')} {governorateName(c.governorate)}
               <br />
-              {t('القيد:', 'Registration:')} {registrations[c.registration]}
+              {t('القيد:', 'Registration:')} {registrationName(c)}
             </p>
           </div>
           <Height of={c} least={need.min_height_cm} />
@@ -358,7 +421,7 @@ export function CandidatePage() {
           {(Object.keys(decisions) as Decision[]).map((d) => (
             <Act key={d} look={d === 'trial' && mine?.decision !== d ? 'main' : ''} aria-pressed={mine?.decision === d} does={async () => answer(d)}>
               <Icon name={answerIcons[d]} />
-              {decisions[d]}
+              {decisionName(d, c.category)}
             </Act>
           ))}
         </div>
@@ -367,11 +430,20 @@ export function CandidatePage() {
         <>
           {mine && (
             <div className="stack tight">
-              <Answer of={mine.decision} />
-              {mine.note && <p>{t('ملاحظتك:', 'Your note:')} {mine.note}</p>}
+              <Answer of={c} />
+              {mine.note && (
+                <p>
+                  {t('ملاحظتك:', 'Your note:')} {mine.note}
+                </p>
+              )}
             </div>
           )}
-          <p className="quiet">{t('الدعوة بتروح للنادي يأكدها، وبعدها ولي الأمر يقرر.', 'The invitation goes to the club to confirm, then the guardian decides.')}</p>
+          <p className="quiet">
+            {t(
+              'ردك بيتحفظ عندك إنت. ولي الأمر بيوصله الدعوة بس، بعد ما النادي يأكدها.',
+              'Your answer stays with you. The guardian only gets an invitation, once the club confirms it.',
+            )}
+          </p>
           <Box title={t('المكان في الملعب', 'Place on the court')}>
             <Court at={c.position} />
           </Box>
@@ -383,7 +455,8 @@ export function CandidatePage() {
                 <b>{o.first_name}</b>
                 <br />
                 <span className="quiet">
-                  {years(o.age)}{t('،', ',')} {positions[o.position]}
+                  {years(o.age)}
+                  {t('،', ',')} {positions[o.position]}
                 </span>
               </span>
               <span className="num">{o.height_cm && digits(o.height_cm)}</span>
@@ -393,7 +466,7 @@ export function CandidatePage() {
             <Icon name="flag" />
             {t('بلّغ عن مشكلة في الكارت ده', 'Report a problem with this card')}
           </Go>
-          {c.synthetic && <p className="quiet">{t('لاعب وهمي للتجربة، مش شخص حقيقي.', 'A made-up player for the trial, not a real person.')}</p>}
+          {c.synthetic && <p className="quiet">{t('كارت وهمي للتجربة، مش شخص حقيقي.', 'A made-up card for the pilot, not a real person.')}</p>}
         </>
       }
     >
@@ -401,19 +474,31 @@ export function CandidatePage() {
         <Watch key={video.id} video={video} />
       ) : (
         <Note icon="vid">
-          <p>{t('مفيش فيديو للاعب ده. لو محتاج تشوفه، اختار «محتاج معلومة».', 'This player has no video. If you need to see them, choose "Need more info".')}</p>
+          <p>{t('لسه مفيش فيديو. لو محتاج تشوف لعب، اختار «محتاج معلومة».', 'No video yet. If you need to see some play, choose "Need more info".')}</p>
         </Note>
       )}
       {videos.length > 1 && (
         <Pick
           label={t('الفيديوهات', 'Videos')}
-          options={Object.fromEntries(videos.map((v, i) => [String(i), t(`فيديو ${digits(i + 1)}، ${minutes(v.duration_ms)}`, `Video ${digits(i + 1)}, ${minutes(v.duration_ms)}`)]))}
+          options={Object.fromEntries(
+            videos.map((v, i) => [String(i), t(`فيديو ${digits(i + 1)}، ${minutes(v.duration_ms)}`, `Video ${digits(i + 1)}, ${minutes(v.duration_ms)}`)]),
+          )}
           value={String(videos.indexOf(video!))}
           onChange={(i) => setOpen(Number(i))}
         />
       )}
       <Box title={t(`عن ${c.first_name}`, `About ${c.first_name}`)}>
-        <CardFacts of={c} more={[[t('ناديه السابق', 'Previous club'), c.may_ask_previous_club ? t('ولي الأمر موافق إنك تسأل عنه', 'The guardian agreed that you ask about them') : t('ولي الأمر لسه ما وافقش إنك تسأل عنه', "The guardian hasn't agreed that you ask about them")]]} />
+        <CardFacts
+          of={c}
+          more={[
+            [
+              t('النادي السابق', 'Previous club'),
+              c.may_ask_previous_club
+                ? t('ولي الأمر موافق إنك تسأل هناك', 'The guardian agrees that you can ask there')
+                : t('ولي الأمر لسه ما وافقش إنك تسأل هناك', "The guardian hasn't agreed to you asking there"),
+            ],
+          ]}
+        />
       </Box>
     </Page>
   );
@@ -426,13 +511,14 @@ export function Invite() {
   return (
     <Page title={t(`دعوة ${c.first_name}`, `Invite ${c.first_name}`)} back={here} full docked>
       <DetailsForm
+        name={`invite:${need.id}:${c.id}`}
         send={async (details) => {
           await api.invite(need.id, c.id, details);
           say(t('الدعوة راحت لإداري النادي يأكدها', 'The invitation went to the club officer to confirm'));
           await navigate(here, { replace: true });
         }}
       >
-        {t('ابعت الدعوة للنادي', 'Send the invitation to the club')}
+        {t('ابعت الدعوة للنادي', 'Send to the club')}
       </DetailsForm>
     </Page>
   );

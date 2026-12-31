@@ -8,7 +8,8 @@ import { BlobSource, BufferTarget, Conversion, Input, MATROSKA, MP4, Mp4OutputFo
 export class CannotShrink extends Error {}
 
 /** Nobody ever watches more than 720p, and it is 5 to 8 times smaller than what phones record. */
-const shortSide = 720, bitsPerSecond = 3_000_000;
+const shortSide = 720,
+  bitsPerSecond = 3_000_000;
 
 /** `from` and `to` are milliseconds. */
 export async function shrink(file: Blob, from: number, to: number, progress: (part: number) => void): Promise<Blob> {

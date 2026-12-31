@@ -69,7 +69,8 @@ function put(part: UploadPart, clip: Blob, sent: (bytes: number) => void, stop: 
 async function round(video: string, clip: Blob, moved: () => void, stop: AbortSignal) {
   const { missing } = await api.upload(video);
   const parts = [...(missing ?? [])];
-  let arrived = clip.size - parts.reduce((sum, p) => sum + p.size, 0), failed = false;
+  let arrived = clip.size - parts.reduce((sum, p) => sum + p.size, 0),
+    failed = false;
   const moving = new Map<number, number>();
   const count = () => {
     const now = [...moving.values()].reduce((a, b) => a + b, arrived);
