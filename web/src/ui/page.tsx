@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useRouteError, useRouteLoaderData } from 'react-router';
 import { api, type Me, type Meta } from '../api';
+import { t } from '../lang';
 import { dark, setMode } from '../mode';
 import { siteName, wordmark } from '../name';
 import { errorText } from '../words';
@@ -17,13 +18,13 @@ export const useSession = () => useRouteLoaderData('root') as Session;
 export function sectionsOf(me: Me): [path: string, name: string, icon: IconName][] {
   const coach = me.mandates?.some((m) => m.kind === 'coach');
   const all: [boolean | undefined, string, string, IconName][] = [
-    [me.is_reviewer, '/review', 'المراجعة', 'shield'],
-    [me.is_reviewer, '/people', 'الحسابات', 'id'],
-    [me.is_reviewer, '/clubs', 'الأندية', 'club'],
-    [coach, '/needs', 'احتياجاتي', 'list'],
-    [!me.mandates?.length && !me.is_reviewer, '/players', 'لاعيبتي', 'id'],
-    [!me.is_reviewer || !!me.mandates?.length, '/invitations', 'الدعوات', 'cal'],
-    [true, '/account', 'حسابي', 'user'],
+    [me.is_reviewer, '/review', t('المراجعة', 'Review'), 'shield'],
+    [me.is_reviewer, '/people', t('الحسابات', 'People'), 'id'],
+    [me.is_reviewer, '/clubs', t('الأندية', 'Clubs'), 'club'],
+    [coach, '/needs', t('احتياجاتي', 'My needs'), 'list'],
+    [!me.mandates?.length && !me.is_reviewer, '/players', t('لاعيبتي', 'My players'), 'id'],
+    [!me.is_reviewer || !!me.mandates?.length, '/invitations', t('الدعوات', 'Invitations'), 'cal'],
+    [true, '/account', t('حسابي', 'Account'), 'user'],
   ];
   return all.filter(([may]) => may).map(([, path, name, icon]) => [path, name, icon]);
 }
@@ -118,7 +119,7 @@ export function Page({ title, gold, short, lead, back, end, strip, own, bottom, 
           {/* A phone's bar has room for the title or the name of the site, not both. */}
           <div className="bar">
             {back && (
-              <Link to={back} className="back" aria-label="رجوع">
+              <Link to={back} className="back" aria-label={t('رجوع', 'Back')}>
                 <Icon name="back" />
               </Link>
             )}
@@ -126,7 +127,7 @@ export function Page({ title, gold, short, lead, back, end, strip, own, bottom, 
           </div>
           <Brand />
           {me && (
-            <nav className="tabs" aria-label="الأقسام">
+            <nav className="tabs" aria-label={t('الأقسام', 'Sections')}>
               {sectionsOf(me).map(([path, name, icon]) => (
                 <NavLink key={path} to={path}>
                   <span>
@@ -144,7 +145,7 @@ export function Page({ title, gold, short, lead, back, end, strip, own, bottom, 
         </div>
       </header>
       {strip && (
-        <section className="strip" aria-label="الاحتياج">
+        <section className="strip" aria-label={t('الاحتياج', 'The need')}>
           <div className="in">{strip}</div>
         </section>
       )}
@@ -155,7 +156,7 @@ export function Page({ title, gold, short, lead, back, end, strip, own, bottom, 
               {back && (
                 <Link to={back} className="back">
                   <Icon name="back" />
-                  رجوع
+                  {t('رجوع', 'Back')}
                 </Link>
               )}
               <h1>
@@ -197,7 +198,7 @@ export const Brand = () => (
 export function Look() {
   const now = dark.use();
   return (
-    <button type="button" className="square" aria-label={now ? 'الشكل الفاتح' : 'الشكل الغامق'} onClick={() => setMode(now ? 'light' : 'dark')}>
+    <button type="button" className="square" aria-label={now ? t('الشكل الفاتح', 'Light look') : t('الشكل الغامق', 'Dark look')} onClick={() => setMode(now ? 'light' : 'dark')}>
       <Icon name={now ? 'sun' : 'moon'} />
     </button>
   );
@@ -217,7 +218,7 @@ function Bell({ at }: { at: string }) {
   return (
     <Link to="/notices" className="square" data-unread={unread || undefined}>
       <Icon name="bell" />
-      <span className="sr">الإشعارات{unread && ' (فيه جديد)'}</span>
+      <span className="sr">{t('الإشعارات', 'Notifications')}{unread && t(' (فيه جديد)', ' (something new)')}</span>
     </Link>
   );
 }
@@ -228,10 +229,10 @@ export function Problem() {
     navigate = useNavigate(),
     here = useLocation();
   return (
-    <Page title="حصلت مشكلة" back="/">
+    <Page title={t('حصلت مشكلة', 'Something went wrong')} back="/">
       <Empty title={errorText(error)}>
         <button className="btn" onClick={() => navigate(here, { replace: true })}>
-          جرّب تاني
+          {t('جرّب تاني', 'Try again')}
         </button>
       </Empty>
     </Page>
@@ -239,7 +240,7 @@ export function Problem() {
 }
 
 export const NotFound = () => (
-  <Page title="الصفحة مش موجودة" back="/">
-    <p>ممكن اللينك يكون ناقص أو قديم.</p>
+  <Page title={t('الصفحة مش موجودة', 'Page not found')} back="/">
+    <p>{t('ممكن اللينك يكون ناقص أو قديم.', 'The link may be incomplete or old.')}</p>
   </Page>
 );

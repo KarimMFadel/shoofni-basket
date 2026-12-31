@@ -1,17 +1,22 @@
-/** Digits the way they are written in Egypt. */
-export const ar = (value: string | number) => String(value).replace(/[0-9]/g, (d) => String.fromCharCode(+d + 0x0660));
+import { lang, t } from './lang';
+
+/** Digits the way they are written in Egypt, or as they are in English. */
+export const digits = (value: string | number) =>
+  lang === 'en' ? String(value) : String(value).replace(/[0-9]/g, (d) => String.fromCharCode(+d + 0x0660));
+/** Between the parts of a line. */
+export const comma = t('، ', ', ');
 
 /** Turns ٠١٢ typed on an Arabic keyboard into 012. */
 export const latinDigits = (value: string) =>
   value.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
 
 const words = (options: Intl.DateTimeFormatOptions) => {
-  const format = new Intl.DateTimeFormat('ar-EG', options);
+  const format = new Intl.DateTimeFormat(t('ar-EG', 'en-GB'), options);
   return (time: string | number | Date) => format.format(new Date(time));
 };
 const dayOnly = words({ weekday: 'long', day: 'numeric', month: 'long' });
-const clock = words({ hour: 'numeric', minute: '2-digit' });
-export const dayAndTime = (time: string) => `${dayOnly(time)}، ${clock(time)}`;
+const clock = words({ hour: 'numeric', minute: '2-digit', hour12: true });
+export const dayAndTime = (time: string) => `${dayOnly(time)}${comma}${clock(time)}`;
 export const shortDate = words({ day: 'numeric', month: 'long', year: 'numeric' });
 
 /** A date without a time, such as 2011-05-30, is the same day everywhere. */
@@ -29,26 +34,25 @@ export function addMonths(t: Date, months: number) {
   return next;
 }
 
-export const height = (cm: number | null | undefined) => (cm == null ? 'مش معروف' : `${ar(cm)} سم`);
-export const years = (n: number) => `${ar(n)} ${n >= 3 && n <= 10 ? 'سنين' : 'سنة'}`;
+export const height = (cm: number | null | undefined) => (cm == null ? t('مش معروف', 'Not known') : `${digits(cm)} ${t('سم', 'cm')}`);
+export const years = (n: number) => t(`${digits(n)} ${n >= 3 && n <= 10 ? 'سنين' : 'سنة'}`, `${n} years old`);
 
 /** 65000 becomes ١:٠٥ */
 export function minutes(ms: number) {
   const seconds = Math.floor(Math.max(ms, 0) / 1000);
-  return ar(`${Math.floor(seconds / 60)}:${two(seconds % 60)}`);
+  return digits(`${Math.floor(seconds / 60)}:${two(seconds % 60)}`);
 }
 
 export function remaining(until: string) {
   const hours = (Date.parse(until) - Date.now()) / 3_600_000;
-  if (hours < 0) return 'وقت الرد خلص';
-  if (hours >= 72) {
-    const n = Math.floor(hours / 24);
-    return `باقي ${ar(n)} ${n <= 10 ? 'أيام' : 'يوم'} للرد`;
-  }
+  if (hours < 0) return t('وقت الرد خلص', 'The time to answer has passed');
+  const h = Math.floor(hours), d = Math.floor(hours / 24);
+  if (lang === 'en') return `${d >= 2 ? `${d} days` : d ? '1 day' : h > 1 ? `${h} hours` : h ? '1 hour' : 'Less than an hour'} left to answer`;
+  if (hours >= 72) return `باقي ${digits(d)} ${d <= 10 ? 'أيام' : 'يوم'} للرد`;
   if (hours >= 48) return 'باقي يومين للرد';
   if (hours >= 24) return 'باقي يوم للرد';
-  if (hours >= 11) return `باقي ${ar(Math.floor(hours))} ساعة للرد`;
-  if (hours >= 3) return `باقي ${ar(Math.floor(hours))} ساعات للرد`;
+  if (hours >= 11) return `باقي ${digits(h)} ساعة للرد`;
+  if (hours >= 3) return `باقي ${digits(h)} ساعات للرد`;
   if (hours >= 2) return 'باقي ساعتين للرد';
   if (hours >= 1) return 'باقي ساعة للرد';
   return 'باقي أقل من ساعة للرد';

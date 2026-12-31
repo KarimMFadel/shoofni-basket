@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useLoaderData, useParams, useRevalidator } from 'react-router';
 import { api, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason } from '../api';
-import { ar, dayAndTime } from '../format';
+import { digits, dayAndTime } from '../format';
+import { t } from '../lang';
 import { sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Page } from '../ui/page';
@@ -12,16 +13,16 @@ import { blockWho, reportAbout, reportReasons } from '../words';
 const helpline = '16000';
 
 const Danger = () => (
-  <Note tone="bad" title="لو فيه خطر على اللاعب دلوقتي، ما تستناش ردنا.">
-    <p>كلّم خط نجدة الطفل، شغال ٢٤ ساعة.</p>
+  <Note tone="bad" title={t('لو فيه خطر على اللاعب دلوقتي، ما تستناش ردنا.', "If the player is in danger now, don't wait for our answer.")}>
+    <p>{t('كلّم خط نجدة الطفل، شغال ٢٤ ساعة.', 'Call the child helpline, open 24 hours.')}</p>
     <a href={`tel:${helpline}`}>
       <Icon name="tel" />
-      كلّم <Phone>{ar(helpline)}</Phone>
+      {t('كلّم', 'Call')} <Phone>{digits(helpline)}</Phone>
     </a>
   </Note>
 );
 
-const reported = 'البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.';
+const reported = t('البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.', "Only the reviewer gets the report. Whoever you report won't know there is a report or who sent it.");
 
 interface FormProps {
   abouts: ReportAbout[];
@@ -38,21 +39,21 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
   const [tried, setTried] = useState(false), [sent, setSent] = useState(false);
   if (sent)
     return (
-      <Page title="البلاغ وصل" back={back}>
-        <p>المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته. {reported}</p>
-        {block && <p>واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.</p>}
+      <Page title={t('البلاغ وصل', 'Report received')} back={back}>
+        <p>{t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته.', "The reviewer will read it, and you'll get a notification when they finish.")} {reported}</p>
+        {block && <p>{t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'The block is on too, and the open invitations with them are cancelled.')}</p>}
         <Danger />
-        <Go to="/reports">بلاغاتي والحظر</Go>
+        <Go to="/reports">{t('بلاغاتي والحظر', 'My reports and blocks')}</Go>
       </Page>
     );
   const wrong = {
-    about: !about && 'اختار البلاغ عن إيه',
-    reason: !reason && 'اختار السبب',
-    note: reason === 'other' && !note.trim() && 'اكتب اللي حصل',
+    about: !about && t('اختار البلاغ عن إيه', 'Choose what the report is about'),
+    reason: !reason && t('اختار السبب', 'Choose the reason'),
+    note: reason === 'other' && !note.trim() && t('اكتب اللي حصل', 'Write what happened'),
   };
   const shown: Partial<typeof wrong> = tried ? wrong : {};
   return (
-    <Page title="بلّغ عن مشكلة" back={back}>
+    <Page title={t('بلّغ عن مشكلة', 'Report a problem')} back={back}>
       <Danger />
       <p>{reported}</p>
       <Form
@@ -67,17 +68,17 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
         {(busy) => (
           <>
             {abouts.length > 1 && (
-              <Pick label="البلاغ عن إيه" options={Object.fromEntries(abouts.map((a) => [a, reportAbout[a]]))} value={about} onChange={(a) => setAbout(a as ReportAbout)} error={shown.about} />
+              <Pick label={t('البلاغ عن إيه', 'What is the report about')} options={Object.fromEntries(abouts.map((a) => [a, reportAbout[a]]))} value={about} onChange={(a) => setAbout(a as ReportAbout)} error={shown.about} />
             )}
-            <Pick label="السبب" options={Object.fromEntries(reasons.map((r) => [r, reportReasons[r]]))} value={reason} onChange={(r) => setReason(r as ReportReason)} error={shown.reason} />
-            <Field label={reason === 'other' ? 'إيه اللي حصل' : 'إيه اللي حصل (اختياري)'} lines={4} maxLength={1000} hint="اكتب اللي شفته أو اتقالك، وإمتى" value={note} onChange={setNote} error={shown.note} />
+            <Pick label={t('السبب', 'Reason')} options={Object.fromEntries(reasons.map((r) => [r, reportReasons[r]]))} value={reason} onChange={(r) => setReason(r as ReportReason)} error={shown.reason} />
+            <Field label={reason === 'other' ? t('إيه اللي حصل', 'What happened') : t('إيه اللي حصل (اختياري)', 'What happened (optional)')} lines={4} maxLength={1000} hint={t('اكتب اللي شفته أو اتقالك، وإمتى', 'Write what you saw or were told, and when')} value={note} onChange={setNote} error={shown.note} />
             {mayBlock && (
               <>
-                <Pick label="وتحظر كمان؟" optional options={blockWho} value={block} onChange={setBlock} />
+                <Pick label={t('وتحظر كمان؟', 'Block them too?')} optional options={blockWho} value={block} onChange={setBlock} />
                 <p className="quiet">{whatBlockDoes}</p>
               </>
             )}
-            <Submit busy={busy}>ابعت البلاغ</Submit>
+            <Submit busy={busy}>{t('ابعت البلاغ', 'Send the report')}</Submit>
           </>
         )}
       </Form>
@@ -85,7 +86,7 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
   );
 }
 
-const whatBlockDoes = 'الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.';
+const whatBlockDoes = t('الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.', 'A block cancels the open invitations with them, and stops them seeing your players or inviting them again. They only see that the invitation was cancelled.');
 
 /** From an invitation: any side about the others, and the guardian may block. */
 export function ReportInvitation() {
@@ -109,13 +110,13 @@ export function BlockFromInvitation() {
   const [who, setWho] = useState<Block['who']>(), [tried, setTried] = useState(false), [done, setDone] = useState(false);
   if (done)
     return (
-      <Page title="اتعمل الحظر" back="/invitations">
-        <p>تقدر تشيله في أي وقت من حسابك.</p>
-        <Go to="/reports">بلاغاتي والحظر</Go>
+      <Page title={t('اتعمل الحظر', 'Blocked')} back="/invitations">
+        <p>{t('تقدر تشيله في أي وقت من حسابك.', 'You can remove it at any time from your account.')}</p>
+        <Go to="/reports">{t('بلاغاتي والحظر', 'My reports and blocks')}</Go>
       </Page>
     );
   return (
-    <Page title="حظر" back={back}>
+    <Page title={t('حظر', 'Block')} back={back}>
       <p>{whatBlockDoes}</p>
       <Form
         does={async () => {
@@ -127,12 +128,12 @@ export function BlockFromInvitation() {
       >
         {(busy) => (
           <>
-            <Pick label="تحظر مين" options={{ coach: `المدرب ${i.coach_name}`, club: `${i.club.name} وكل مدربينه` }} value={who} onChange={setWho} error={tried && !who && 'اختار تحظر مين'} />
-            <Submit busy={busy}>احظر</Submit>
+            <Pick label={t('تحظر مين', 'Block whom')} options={{ coach: t(`المدرب ${i.coach_name}`, `Coach ${i.coach_name}`), club: t(`${i.club.name} وكل مدربينه`, `${i.club.name} and all its coaches`) }} value={who} onChange={setWho} error={tried && !who && t('اختار تحظر مين', 'Choose whom to block')} />
+            <Submit busy={busy}>{t('احظر', 'Block')}</Submit>
           </>
         )}
       </Form>
-      <Go to={`${back}/report`}>فيه مشكلة أكبر؟ بلّغ عنها</Go>
+      <Go to={`${back}/report`}>{t('فيه مشكلة أكبر؟ بلّغ عنها', 'A bigger problem? Report it')}</Go>
     </Page>
   );
 }
@@ -146,32 +147,32 @@ export function ReportCard() {
 export function MyReports() {
   const { reports, blocks } = useLoaderData<{ reports: MyReport[]; blocks: Block[] }>(), { revalidate } = useRevalidator();
   return (
-    <Page title="بلاغاتي والحظر" back="/account">
+    <Page title={t('بلاغاتي والحظر', 'My reports and blocks')} back="/account">
       {!reports.length && !blocks.length && (
-        <Empty title="مفيش بلاغات ولا حظر">
-          <p>لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».</p>
+        <Empty title={t('مفيش بلاغات ولا حظر', 'No reports or blocks')}>
+          <p>{t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press "Report a problem".')}</p>
         </Empty>
       )}
-      {!!reports.length && <h2>بلاغاتي</h2>}
+      {!!reports.length && <h2>{t('بلاغاتي', 'My reports')}</h2>}
       {reports.map((r) => (
-        <Box key={r.id} title={reportReasons[r.reason]} end={<Tag tone={r.status === 'open' ? 'wait' : 'good'}>{r.status === 'open' ? 'عند المراجع' : 'اتقفل'}</Tag>}>
+        <Box key={r.id} title={reportReasons[r.reason]} end={<Tag tone={r.status === 'open' ? 'wait' : 'good'}>{r.status === 'open' ? t('عند المراجع', 'In review') : t('اتقفل', 'Closed')}</Tag>}>
           <p className="quiet">
-            {reportAbout[r.about]}، {dayAndTime(r.created_at)}
+            {reportAbout[r.about]}{t('،', ',')} {dayAndTime(r.created_at)}
           </p>
         </Box>
       ))}
-      {!!blocks.length && <h2>محظورين</h2>}
+      {!!blocks.length && <h2>{t('محظورين', 'Blocked')}</h2>}
       {blocks.map((b) => (
-        <Box key={b.id} title={b.name} end={<Tag>{b.who === 'club' ? 'نادي' : 'مدرب'}</Tag>}>
+        <Box key={b.id} title={b.name} end={<Tag>{b.who === 'club' ? t('نادي', 'Club') : t('مدرب', 'Coach')}</Tag>}>
           <Act
-            aria-label={`شيل الحظر عن ${b.name}`}
+            aria-label={t(`شيل الحظر عن ${b.name}`, `Unblock ${b.name}`)}
             does={async () => {
-              if (!(await sure(`تشيل الحظر عن ${b.name}؟`, 'هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.', 'شيل الحظر'))) return;
+              if (!(await sure(t(`تشيل الحظر عن ${b.name}؟`, `Unblock ${b.name}?`), t('هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.', "They'll be able to see your published cards and send invitations again."), t('شيل الحظر', 'Unblock')))) return;
               await api.unblock(b.id);
               await revalidate();
             }}
           >
-            شيل الحظر
+            {t('شيل الحظر', 'Unblock')}
           </Act>
         </Box>
       ))}

@@ -1,8 +1,9 @@
 import { useId } from 'react';
+import { t } from '../lang';
 import boy from '../art/player-boy.svg';
 import girl from '../art/player-girl.svg';
 import type { Player } from '../api';
-import { ar } from '../format';
+import { digits } from '../format';
 import { positions } from '../words';
 
 /** One drawing for every boy and one for every girl. It never guesses at a real child's looks. */
@@ -25,7 +26,7 @@ const spots: Record<Position, [x: number, y: number, number: number]> = {
 function Floor({ at }: { at?: Position }) {
   const [x, y, number] = at ? spots[at] : [0, 0, 0];
   return (
-    <svg className="court" viewBox="0 0 300 250" {...(at ? { role: 'img', 'aria-label': `المكان في الملعب: ${positions[at]}` } : { 'aria-hidden': true })}>
+    <svg className="court" viewBox="0 0 300 250" {...(at ? { role: 'img', 'aria-label': t(`المكان في الملعب: ${positions[at]}`, `Place on the court: ${positions[at]}`) } : { 'aria-hidden': true })}>
       <rect className="floor" width="300" height="250" rx="10" />
       <rect className="key" x="101" y="1" width="98" height="115" />
       <path
@@ -37,7 +38,7 @@ function Floor({ at }: { at?: Position }) {
           <circle className="halo" cx={x} cy={y} r="36" />
           <circle className="dot" cx={x} cy={y} r="22" />
           <text x={x} y={y + 10} textAnchor="middle" fontSize="30">
-            {ar(number)}
+            {digits(number)}
           </text>
         </>
       )}
@@ -60,7 +61,7 @@ export function CourtPick({ label, value, onChange, error }: CourtPickProps) {
   return (
     <fieldset className="pick" aria-describedby={error ? `${id}-hint` : undefined} aria-invalid={error ? true : undefined}>
       <legend>{label}</legend>
-      <p className="quiet">دوس على المكان في الملعب</p>
+      <p className="quiet">{t('دوس على المكان في الملعب', 'Press the place on the court')}</p>
       {error && (
         <p id={`${id}-hint`} className="problem">
           {error}
@@ -73,7 +74,7 @@ export function CourtPick({ label, value, onChange, error }: CourtPickProps) {
           return (
             <label key={key} style={{ left: `${x / 3}%`, top: `${y / 2.5}%` }}>
               <input type="radio" name={id} checked={value === key} onChange={() => onChange(key)} />
-              <i aria-hidden="true">{ar(number)}</i>
+              <i aria-hidden="true">{digits(number)}</i>
               <span>{positions[key]}</span>
             </label>
           );

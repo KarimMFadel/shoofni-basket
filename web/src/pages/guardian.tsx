@@ -16,7 +16,8 @@ import {
   type PlayerInput,
   type Video,
 } from '../api';
-import { ageOn, ar, dayAndTime, height, minutes, shortDate, wireDate, years } from '../format';
+import { ageOn, digits, dayAndTime, height, minutes, shortDate, wireDate, years } from '../format';
+import { t } from '../lang';
 import { uploads, type UploadState } from '../uploads';
 import { sure } from '../ui/ask';
 import { CourtPick, Face } from '../ui/art';
@@ -47,11 +48,11 @@ export function Players() {
   const { players, invitations } = useLoaderData<{ players: Player[]; invitations: Invitation[] }>();
   if (!players.length)
     return (
-      <Page title="لاعيبتي">
-        <Empty title="لسه مفيش لاعيبة">
-          <p>ضيف كارت اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.</p>
+      <Page title={t('لاعيبتي', 'My players')}>
+        <Empty title={t('لسه مفيش لاعيبة', 'No players yet')}>
+          <p>{t('ضيف كارت اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.', "Add the player's card: position, height and where they played. It takes about 3 minutes.")}</p>
           <Go to="/players/new" look="main">
-            ضيف لاعب
+            {t('ضيف لاعب', 'Add a player')}
           </Go>
         </Empty>
       </Page>
@@ -59,13 +60,13 @@ export function Players() {
   const waiting = invitations.filter(waitsForMe);
   return (
     <Page
-      title="لاعيبتي"
+      title={t('لاعيبتي', 'My players')}
       full
-      lead={waiting.length === 1 ? `${waiting[0]!.player.first_name}: فيه دعوة مستنية ردك.` : waiting.length > 1 && `فيه ${ar(waiting.length)} دعوات مستنيين ردك.`}
+      lead={waiting.length === 1 ? t(`${waiting[0]!.player.first_name}: فيه دعوة مستنية ردك.`, `${waiting[0]!.player.first_name}: an invitation is waiting for your answer.`) : waiting.length > 1 && t(`فيه ${digits(waiting.length)} دعوات مستنيين ردك.`, `${digits(waiting.length)} invitations are waiting for your answer.`)}
       end={
         <Go to="/players/new">
           <Icon name="plus" />
-          ضيف لاعب
+          {t('ضيف لاعب', 'Add a player')}
         </Go>
       }
     >
@@ -78,17 +79,17 @@ export function Players() {
               <Face of={p.category} />
               <PlayerLine of={p} facts={facts(p)}>
                 <Status of={p} />
-                {next && <b>{next.details ? `دعوة: ${dayAndTime(next.details.starts_at)}` : 'فيه دعوة، والنادي لسه بيأكدها'}</b>}
+                {next && <b>{next.details ? t(`دعوة: ${dayAndTime(next.details.starts_at)}`, `Invitation: ${dayAndTime(next.details.starts_at)}`) : t('فيه دعوة، والنادي لسه بيأكدها', 'There is an invitation, and the club is still confirming it')}</b>}
               </PlayerLine>
               <div className="do">
                 {next && (
                   <Go to={`/invitations/${next.id}`} look={waitsForMe(next) ? 'small main' : 'small'}>
-                    شوف الدعوة
+                    {t('شوف الدعوة', 'See invitation')}
                   </Go>
                 )}
                 <Go to={`/players/${p.id}`} look="small">
-                  افتح الكارت
-                  <span className="sr"> بتاع {p.first_name}</span>
+                  {t('افتح الكارت', 'Open card')}
+                  <span className="sr"> {t('بتاع', 'for')} {p.first_name}</span>
                 </Go>
               </div>
             </article>
@@ -124,9 +125,9 @@ export function PlayerPage() {
   async function withdraw(kind: ConsentKind) {
     const show = kind === 'show_profile';
     const yes = await sure(
-      'تسحب الموافقة؟',
-      show ? 'الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.' : `المدرب مش هيقدر يسأل عن ${p.first_name} في ناديه السابق.`,
-      'اسحب الموافقة',
+      t('تسحب الموافقة؟', 'Withdraw your consent?'),
+      show ? t('الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.', 'The card disappears from coaches at once, the invitations are cancelled, and the videos are deleted for good.') : t(`المدرب مش هيقدر يسأل عن ${p.first_name} في ناديه السابق.`, `The coach won't be able to ask about ${p.first_name} at the previous club.`),
+      t('اسحب الموافقة', 'Withdraw consent'),
     );
     if (!yes) return;
     await api.withdrawConsent(p.id, kind);
@@ -136,7 +137,7 @@ export function PlayerPage() {
 
   return (
     <Page
-      title={`كارت ${p.first_name}`}
+      title={t(`كارت ${p.first_name}`, `${p.first_name}'s card`)}
       back="/players"
       bottom={
         (p.status === 'draft' || p.status === 'rejected') &&
@@ -148,32 +149,32 @@ export function PlayerPage() {
               await revalidate();
             }}
           >
-            ابعت الكارت للمراجعة
+            {t('ابعت الكارت للمراجعة', 'Send the card for review')}
           </Act>
         ) : (
           <Go to={`${here}/consent/show_profile?then=submit`} look="main wide">
-            ابعت الكارت للمراجعة
+            {t('ابعت الكارت للمراجعة', 'Send the card for review')}
           </Go>
         ))
       }
       side={
         <>
-          <Box title="موافقتك">
+          <Box title={t('موافقتك', 'Your consent')}>
             {(Object.keys(consentTitles) as ConsentKind[]).map((kind) => {
               const yes = consentOf(p, kind);
               return (
                 <div key={kind} className="row line">
                   <div className="grow">
                     <p>{consentTitles[kind]}</p>
-                    <p className="quiet">{yes ? `موافق لحد ${shortDate(yes.expires_at)}` : 'مش موافق'}</p>
+                    <p className="quiet">{yes ? t(`موافق لحد ${shortDate(yes.expires_at)}`, `You agreed until ${shortDate(yes.expires_at)}`) : t('مش موافق', 'Not agreed')}</p>
                   </div>
                   {yes ? (
                     <Act look="text bad" does={() => withdraw(kind)}>
-                      اسحب
+                      {t('اسحب', 'Withdraw')}
                     </Act>
                   ) : (
                     <Go to={`${here}/consent/${kind}`} look="text">
-                      اقرا ووافق
+                      {t('اقرا ووافق', 'Read and agree')}
                     </Go>
                   )}
                 </div>
@@ -184,14 +185,14 @@ export function PlayerPage() {
           <Act
             look="text bad"
             does={async () => {
-              const yes = await sure(`تمسح كارت ${p.first_name}؟`, 'الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', 'امسح الكارت');
+              const yes = await sure(t(`تمسح كارت ${p.first_name}؟`, `Delete ${p.first_name}'s card?`), t('الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', "The card, the videos and the invitations are deleted for good. This can't be undone."), t('امسح الكارت', 'Delete the card'));
               if (!yes) return;
               await api.deletePlayer(p.id);
               await Promise.all(videos.map((v) => uploads.cancel(v.id)));
               await navigate('/players', { replace: true });
             }}
           >
-            امسح الكارت
+            {t('امسح الكارت', 'Delete the card')}
           </Act>
         </>
       }
@@ -204,36 +205,36 @@ export function PlayerPage() {
       </section>
       {p.status === 'rejected' && p.review_note && (
         <Note tone="bad">
-          <p>المراجع كتب: {p.review_note}</p>
+          <p>{t('المراجع كتب:', 'The reviewer wrote:')} {p.review_note}</p>
         </Note>
       )}
       {p.status === 'draft' && (
         <Note icon="id">
-          <p>المدربين مش شايفين الكارت لسه. راجعه، وضيف فيديو لو عندك، وابعته.</p>
+          <p>{t('المدربين مش شايفين الكارت لسه. راجعه، وضيف فيديو لو عندك، وابعته.', "Coaches can't see the card yet. Check it, add a video if you have one, and send it.")}</p>
         </Note>
       )}
 
-      <Box title="الفيديو" end={<span className="quiet">{`${minutes(limit - left)} من ${minutes(limit)}`}</span>}>
-        <progress value={limit - left} max={limit} aria-label="المستخدم من وقت الفيديو" />
+      <Box title={t('الفيديو', 'Video')} end={<span className="quiet">{t(`${minutes(limit - left)} من ${minutes(limit)}`, `${minutes(limit - left)} of ${minutes(limit)}`)}</span>}>
+        <progress value={limit - left} max={limit} aria-label={t('المستخدم من وقت الفيديو', 'Video time used')} />
         {!videos.length && (
           <p>
-            لحد {ar(meta.max_clips)} فيديوهات، مجموعهم {minutes(limit)} دقيقة. أحسن فيديو من ماتش، ورقم القميص باين.
+            {t(`لحد ${digits(meta.max_clips)} فيديوهات، مجموعهم ${minutes(limit)} دقيقة. أحسن فيديو من ماتش، ورقم القميص باين.`, `Up to ${digits(meta.max_clips)} videos, ${minutes(limit)} minutes in all. A game is best, with the shirt number visible.`)}
           </p>
         )}
         <Clips of={videos} />
         {room && (
           <Go to={agreed ? `${here}/clip` : `${here}/consent/show_profile?then=clip`}>
             <Icon name="plus" />
-            ضيف فيديو
+            {t('ضيف فيديو', 'Add a video')}
           </Go>
         )}
       </Box>
 
       <Box
-        title="الكارت"
+        title={t('الكارت', 'Card')}
         end={
           <Go to={`${here}/edit`} look="text">
-            عدّل
+            {t('عدّل', 'Edit')}
           </Go>
         }
       >
@@ -245,13 +246,13 @@ export function PlayerPage() {
 
 function clipNote(v: Video, sending: UploadState | undefined) {
   if (v.status === 'uploading') {
-    if (!sending) return 'الرفع بدأ من جهاز أو صفحة تانية، أو الملف اتمسح. كمّله من هناك، أو امسحه وارفع تاني.';
-    if (sending.problem === 'waiting') return 'النت واقف. هيكمّل لوحده من مكانه، سيب الصفحة مفتوحة.';
-    if (sending.problem === 'signed_out') return 'سجّل دخولك من تاني عشان يكمّل';
-    return sending.progress >= 0.99 ? 'اترفع، وبنتأكد منه' : `بنرفع ${ar(Math.round(sending.progress * 100))}٪. سيب الصفحة مفتوحة.`;
+    if (!sending) return t('الرفع بدأ من جهاز أو صفحة تانية، أو الملف اتمسح. كمّله من هناك، أو امسحه وارفع تاني.', 'The upload started on another device or page, or the file was deleted. Go on from there, or delete it and upload again.');
+    if (sending.problem === 'waiting') return t('النت واقف. هيكمّل لوحده من مكانه، سيب الصفحة مفتوحة.', 'The internet is down. It goes on by itself from where it stopped. Keep the page open.');
+    if (sending.problem === 'signed_out') return t('سجّل دخولك من تاني عشان يكمّل', 'Sign in again so it can go on');
+    return sending.progress >= 0.99 ? t('اترفع، وبنتأكد منه', "Uploaded, and we're checking it") : t(`بنرفع ${digits(Math.round(sending.progress * 100))}٪. سيب الصفحة مفتوحة.`, `Uploading ${digits(Math.round(sending.progress * 100))}%. Keep the page open.`);
   }
   if (v.status === 'failed') return videoFailureText(v.failure ?? '');
-  if (v.status === 'rejected' && v.failure) return `المراجع كتب: ${v.failure}`;
+  if (v.status === 'rejected' && v.failure) return t(`المراجع كتب: ${v.failure}`, `The reviewer wrote: ${v.failure}`);
   return videoStatuses[v.status];
 }
 
@@ -261,31 +262,31 @@ function Clips({ of }: { of: Video[] }) {
   const [open, setOpen] = useState<string>();
   return of.map((v) => {
     const up = v.status === 'uploading' ? sending[v.id] : undefined;
-    const name = `${(settings as Record<string, string>)[v.setting] ?? 'فيديو'}، ${minutes(v.duration_ms)}`;
+    const name = t(`${(settings as Record<string, string>)[v.setting] ?? 'فيديو'}، ${minutes(v.duration_ms)}`, `${(settings as Record<string, string>)[v.setting] ?? 'Video'}, ${minutes(v.duration_ms)}`);
     return (
       <div key={v.id} className="stack">
         <div className="row">
           <div className="grow">
             <p>{name}</p>
-            {up && <progress value={up.progress} aria-label="الرفع" />}
+            {up && <progress value={up.progress} aria-label={t('الرفع', 'Upload')} />}
             <p className="quiet">{clipNote(v, up)}</p>
           </div>
           {playable(v) && (
             <button type="button" className="btn text" aria-expanded={open === v.id} onClick={() => setOpen(open === v.id ? undefined : v.id)}>
-              {open === v.id ? 'اقفله' : 'شغّله'}
+              {open === v.id ? t('اقفله', 'Close it') : t('شغّله', 'Play')}
             </button>
           )}
           <Act
             look="text bad"
-            aria-label={`امسح فيديو ${name}`}
+            aria-label={t(`امسح فيديو ${name}`, `Delete video ${name}`)}
             does={async () => {
-              if (!(await sure('تمسح الفيديو؟', 'هيتمسح من عندنا نهائي.', 'امسح'))) return;
+              if (!(await sure(t('تمسح الفيديو؟', 'Delete the video?'), t('هيتمسح من عندنا نهائي.', "We'll delete it for good."), t('امسح', 'Delete')))) return;
               await api.deleteVideo(v.id);
               await uploads.cancel(v.id);
               await revalidate();
             }}
           >
-            امسح
+            {t('امسح', 'Delete')}
           </Act>
         </div>
         {open === v.id && playable(v) && <Watch video={v} />}
@@ -306,8 +307,8 @@ export function ConsentPage() {
     then = query.get('then');
   if (!text || !kind)
     return (
-      <Page title="الموافقة" back={here}>
-        النص ده مش موجود.
+      <Page title={t('الموافقة', 'Consent')} back={here}>
+        {t('النص ده مش موجود.', "This text doesn't exist.")}
       </Page>
     );
 
@@ -327,14 +328,14 @@ export function ConsentPage() {
       back={here}
       bottom={
         <Act look="main wide" does={agree}>
-          {then === 'submit' ? 'قريت وموافق، ابعت الكارت' : 'قريت وموافق'}
+          {then === 'submit' ? t('قريت وموافق، ابعت الكارت', "I've read it and agree, send the card") : t('قريت وموافق', "I've read it and agree")}
         </Act>
       }
     >
-      <Box title={`بالنيابة عن ${player.first_name}`}>
+      <Box title={t(`بالنيابة عن ${player.first_name}`, `On behalf of ${player.first_name}`)}>
         <p className="lines">{text.body}</p>
       </Box>
-      <p className="quiet">الموافقة سارية {ar(text.valid_days)} يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.</p>
+      <p className="quiet">{t('الموافقة سارية', 'Your consent lasts')} {digits(text.valid_days)} {t('يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', "days, and you can withdraw it at any time from the player's card.")}</p>
     </Page>
   );
 }
@@ -378,14 +379,14 @@ function PlayerForm({ old }: { old?: Player }) {
   const age = f.birth_date ? ageOn(f.birth_date) : -1,
     tall = Number(f.height);
   const wrong = {
-    first_name: !f.first_name.trim() && 'اكتب الاسم الأول',
-    birth_date: !f.birth_date ? 'اختار تاريخ الميلاد' : (age < 6 || age > 17) && 'السن لازم يكون من ٦ لـ ١٧ سنة',
-    category: !f.category && 'اختار بنين ولا بنات',
-    position: !f.position && 'اختار المركز',
-    height: !f.heightUnknown && !(Number.isInteger(tall) && tall >= 100 && tall <= 240) && 'اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠',
-    experience: !f.experience.trim() && 'اكتب لعب فين، ولو أول مرة اكتب كده',
-    registration: !f.registration && 'اختار حالة القيد',
-    governorate: !f.governorate && 'اختار المحافظة',
+    first_name: !f.first_name.trim() && t('اكتب الاسم الأول', 'Write the first name'),
+    birth_date: !f.birth_date ? t('اختار تاريخ الميلاد', 'Choose the date of birth') : (age < 6 || age > 17) && t('السن لازم يكون من ٦ لـ ١٧ سنة', 'The age must be from 6 to 17'),
+    category: !f.category && t('اختار بنين ولا بنات', 'Choose boys or girls'),
+    position: !f.position && t('اختار المركز', 'Choose the position'),
+    height: !f.heightUnknown && !(Number.isInteger(tall) && tall >= 100 && tall <= 240) && t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240'),
+    experience: !f.experience.trim() && t('اكتب لعب فين، ولو أول مرة اكتب كده', "Write where they played, or that it's their first time"),
+    registration: !f.registration && t('اختار حالة القيد', 'Choose the registration'),
+    governorate: !f.governorate && t('اختار المحافظة', 'Choose the governorate'),
   };
   const shown: Partial<typeof wrong> = tried ? wrong : {};
 
@@ -419,62 +420,62 @@ function PlayerForm({ old }: { old?: Player }) {
 
   const { [f.position ?? 'none']: _, ...others } = positions as Record<string, string>;
   return (
-    <Page title={old ? 'تعديل الكارت' : 'كارت لاعب جديد'} back={old ? `/players/${old.id}` : '/players'} full docked>
+    <Page title={old ? t('تعديل الكارت', 'Edit the card') : t('كارت لاعب جديد', 'New player card')} back={old ? `/players/${old.id}` : '/players'} full docked>
       {old?.status === 'published' && (
         <Note>
-          <p>أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني</p>
+          <p>{t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني', 'Any change sends the card back to the reviewer before it shows again')}</p>
         </Note>
       )}
       <Form does={save} className="cols two">
         {(busy) => (
           <>
             <div className="stack">
-              <Box title="اللاعب">
+              <Box title={t('اللاعب', 'Player')}>
                 <div className="stack fields">
-                  <Field label="الاسم الأول" maxLength={40} hint="الاسم الأول بس. اسم العيلة ما بيتكتبش." error={shown.first_name} {...at('first_name')} />
+                  <Field label={t('الاسم الأول', 'First name')} maxLength={40} hint={t('الاسم الأول بس. اسم العيلة ما بيتكتبش.', 'First name only. The family name is never written.')} error={shown.first_name} {...at('first_name')} />
                   <Field
-                    label="تاريخ الميلاد"
+                    label={t('تاريخ الميلاد', 'Date of birth')}
                     type="date"
                     min={`${today.getFullYear() - 18}-01-01`}
                     max={wireDate(today)}
-                    hint="المدرب بيشوف السن بس، مش تاريخ الميلاد."
+                    hint={t('المدرب بيشوف السن بس، مش تاريخ الميلاد.', 'Coaches see the age only, never the date of birth.')}
                     error={shown.birth_date}
                     {...at('birth_date')}
                   />
                 </div>
-                <Pick label="الفئة" options={categories} error={shown.category} {...at('category')} />
+                <Pick label={t('الفئة', 'Category')} options={categories} error={shown.category} {...at('category')} />
               </Box>
-              <Box title="المركز">
-                <CourtPick label="المركز الأساسي" error={shown.position} {...at('position')} />
-                <Pick label="مركز تاني" optional options={others as Partial<typeof positions>} {...at('second_position')} />
+              <Box title={t('المركز', 'Position')}>
+                <CourtPick label={t('المركز الأساسي', 'Main position')} error={shown.position} {...at('position')} />
+                <Pick label={t('مركز تاني', 'Second position')} optional options={others as Partial<typeof positions>} {...at('second_position')} />
               </Box>
-              <Box title="الجسم">
+              <Box title={t('الجسم', 'Body')}>
                 {!f.heightUnknown && (
-                  <Field label="الطول بالسنتي" inputMode="numeric" maxLength={3} hint="قيسه النهارده من غير جزمة" error={shown.height} {...at('height')} />
+                  <Field label={t('الطول بالسنتي', 'Height in cm')} inputMode="numeric" maxLength={3} hint={t('قيسه النهارده من غير جزمة', 'Measure it today, without shoes')} error={shown.height} {...at('height')} />
                 )}
                 <Check checked={f.heightUnknown} onChange={at('heightUnknown').onChange}>
-                  مش عارف الطول
+                  {t('مش عارف الطول', "I don't know the height")}
                 </Check>
-                <Pick label="الإيد الأساسية" optional options={hands} {...at('dominant_hand')} />
+                <Pick label={t('الإيد الأساسية', 'Main hand')} optional options={hands} {...at('dominant_hand')} />
               </Box>
-              <Box title="اللعب">
-                <Field label="لعب فين وفي أنهي مواسم" lines={2} maxLength={500} placeholder="مثال: أكاديمية موسمين" error={shown.experience} {...at('experience')} />
-                <Pick label="القيد في الاتحاد" options={registrations} error={shown.registration} {...at('registration')} />
+              <Box title={t('اللعب', 'Playing')}>
+                <Field label={t('لعب فين وفي أنهي مواسم', 'Where they played, and in which seasons')} lines={2} maxLength={500} placeholder={t('مثال: أكاديمية موسمين', 'Example: an academy, two seasons')} error={shown.experience} {...at('experience')} />
+                <Pick label={t('القيد في الاتحاد', 'Registration with the federation')} options={registrations} error={shown.registration} {...at('registration')} />
                 <div className="stack fields">
-                  <Field label="أقوى حاجة عنده" maxLength={100} {...at('strength1')} />
-                  <Field label="تاني أقوى حاجة" maxLength={100} {...at('strength2')} />
+                  <Field label={t('أقوى حاجة عنده', 'Greatest strength')} maxLength={100} {...at('strength1')} />
+                  <Field label={t('تاني أقوى حاجة', 'Second strength')} maxLength={100} {...at('strength2')} />
                 </div>
-                <Field label="حاجة بيشتغل على تحسينها" maxLength={200} {...at('improving')} />
-                <Field label="إحصائيات (اختياري)" maxLength={500} placeholder="الرقم والموسم ومين حسبه" {...at('stats')} />
-                <Pick label="المعلومات دي من" options={sources} value={f.information_source} onChange={(v) => v && at('information_source').onChange(v)} />
+                <Field label={t('حاجة بيشتغل على تحسينها', "Something they're working on")} maxLength={200} {...at('improving')} />
+                <Field label={t('إحصائيات (اختياري)', 'Statistics (optional)')} maxLength={500} placeholder={t('الرقم والموسم ومين حسبه', 'The number, the season and who counted it')} {...at('stats')} />
+                <Pick label={t('المعلومات دي من', 'This information is from')} options={sources} value={f.information_source} onChange={(v) => v && at('information_source').onChange(v)} />
               </Box>
             </div>
             <div className="side">
-              <Box title="المكان والمواعيد">
-                <Select label="المحافظة" options={Object.fromEntries(governorates.map((g) => [g, g]))} error={shown.governorate} {...at('governorate')} />
-                <Field label="يقدر يسافر لحد فين" maxLength={200} {...at('travel')} />
+              <Box title={t('المكان والمواعيد', 'Place and times')}>
+                <Select label={t('المحافظة', 'Governorate')} options={governorates} error={shown.governorate} {...at('governorate')} />
+                <Field label={t('يقدر يسافر لحد فين', 'How far they can travel')} maxLength={200} {...at('travel')} />
                 <fieldset className="pick">
-                  <legend>الأيام المناسبة للتمرينة</legend>
+                  <legend>{t('الأيام المناسبة للتمرينة', 'Days that suit a tryout')}</legend>
                   <div className="wrap">
                     {(Object.keys(days) as (keyof typeof days)[]).map((d) => (
                       <label key={d} className="choice">
@@ -490,7 +491,7 @@ function PlayerForm({ old }: { old?: Player }) {
                 </fieldset>
               </Box>
               <div className="dock">
-                <Submit busy={busy}>احفظ الكارت</Submit>
+                <Submit busy={busy}>{t('احفظ الكارت', 'Save the card')}</Submit>
               </div>
             </div>
           </>

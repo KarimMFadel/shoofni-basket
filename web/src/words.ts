@@ -1,4 +1,5 @@
-/** Every word the server sends as a name, in Egyptian Arabic. The app has the same in labels.dart. */
+/** Every word the server sends as a name, in Egyptian Arabic and English. The app has the same in labels.dart. */
+import { t } from './lang';
 import { PasskeyProblem } from './passkey';
 import { ApiError, Offline, type Block, type ReportAbout, type ReportReason, type Decision, type Invitation, type Mandate, type Player } from './api';
 
@@ -7,59 +8,68 @@ export { siteName } from './name';
 export type Tone = 'quiet' | 'good' | 'wait' | 'bad';
 export type Words = Readonly<Record<string, string>>;
 
-export const modes = { device: 'زي الجهاز', dark: 'غامق', light: 'فاتح' } as const;
+export const modes = { device: t('زي الجهاز', 'Same as device'), dark: t('غامق', 'Dark'), light: t('فاتح', 'Light') } as const;
 
 export const positions = {
-  point_guard: 'صانع ألعاب',
-  shooting_guard: 'مدافع مسدد',
-  small_forward: 'جناح',
-  power_forward: 'جناح قوي',
-  center: 'ارتكاز',
+  point_guard: t('صانع ألعاب', 'Point guard'),
+  shooting_guard: t('مدافع مسدد', 'Shooting guard'),
+  small_forward: t('جناح', 'Small forward'),
+  power_forward: t('جناح قوي', 'Power forward'),
+  center: t('ارتكاز', 'Center'),
 } as const;
-export const categories = { boys: 'بنين', girls: 'بنات' } as const;
-export const registrations = { free: 'حر', registered: 'مقيّد', unsure: 'مش متأكد' } as const;
-export const hands = { right: 'اليمين', left: 'الشمال', both: 'الاتنين' } as const;
-export const sources = { player: 'كلام اللاعب', former_coach: 'مدرب سابق', match_video: 'ماتش مصوّر' } as const;
+export const categories = { boys: t('بنين', 'Boys'), girls: t('بنات', 'Girls') } as const;
+export const registrations = { free: t('حر', 'Free agent'), registered: t('مقيّد', 'Registered'), unsure: t('مش متأكد', 'Not sure') } as const;
+export const hands = { right: t('اليمين', 'Right'), left: t('الشمال', 'Left'), both: t('الاتنين', 'Both') } as const;
+export const sources = {
+  player: t('كلام اللاعب', 'The player'),
+  former_coach: t('مدرب سابق', 'A former coach'),
+  match_video: t('ماتش مصوّر', 'A recorded game'),
+} as const;
 export const days = {
-  sat: 'السبت',
-  sun: 'الأحد',
-  mon: 'الاتنين',
-  tue: 'التلات',
-  wed: 'الأربع',
-  thu: 'الخميس',
-  fri: 'الجمعة',
+  sat: t('السبت', 'Saturday'),
+  sun: t('الأحد', 'Sunday'),
+  mon: t('الاتنين', 'Monday'),
+  tue: t('التلات', 'Tuesday'),
+  wed: t('الأربع', 'Wednesday'),
+  thu: t('الخميس', 'Thursday'),
+  fri: t('الجمعة', 'Friday'),
 } as const;
-export const settings = { match: 'ماتش', training: 'تمرين' } as const;
-export const moments = { with_ball: 'بالكورة', without_ball: 'من غير كورة', skill: 'مهارة', shooting: 'تسديد' } as const;
+export const settings = { match: t('ماتش', 'Game'), training: t('تمرين', 'Practice') } as const;
+export const moments = {
+  with_ball: t('بالكورة', 'With the ball'),
+  without_ball: t('من غير كورة', 'Off the ball'),
+  skill: t('مهارة', 'Skill'),
+  shooting: t('تسديد', 'Shooting'),
+} as const;
 export const decisions: Record<Decision, string> = {
-  trial: 'أشوفه في تمرينة',
-  question: 'محتاج معلومة',
-  save: 'أحفظه لبعدين',
-  decline: 'مش مناسب',
+  trial: t('أشوفه في تمرينة', 'Invite to a tryout'),
+  question: t('محتاج معلومة', 'Need more info'),
+  save: t('أحفظه لبعدين', 'Save for later'),
+  decline: t('مش مناسب', 'Not a fit'),
 };
 export const decisionTones: Record<Decision, Tone> = { trial: 'good', question: 'wait', save: 'quiet', decline: 'bad' };
 export const playerStatuses: Record<Player['status'], string> = {
-  draft: 'لسه ما اتبعتش',
-  in_review: 'عند المراجع',
-  published: 'ظاهر للمدربين',
-  rejected: 'محتاج تعديل',
+  draft: t('لسه ما اتبعتش', 'Not sent yet'),
+  in_review: t('عند المراجع', 'In review'),
+  published: t('ظاهر للمدربين', 'Visible to coaches'),
+  rejected: t('محتاج تعديل', 'Needs changes'),
 };
 export const playerTones: Record<Player['status'], Tone> = { draft: 'quiet', in_review: 'wait', published: 'good', rejected: 'bad' };
 export const videoStatuses: Words = {
-  uploading: 'الرفع ما كملش',
-  processing: 'بنجهّز الفيديو',
-  in_review: 'عند المراجع',
-  approved: 'ظاهر للمدربين',
-  rejected: 'المراجع رفضه',
-  failed: 'الفيديو ما نفعش',
+  uploading: t('الرفع ما كملش', 'Upload not finished'),
+  processing: t('بنجهّز الفيديو', 'Preparing the video'),
+  in_review: t('عند المراجع', 'In review'),
+  approved: t('ظاهر للمدربين', 'Visible to coaches'),
+  rejected: t('المراجع رفضه', 'Not accepted by the reviewer'),
+  failed: t('الفيديو ما نفعش', "The video didn't work"),
 };
 export const invitationStates: Record<Invitation['state'], string> = {
-  awaiting_club: 'مستنية تأكيد النادي',
-  awaiting_guardian: 'مستنية ولي الأمر',
-  accepted: 'مؤكدة',
-  club_declined: 'النادي ما أكدهاش',
-  guardian_declined: 'ولي الأمر اعتذر',
-  cancelled: 'اتلغت',
+  awaiting_club: t('مستنية تأكيد النادي', 'Waiting for the club'),
+  awaiting_guardian: t('مستنية ولي الأمر', 'Waiting for the guardian'),
+  accepted: t('مؤكدة', 'Confirmed'),
+  club_declined: t('النادي ما أكدهاش', 'Not confirmed by the club'),
+  guardian_declined: t('ولي الأمر اعتذر', 'Declined by the guardian'),
+  cancelled: t('اتلغت', 'Cancelled'),
 };
 export const invitationTones: Record<Invitation['state'], Tone> = {
   awaiting_club: 'wait',
@@ -69,119 +79,191 @@ export const invitationTones: Record<Invitation['state'], Tone> = {
   guardian_declined: 'bad',
   cancelled: 'bad',
 };
-export const consentTitles = { show_profile: 'عرض الكارت والفيديو', ask_previous_club: 'السؤال عنه في ناديه السابق' } as const;
-export const mandateKinds: Record<Mandate['kind'], string> = { coach: 'مدرب', officer: 'إداري' };
+export const consentTitles = {
+  show_profile: t('عرض الكارت والفيديو', 'Showing the card and videos'),
+  ask_previous_club: t('السؤال عنه في ناديه السابق', 'Asking the previous club'),
+} as const;
+export const mandateKinds: Record<Mandate['kind'], string> = { coach: t('مدرب', 'Coach'), officer: t('إداري', 'Club officer') };
 export const reportAbout: Record<ReportAbout, string> = {
-  coach: 'المدرب',
-  officer: 'إداري النادي',
-  guardian: 'ولي الأمر',
-  invitation: 'تفاصيل الدعوة',
-  player_card: 'كارت لاعب',
+  coach: t('المدرب', 'The coach'),
+  officer: t('إداري النادي', 'The club officer'),
+  guardian: t('ولي الأمر', 'The guardian'),
+  invitation: t('تفاصيل الدعوة', 'The invitation details'),
+  player_card: t('كارت لاعب', 'A player card'),
 };
 export const reportReasons: Record<ReportReason, string> = {
-  money: 'طلب فلوس',
-  changed_place: 'غيّر المكان بره المنصة',
-  impersonation: 'مش هو الشخص اللي بيقول عليه',
-  behaviour: 'تصرف مش مناسب',
-  false_information: 'كلام مش صح',
-  other: 'حاجة تانية',
+  money: t('طلب فلوس', 'Asked for money'),
+  changed_place: t('غيّر المكان بره المنصة', 'Changed the place outside this site'),
+  impersonation: t('مش هو الشخص اللي بيقول عليه', 'Not who they say they are'),
+  behaviour: t('تصرف مش مناسب', 'Inappropriate behaviour'),
+  false_information: t('كلام مش صح', 'False information'),
+  other: t('حاجة تانية', 'Something else'),
 };
-export const blockWho: Record<Block['who'], string> = { coach: 'المدرب ده', club: 'النادي كله' };
-export const reportOutcomes = { acted: 'اتاخد إجراء', no_action: 'من غير إجراء' } as const;
+export const blockWho: Record<Block['who'], string> = { coach: t('المدرب ده', 'This coach'), club: t('النادي كله', 'The whole club') };
+export const reportOutcomes = { acted: t('اتاخد إجراء', 'Action taken'), no_action: t('من غير إجراء', 'No action') } as const;
 export const notices: Words = {
-  report_opened: 'بلاغ جديد محتاج مراجعة',
-  report_closed: 'المراجع خلّص مراجعة بلاغك',
-  player_published: 'المراجع وافق على الكارت، وبقى ظاهر للمدربين',
-  player_sent_back: 'المراجع رجّع الكارت ومحتاج تعديل',
-  video_approved: 'المراجع وافق على الفيديو',
-  video_rejected: 'المراجع رفض فيديو. افتح الكارت وشوف السبب',
-  video_failed: 'فيديو ما نفعش. افتح الكارت وشوف السبب',
-  invitation_to_confirm: 'دعوة جديدة محتاجة تأكيد النادي',
-  invitation_changed: 'ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني',
-  invitation_confirmed_by_club: 'النادي أكد دعوة لتمرينة',
-  invitation_club_declined: 'النادي ما أكدش الدعوة',
-  invitation_accepted: 'ولي الأمر وافق على التمرينة',
-  invitation_guardian_declined: 'ولي الأمر اعتذر عن التمرينة',
-  invitation_cancelled: 'دعوة اتلغت',
-  invitation_needs_confirming_again: 'دعوة محتاجة النادي يأكدها من تاني',
+  report_opened: t('بلاغ جديد محتاج مراجعة', 'A new report needs review'),
+  report_closed: t('المراجع خلّص مراجعة بلاغك', 'The reviewer finished with your report'),
+  player_published: t('المراجع وافق على الكارت، وبقى ظاهر للمدربين', 'The card was approved, and coaches can see it now'),
+  player_sent_back: t('المراجع رجّع الكارت ومحتاج تعديل', 'The reviewer sent the card back for changes'),
+  video_approved: t('المراجع وافق على الفيديو', 'The video was approved'),
+  video_rejected: t('المراجع رفض فيديو. افتح الكارت وشوف السبب', "A video wasn't accepted. Open the card to see why"),
+  video_failed: t('فيديو ما نفعش. افتح الكارت وشوف السبب', "A video didn't work. Open the card to see why"),
+  answers_due: t('وقت الرد قرّب، وفيه لاعيبة لسه ما رديتش عليهم', 'Time to answer is running out, and some players still have no answer'),
+  invitation_to_confirm: t('دعوة جديدة محتاجة تأكيد النادي', 'A new invitation needs the club to confirm it'),
+  invitation_changed: t('ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني', 'The time or place of the tryout changed, and must be confirmed again'),
+  invitation_confirmed_by_club: t('النادي أكد دعوة لتمرينة', 'The club confirmed an invitation to a tryout'),
+  invitation_club_declined: t('النادي ما أكدش الدعوة', "The club didn't confirm the invitation"),
+  invitation_accepted: t('ولي الأمر وافق على التمرينة', 'The guardian accepted the tryout'),
+  invitation_guardian_declined: t('ولي الأمر اعتذر عن التمرينة', 'The guardian declined the tryout'),
+  invitation_cancelled: t('دعوة اتلغت', 'An invitation was cancelled'),
+  invitation_needs_confirming_again: t('دعوة محتاجة النادي يأكدها من تاني', 'An invitation needs the club to confirm it again'),
 };
-export const governorates = [
-  'القاهرة', 'الجيزة', 'إسكندرية', 'القليوبية', 'الدقهلية', 'الشرقية', 'الغربية', 'المنوفية', 'البحيرة',
-  'كفر الشيخ', 'دمياط', 'بورسعيد', 'الإسماعيلية', 'السويس', 'الفيوم', 'بني سويف', 'المنيا', 'أسيوط', 'سوهاج',
-  'قنا', 'الأقصر', 'أسوان', 'البحر الأحمر', 'مطروح', 'الوادي الجديد', 'شمال سيناء', 'جنوب سيناء',
-];
+/** Stored in Arabic, whatever the language of the page. */
+export const governorates: Words = {
+  القاهرة: t('القاهرة', 'Cairo'),
+  الجيزة: t('الجيزة', 'Giza'),
+  إسكندرية: t('إسكندرية', 'Alexandria'),
+  القليوبية: t('القليوبية', 'Qalyubia'),
+  الدقهلية: t('الدقهلية', 'Dakahlia'),
+  الشرقية: t('الشرقية', 'Sharqia'),
+  الغربية: t('الغربية', 'Gharbia'),
+  المنوفية: t('المنوفية', 'Monufia'),
+  البحيرة: t('البحيرة', 'Beheira'),
+  'كفر الشيخ': t('كفر الشيخ', 'Kafr El Sheikh'),
+  دمياط: t('دمياط', 'Damietta'),
+  بورسعيد: t('بورسعيد', 'Port Said'),
+  الإسماعيلية: t('الإسماعيلية', 'Ismailia'),
+  السويس: t('السويس', 'Suez'),
+  الفيوم: t('الفيوم', 'Faiyum'),
+  'بني سويف': t('بني سويف', 'Beni Suef'),
+  المنيا: t('المنيا', 'Minya'),
+  أسيوط: t('أسيوط', 'Asyut'),
+  سوهاج: t('سوهاج', 'Sohag'),
+  قنا: t('قنا', 'Qena'),
+  الأقصر: t('الأقصر', 'Luxor'),
+  أسوان: t('أسوان', 'Aswan'),
+  'البحر الأحمر': t('البحر الأحمر', 'Red Sea'),
+  مطروح: t('مطروح', 'Matrouh'),
+  'الوادي الجديد': t('الوادي الجديد', 'New Valley'),
+  'شمال سيناء': t('شمال سيناء', 'North Sinai'),
+  'جنوب سيناء': t('جنوب سيناء', 'South Sinai'),
+};
+export const governorateName = (stored: string) => governorates[stored] ?? stored;
 
 const errors: Words = {
-  wrong_code: 'الكود غلط أو وقته خلص. اطلب كود جديد لو محتاج.',
-  too_many_codes: 'طلبت أكواد كتير. استنى ربع ساعة وجرّب تاني.',
-  signed_out: 'سجّل دخولك من تاني.',
-  consent_needed: 'لازم توافق على عرض الكارت الأول.',
-  consent_text_changed: 'نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.',
-  too_many_clips: 'وصلت لأقصى عدد فيديوهات. امسح واحد الأول.',
-  too_long: 'الفيديوهات مع بعض أطول من الوقت المسموح.',
-  file_too_big: 'حجم الفيديو أكبر من المسموح. اختار جزء أقصر.',
-  already_submitted: 'الكارت اتبعت قبل كده.',
-  age_not_accepted: 'السن لازم يكون من ٦ لـ ١٧ سنة.',
-  no_mandate: 'محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.',
-  own_invitation: 'حد غير المدرب لازم يأكد الدعوة عن النادي.',
-  already_invited: 'اللاعب ده عنده دعوة مفتوحة لنفس الاحتياج.',
-  invitation_changed: 'الدعوة اتغيّرت وإنت فاتحها. راجع التفاصيل الجديدة قبل ما ترد.',
-  time_has_passed: 'الميعاد لازم يكون لسه ما جاش.',
-  question_missing: 'اكتب المعلومة اللي محتاجها.',
-  invalid_request: 'فيه بيانات مش مظبوطة. راجعها وجرّب تاني.',
-  not_found: 'الحاجة دي ما بقتش متاحة. ممكن تكون اتمسحت أو اتقفلت.',
-  forbidden: 'الصفحة دي مش متاحة لحسابك.',
-  phone_taken: 'الرقم ده عنده حساب قبل كده.',
-  own_account: 'ما ينفعش توقف حسابك إنت.',
-  reason_needed: 'اكتب السبب عشان ولي الأمر يعرف يصلّحه.',
-  not_in_review: 'حد راجعها قبلك، أو ولي الأمر غيّرها.',
-  second_step_needed: 'استخدم مفتاح الدخول الأول.',
-  enrol_code_needed: 'الكود غلط أو وقته خلص. اطلب كود جديد من المسؤول عن السيرفر.',
-  passkey_failed: 'المفتاح ما نفعش. جرّب تاني.',
-  no_passkey: 'مفيش مفتاح دخول على الحساب ده.',
-  last_passkey: 'ده آخر مفتاح. ضيف واحد تاني قبل ما تمسحه.',
-  nobody_to_report: 'لسه مفيش إداري رد على الدعوة دي.',
-  own_side: 'ما ينفعش تبلّغ عن نفسك.',
-  too_many_reports: 'عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.',
-  already_closed: 'البلاغ ده اتقفل قبل كده.',
-  own_report: 'البلاغ ده عنك، ولازم مراجع تاني يشوفه.',
-  not_published: 'الكارت ده مش ظاهر أصلًا.',
-  bad_mandate_end: 'التفويض لازم ينتهي خلال سنة.',
+  wrong_code: t('الكود غلط أو وقته خلص. اطلب كود جديد لو محتاج.', 'The code is wrong or has expired. Ask for a new one if you need it.'),
+  too_many_codes: t('طلبت أكواد كتير. استنى ربع ساعة وجرّب تاني.', 'Too many codes requested. Wait 15 minutes and try again.'),
+  signed_out: t('سجّل دخولك من تاني.', 'Please sign in again.'),
+  consent_needed: t('لازم توافق على عرض الكارت الأول.', 'You need to agree to showing the card first.'),
+  consent_text_changed: t('نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.', 'The consent text has changed. Read the new one and agree to it.'),
+  too_many_clips: t('وصلت لأقصى عدد فيديوهات. امسح واحد الأول.', 'You have the most videos allowed. Delete one first.'),
+  too_long: t('الفيديوهات مع بعض أطول من الوقت المسموح.', 'The videos together are longer than the time allowed.'),
+  file_too_big: t('حجم الفيديو أكبر من المسموح. اختار جزء أقصر.', 'The video file is too big. Choose a shorter part.'),
+  already_submitted: t('الكارت اتبعت قبل كده.', 'The card was already sent.'),
+  age_not_accepted: t('السن لازم يكون من ٦ لـ ١٧ سنة.', 'The age must be from 6 to 17.'),
+  no_mandate: t('محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.', 'This needs a checked identity and a current club authorisation. Contact the reviewer.'),
+  own_invitation: t('حد غير المدرب لازم يأكد الدعوة عن النادي.', 'Someone other than the coach must confirm the invitation for the club.'),
+  already_invited: t('اللاعب ده عنده دعوة مفتوحة لنفس الاحتياج.', 'This player already has an open invitation for the same need.'),
+  invitation_changed: t(
+    'الدعوة اتغيّرت وإنت فاتحها. راجع التفاصيل الجديدة قبل ما ترد.',
+    'The invitation changed while you had it open. Check the new details before you answer.',
+  ),
+  time_has_passed: t('الميعاد لازم يكون لسه ما جاش.', 'The time must be in the future.'),
+  question_missing: t('اكتب المعلومة اللي محتاجها.', 'Write what you need to know.'),
+  invalid_request: t('فيه بيانات مش مظبوطة. راجعها وجرّب تاني.', 'Some details are not right. Check them and try again.'),
+  not_found: t('الحاجة دي ما بقتش متاحة. ممكن تكون اتمسحت أو اتقفلت.', 'This is no longer available. It may have been deleted or closed.'),
+  forbidden: t('الصفحة دي مش متاحة لحسابك.', "This page isn't available to your account."),
+  phone_taken: t('الرقم ده عنده حساب قبل كده.', 'This number already has an account.'),
+  own_account: t('ما ينفعش توقف حسابك إنت.', "You can't suspend your own account."),
+  reason_needed: t('اكتب السبب عشان ولي الأمر يعرف يصلّحه.', 'Write the reason, so the guardian can fix it.'),
+  not_in_review: t('حد راجعها قبلك، أو ولي الأمر غيّرها.', 'Someone reviewed it before you, or the guardian changed it.'),
+  second_step_needed: t('استخدم مفتاح الدخول الأول.', 'Use your passkey first.'),
+  enrol_code_needed: t('الكود غلط أو وقته خلص. اطلب كود جديد من المسؤول عن السيرفر.', 'The code is wrong or has expired. Ask whoever runs the server for a new one.'),
+  passkey_failed: t('المفتاح ما نفعش. جرّب تاني.', "The passkey didn't work. Try again."),
+  no_passkey: t('مفيش مفتاح دخول على الحساب ده.', 'This account has no passkey.'),
+  last_passkey: t('ده آخر مفتاح. ضيف واحد تاني قبل ما تمسحه.', 'This is the last passkey. Add another before you delete it.'),
+  nobody_to_report: t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
+  own_side: t('ما ينفعش تبلّغ عن نفسك.', "You can't report yourself."),
+  too_many_reports: t(
+    'عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.',
+    'You have 10 open reports. Wait for the reviewer to answer them. If there is danger, call 16000.',
+  ),
+  already_closed: t('البلاغ ده اتقفل قبل كده.', 'This report was already closed.'),
+  own_report: t('البلاغ ده عنك، ولازم مراجع تاني يشوفه.', 'This report is about you, so another reviewer must handle it.'),
+  not_published: t('الكارت ده مش ظاهر أصلًا.', "This card isn't visible anyway."),
+  bad_mandate_end: t('التفويض لازم ينتهي خلال سنة.', 'The authorisation must end within a year.'),
 };
 
 export function errorText(error: unknown): string {
-  if (error instanceof Offline) return 'مفيش اتصال بالسيرفر. اتأكد من النت وجرّب تاني.';
+  if (error instanceof Offline) return t('مفيش اتصال بالسيرفر. اتأكد من النت وجرّب تاني.', "Can't reach the server. Check your internet and try again.");
   if (error instanceof PasskeyProblem)
     return {
-      unsupported: 'المتصفح ده قديم على مفتاح الدخول. حدّثه، أو جرّب من متصفح تاني.',
-      stopped: 'ما كملتش. جرّب تاني، واتأكد إن الجهاز عليه قفل شاشة.',
-      already_here: 'الجهاز ده عليه مفتاح لحسابك قبل كده.',
+      unsupported: t('المتصفح ده قديم على مفتاح الدخول. حدّثه، أو جرّب من متصفح تاني.', 'This browser is too old for passkeys. Update it, or try another browser.'),
+      stopped: t('ما كملتش. جرّب تاني، واتأكد إن الجهاز عليه قفل شاشة.', "It wasn't completed. Try again, and make sure the device has a screen lock."),
+      already_here: t('الجهاز ده عليه مفتاح لحسابك قبل كده.', 'This device already has a passkey for your account.'),
     }[error.kind];
-  if (error instanceof ApiError) return errors[error.code] ?? 'حصلت مشكلة عندنا. جرّب تاني بعد شوية.';
-  return 'حصلت مشكلة. جرّب تاني.';
+  if (error instanceof ApiError) return errors[error.code] ?? t('حصلت مشكلة عندنا. جرّب تاني بعد شوية.', 'Something went wrong on our side. Try again in a little while.');
+  return t('حصلت مشكلة. جرّب تاني.', 'Something went wrong. Try again.');
 }
 
 // Also the reason after a block, so it must not guess at one.
-export const endReasonText = (reason: string) =>
-  reason === 'no_longer_allowed' ? 'الدعوة ما بقتش متاحة' : reason;
+export const endReasonText = (reason: string) => (reason === 'no_longer_allowed' ? t('الدعوة ما بقتش متاحة', 'The invitation is no longer available') : reason);
 
 export const videoFailureText = (failure: string) =>
   ({
-    too_long: 'الفيديوهات مع بعض أطول من الوقت المسموح.',
-    unreadable: 'الملف مش فيديو نقدر نقراه.',
-    processing_error: 'حصلت مشكلة عندنا وإحنا بنجهّزه. ارفعه تاني.',
+    too_long: t('الفيديوهات مع بعض أطول من الوقت المسموح.', 'The videos together are longer than the time allowed.'),
+    unreadable: t('الملف مش فيديو نقدر نقراه.', "The file isn't a video we can read."),
+    processing_error: t('حصلت مشكلة عندنا وإحنا بنجهّزه. ارفعه تاني.', 'Something went wrong while we prepared it. Upload it again.'),
   })[failure] ?? failure;
 
 /** The history shows which part changed, never its value. */
 export const auditWords: Words = {
-  insert: 'اتضاف', update: 'اتغيّر', delete: 'اتمسح',
-  users: 'الحساب', mandates: 'التفويض', players: 'الكارت', consents: 'الموافقة', videos: 'الفيديو',
-  passkeys: 'مفتاح الدخول', reports: 'بلاغ', blocks: 'حظر', closed_at: 'القفل', outcome: 'النتيجة', outcome_note: 'ملاحظة القفل',
-  needs: 'الاحتياج', responses: 'رد المدرب', invitations: 'الدعوة',
-  name: 'الاسم', phone: 'الموبايل', verified_at: 'مراجعة الهوية', suspended_at: 'الوقف', is_reviewer: 'صفة المراجع',
-  status: 'الحالة', state: 'الحالة', review_note: 'ملاحظة المراجع', first_name: 'الاسم الأول', birth_date: 'تاريخ الميلاد',
-  category: 'الفئة', position: 'المركز', second_position: 'المركز التاني', height_cm: 'الطول', height_measured_on: 'تاريخ القياس',
-  dominant_hand: 'الإيد الأساسية', experience: 'لعب فين', registration: 'القيد', governorate: 'المحافظة', travel: 'السفر',
-  training_days: 'الأيام', strengths: 'أقوى حاجة', improving: 'بيحسّن', stats: 'الإحصائيات', source: 'مصدر الكلام',
-  valid_until: 'مدة التفويض', revoked_at: 'سحب التفويض', withdrawn_at: 'سحب الموافقة', failure: 'السبب', duration_ms: 'المدة',
+  insert: t('اتضاف', 'added'),
+  update: t('اتغيّر', 'changed'),
+  delete: t('اتمسح', 'deleted'),
+  users: t('الحساب', 'Account'),
+  mandates: t('التفويض', 'Authorisation'),
+  players: t('الكارت', 'Card'),
+  consents: t('الموافقة', 'Consent'),
+  videos: t('الفيديو', 'Video'),
+  passkeys: t('مفتاح الدخول', 'Passkey'),
+  reports: t('بلاغ', 'Report'),
+  blocks: t('حظر', 'Block'),
+  closed_at: t('القفل', 'closing'),
+  outcome: t('النتيجة', 'outcome'),
+  outcome_note: t('ملاحظة القفل', 'closing note'),
+  needs: t('الاحتياج', 'Need'),
+  responses: t('رد المدرب', "Coach's answer"),
+  invitations: t('الدعوة', 'Invitation'),
+  name: t('الاسم', 'name'),
+  phone: t('الموبايل', 'mobile'),
+  verified_at: t('مراجعة الهوية', 'identity check'),
+  suspended_at: t('الوقف', 'suspension'),
+  is_reviewer: t('صفة المراجع', 'reviewer role'),
+  status: t('الحالة', 'status'),
+  state: t('الحالة', 'status'),
+  review_note: t('ملاحظة المراجع', "reviewer's note"),
+  first_name: t('الاسم الأول', 'first name'),
+  birth_date: t('تاريخ الميلاد', 'date of birth'),
+  category: t('الفئة', 'category'),
+  position: t('المركز', 'position'),
+  second_position: t('المركز التاني', 'second position'),
+  height_cm: t('الطول', 'height'),
+  height_measured_on: t('تاريخ القياس', 'date measured'),
+  dominant_hand: t('الإيد الأساسية', 'main hand'),
+  experience: t('لعب فين', 'where they played'),
+  registration: t('القيد', 'registration'),
+  governorate: t('المحافظة', 'governorate'),
+  travel: t('السفر', 'travel'),
+  training_days: t('الأيام', 'days'),
+  strengths: t('أقوى حاجة', 'strengths'),
+  improving: t('بيحسّن', 'working on'),
+  stats: t('الإحصائيات', 'statistics'),
+  source: t('مصدر الكلام', 'source'),
+  valid_until: t('مدة التفويض', 'authorisation end'),
+  revoked_at: t('سحب التفويض', 'authorisation withdrawn'),
+  withdrawn_at: t('سحب الموافقة', 'consent withdrawn'),
+  failure: t('السبب', 'reason'),
+  duration_ms: t('المدة', 'length'),
 };

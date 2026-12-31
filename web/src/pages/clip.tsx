@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import { api, ApiError, counts, roomLeft, type Moment, type Player, type VideoInput } from '../api';
-import { ar, minutes, wireDate } from '../format';
+import { digits, minutes, wireDate } from '../format';
+import { t } from '../lang';
 import { uploads } from '../uploads';
 import { say } from '../ui/ask';
 import { Icon } from '../ui/icon';
@@ -60,7 +61,7 @@ export function NewClip() {
 
   function mark(kind: Moment['kind']) {
     const at_ms = Math.round((preview.current?.currentTime ?? 0) * 1000);
-    if (at_ms < part.from || at_ms > part.to) return say('اللحظة دي بره الجزء اللي اخترته');
+    if (at_ms < part.from || at_ms > part.to) return say(t('اللحظة دي بره الجزء اللي اخترته', 'That moment is outside the part you chose'));
     setMarked([...marked, { kind, at_ms }]);
   }
 
@@ -78,7 +79,7 @@ export function NewClip() {
       } catch {
         if (!whole) {
           setShrinking(undefined);
-          return say('المتصفح ده مش بيقدر يقص الفيديو. قصّه من تطبيق الصور على موبايلك، وارجع اختاره.');
+          return say(t('المتصفح ده مش بيقدر يقص الفيديو. قصّه من تطبيق الصور على موبايلك، وارجع اختاره.', "This browser can't cut videos. Cut it in your phone's photos app, then choose it here."));
         }
         // The whole clip fits the time, so it can go as it is, only slower.
       }
@@ -103,25 +104,25 @@ export function NewClip() {
       moments: marked.filter((m) => m.at_ms >= from && m.at_ms <= to).map((m) => ({ kind: m.kind, at_ms: Math.round(m.at_ms - from) })),
     });
     const kept = await uploads.start(me!.id, video_id, clip);
-    say(kept ? 'الرفع بدأ. لو النت قطع هيكمّل لوحده.' : 'الرفع بدأ. سيب الصفحة مفتوحة لحد ما يخلص.');
+    say(kept ? t('الرفع بدأ. لو النت قطع هيكمّل لوحده.', 'The upload has started. If the internet drops, it goes on by itself.') : t('الرفع بدأ. سيب الصفحة مفتوحة لحد ما يخلص.', 'The upload has started. Keep the page open until it finishes.'));
     await navigate(back, { replace: true });
   }
 
   if (room < 1000 || (player.videos ?? []).filter(counts).length >= meta.max_clips)
     return (
-      <Page title="فيديو جديد" back={back}>
-        <Empty title="مفيش مكان لفيديو جديد">
-          <p>امسح فيديو من كارت {player.first_name} الأول.</p>
-          <Go to={back}>ارجع للكارت</Go>
+      <Page title={t('فيديو جديد', 'New video')} back={back}>
+        <Empty title={t('مفيش مكان لفيديو جديد', 'No room for a new video')}>
+          <p>{t('امسح فيديو من كارت', 'First delete a video from the card of')} {player.first_name} {t('الأول.', '')}</p>
+          <Go to={back}>{t('ارجع للكارت', 'Back to the card')}</Go>
         </Empty>
       </Page>
     );
   if (shrinking !== undefined)
     return (
-      <Page title="فيديو جديد" back={back}>
-        <Empty title="بنصغّر الفيديو عشان يترفع أسرع">
-          <p>ده بيوفّر باقة النت. سيب الصفحة مفتوحة شوية.</p>
-          <progress value={shrinking || undefined} aria-label="تصغير الفيديو" />
+      <Page title={t('فيديو جديد', 'New video')} back={back}>
+        <Empty title={t('بنصغّر الفيديو عشان يترفع أسرع', 'Making the video smaller so it uploads faster')}>
+          <p>{t('ده بيوفّر باقة النت. سيب الصفحة مفتوحة شوية.', 'This saves your data. Keep the page open for a little while.')}</p>
+          <progress value={shrinking || undefined} aria-label={t('تصغير الفيديو', 'Making the video smaller')} />
         </Empty>
       </Page>
     );
@@ -134,10 +135,10 @@ export function NewClip() {
   );
   if (!url)
     return (
-      <Page title="فيديو جديد" back={back}>
-        <Box title={`فاضل ${minutes(room)} دقيقة لـ${player.first_name}`}>
+      <Page title={t('فيديو جديد', 'New video')} back={back}>
+        <Box title={t(`فاضل ${minutes(room)} دقيقة لـ${player.first_name}`, `${minutes(room)} minutes left for ${player.first_name}`)}>
           <ul className="sure tips">
-            {['من ماتش أحسن من تمرين', 'رقم القميص باين، والموبايل بالعرض', 'لقطات بالكورة، ومن غيرها، وتسديد', 'لو الفيديو طويل، هتختار الجزء اللي يترفع'].map((tip) => (
+            {[t('من ماتش أحسن من تمرين', 'A game is better than a practice'), t('رقم القميص باين، والموبايل بالعرض', 'Shirt number visible, phone held sideways'), t('لقطات بالكورة، ومن غيرها، وتسديد', 'Clips with the ball, off the ball, and shooting'), t('لو الفيديو طويل، هتختار الجزء اللي يترفع', "If the video is long, you'll choose the part to upload")].map((tip) => (
               <li key={tip}>
                 <Icon name="ok" />
                 {tip}
@@ -145,8 +146,8 @@ export function NewClip() {
             ))}
           </ul>
         </Box>
-        {picker('اختار فيديو', 'main')}
-        {matchMedia('(pointer: coarse)').matches && picker('صوّر دلوقتي', '', true)}
+        {picker(t('اختار فيديو', 'Choose a video'), 'main')}
+        {matchMedia('(pointer: coarse)').matches && picker(t('صوّر دلوقتي', 'Film now'), '', true)}
       </Page>
     );
 
@@ -165,18 +166,18 @@ export function NewClip() {
   );
   return (
     <Page
-      title="فيديو جديد"
+      title={t('فيديو جديد', 'New video')}
       back={back}
       bottom={
         <Act look="main wide" disabled={!setting || !total} does={send}>
-          {setting ? `ارفع ${minutes(part.to - part.from)} دقيقة` : 'اختار ماتش ولا تمرين الأول'}
+          {setting ? t(`ارفع ${minutes(part.to - part.from)} دقيقة`, `Upload ${minutes(part.to - part.from)} minutes`) : t('اختار ماتش ولا تمرين الأول', 'Choose game or practice first')}
         </Act>
       }
     >
       <div className="video">
         <video
           ref={preview}
-          aria-label="الفيديو اللي اخترته"
+          aria-label={t('الفيديو اللي اخترته', 'The video you chose')}
           src={url}
           controls
           playsInline
@@ -190,27 +191,27 @@ export function NewClip() {
           onError={() => {
             setUrl(undefined);
             setFile(undefined);
-            say('المتصفح مش قادر يقرا الفيديو ده. جرّب واحد تاني.');
+            say(t('المتصفح مش قادر يقرا الفيديو ده. جرّب واحد تاني.', "The browser can't read this video. Try another one."));
           }}
         />
       </div>
       {total > 0 && (
         <>
-          <Box title="الجزء اللي هيترفع" end={<Tag>{minutes(part.to - part.from)}</Tag>}>
-            {total > room && <p>الفيديو أطول من المتاح. اختار أحسن {minutes(room)} دقيقة فيه.</p>}
+          <Box title={t('الجزء اللي هيترفع', 'The part to upload')} end={<Tag>{minutes(part.to - part.from)}</Tag>}>
+            {total > room && <p>{t('الفيديو أطول من المتاح. اختار أحسن', 'The video is longer than the time left. Choose the best')} {minutes(room)} {t('دقيقة فيه.', 'minutes of it.')}</p>}
             {/* Time runs from left to right on every player. A handle is 28px wide. */}
             <div className="trim">
               <i style={{ left: `calc((100% - 28px) * ${part.from / total})`, right: `calc((100% - 28px) * ${1 - part.to / total})` }} />
-              {slider('from', 'من')}
-              {slider('to', 'لحد')}
+              {slider('from', t('من', 'From'))}
+              {slider('to', t('لحد', 'Until'))}
             </div>
             <div className="time spread" aria-hidden="true">
-              <span>من {minutes(part.from)}</span>
-              <span>لحد {minutes(part.to)}</span>
+              <span>{t('من', 'From')} {minutes(part.from)}</span>
+              <span>{t('لحد', 'Until')} {minutes(part.to)}</span>
             </div>
           </Box>
-          <Box title="علّم اللحظات المهمة">
-            <p>شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.</p>
+          <Box title={t('علّم اللحظات المهمة', 'Mark the important moments')}>
+            <p>{t('شغّل الفيديو، ولما توصل للحظة دوس عليها. المدرب هيروحلها بدوسة.', 'Play the video and press when a moment comes. The coach jumps to it with one press.')}</p>
             <div className="wrap">
               {(Object.keys(moments) as Moment['kind'][]).map((kind) => (
                 <button key={kind} type="button" className="btn small" disabled={marked.length >= 20} onClick={() => mark(kind)}>
@@ -222,22 +223,22 @@ export function NewClip() {
             {marked.map((m, i) => (
               <div key={i} className="row">
                 <span className="grow">
-                  {ar(i + 1)}. {moments[m.kind]} {minutes(m.at_ms)}
+                  {digits(i + 1)}. {moments[m.kind]} {minutes(m.at_ms)}
                 </span>
                 <button type="button" className="btn text bad" onClick={() => setMarked(marked.filter((x) => x !== m))}>
-                  شيل
+                  {t('شيل', 'Remove')}
                 </button>
               </div>
             ))}
           </Box>
-          <Box title="عن الفيديو">
-            <Pick label="ماتش ولا تمرين؟" options={settings} value={setting} onChange={setSetting} />
-            <Field label="رقم القميص ولونه" maxLength={60} placeholder="مثال: ٧ أزرق" value={jersey} onChange={setJersey} />
-            <Field label="اتصوّر إمتى؟ (اختياري)" type="date" max={wireDate(new Date())} value={recorded} onChange={setRecorded} />
+          <Box title={t('عن الفيديو', 'About the video')}>
+            <Pick label={t('ماتش ولا تمرين؟', 'Game or practice?')} options={settings} value={setting} onChange={setSetting} />
+            <Field label={t('رقم القميص ولونه', 'Shirt number and colour')} maxLength={60} placeholder={t('مثال: ٧ أزرق', 'Example: 7 blue')} value={jersey} onChange={setJersey} />
+            <Field label={t('اتصوّر إمتى؟ (اختياري)', 'When was it filmed? (optional)')} type="date" max={wireDate(new Date())} value={recorded} onChange={setRecorded} />
           </Box>
         </>
       )}
-      {picker('اختار فيديو تاني', 'text')}
+      {picker(t('اختار فيديو تاني', 'Choose another video'), 'text')}
     </Page>
   );
 }

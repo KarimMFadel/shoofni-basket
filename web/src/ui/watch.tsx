@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Video } from '../api';
 import { minutes, wireDay } from '../format';
+import { t } from '../lang';
 import { Icon } from './icon';
 import { errorText, moments, settings } from '../words';
 
@@ -35,7 +36,7 @@ export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
   function broke() {
     mark(true);
     if (from.current.breaks++ < 3) setTurn((n) => n + 1);
-    else setProblem('الفيديو مش راضي يشتغل');
+    else setProblem(t('الفيديو مش راضي يشتغل', "The video won't play"));
   }
   function start() {
     setStarted(true);
@@ -61,7 +62,7 @@ export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
               setTurn((n) => n + 1);
             }}
           >
-            جرّب تاني
+            {t('جرّب تاني', 'Try again')}
           </button>
         </div>
       ) : (
@@ -70,7 +71,7 @@ export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
             ref={player}
             src={link}
             controls={started}
-            aria-label="الفيديو"
+            aria-label={t('الفيديو', 'Video')}
             playsInline
             preload="metadata"
             controlsList="nodownload"
@@ -81,7 +82,7 @@ export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
             }}
           />
           {!started && (
-            <button type="button" className="start" aria-label="شغّل الفيديو" disabled={!link} onClick={start}>
+            <button type="button" className="start" aria-label={t('شغّل الفيديو', 'Play the video')} disabled={!link} onClick={start}>
               <Icon name="play" />
             </button>
           )}
@@ -116,10 +117,10 @@ export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
             (settings as Record<string, string>)[video.setting],
             minutes(video.duration_ms),
             video.recorded_on && wireDay(video.recorded_on),
-            video.jersey && `القميص: ${video.jersey}`,
+            video.jersey && t(`القميص: ${video.jersey}`, `Shirt: ${video.jersey}`),
           ]
             .filter(Boolean)
-            .join('، ')}
+            .join(t('، ', ', '))}
         </p>
         <button
           type="button"
@@ -129,7 +130,7 @@ export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
             setQuality(quality === '480' ? '720' : '480');
           }}
         >
-          {quality === '480' ? 'أوضح' : 'وفّر النت'}
+          {quality === '480' ? t('أوضح', 'Sharper') : t('وفّر النت', 'Save data')}
         </button>
       </div>
     </div>

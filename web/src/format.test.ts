@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { ageOn, ar, latinDigits, localTime, minutes, phoneToWire, remaining, wireDate } from './format';
+import { ageOn, digits, latinDigits, localTime, minutes, phoneToWire, remaining, wireDate } from './format';
 
 test('digits go both ways', () => {
-  expect(ar('12:30')).toBe('١٢:٣٠');
+  expect(digits('12:30')).toBe('١٢:٣٠');
   expect(latinDigits('٠١٩ ۴5')).toBe('019 45');
 });
 

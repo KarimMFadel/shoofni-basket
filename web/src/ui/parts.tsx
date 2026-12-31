@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode
 import { Link, useRevalidator } from 'react-router';
 import { ApiError, type Player } from '../api';
 import { height, latinDigits, wireDay } from '../format';
-import { days, errorText, hands, positions, registrations, sources, type Tone, type Words } from '../words';
+import { t } from '../lang';
+import { days, errorText, governorateName, hands, positions, registrations, sources, type Tone, type Words } from '../words';
 import { Court } from './art';
 import { question, say, toast } from './ask';
 import { Icon, type IconName } from './icon';
@@ -140,11 +141,11 @@ type LineOf = Pick<Player, 'first_name' | 'position'> & { second_position?: Play
 
 /** A player in one glance: name, position, and a few facts. */
 export function PlayerLine({ of, facts, children }: { of: LineOf; facts: string[]; children?: ReactNode }) {
-  const second = of.second_position && `أو ${positions[of.second_position]}`;
+  const second = of.second_position && t(`أو ${positions[of.second_position]}`, `or ${positions[of.second_position].toLowerCase()}`);
   return (
     <div className="stack tight">
       <h2>{of.first_name}</h2>
-      <p className="quiet">{[[positions[of.position], second].filter(Boolean).join(' '), ...facts].join('، ')}</p>
+      <p className="quiet">{[[positions[of.position], second].filter(Boolean).join(' '), ...facts].join(t('، ', ', '))}</p>
       {children && <div className="wrap">{children}</div>}
     </div>
   );
@@ -171,18 +172,18 @@ export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, Re
   return (
     <Facts
       of={[
-        ['مركز تاني', c.second_position && positions[c.second_position]],
-        ['الطول', height(c.height_cm) + (c.height_cm && c.height_measured_on ? `، اتقاس ${wireDay(c.height_measured_on)}` : '')],
-        ['الإيد الأساسية', c.dominant_hand && hands[c.dominant_hand]],
-        ['لعب فين', c.experience],
-        ['القيد', `${registrations[c.registration]} (حسب كلامه)`],
-        ['أقوى حاجة', c.strengths?.join('، ')],
-        ['بيحسّن', c.improving],
-        ['إحصائيات', c.stats],
-        ['المحافظة', c.governorate],
-        ['يسافر لحد', c.travel],
-        ['أيامه', c.training_days?.map((d) => days[d]).join('، ')],
-        ['مصدر الكلام', sources[c.information_source]],
+        [t('مركز تاني', 'Second position'), c.second_position && positions[c.second_position]],
+        [t('الطول', 'Height'), height(c.height_cm) + (c.height_cm && c.height_measured_on ? t(`، اتقاس ${wireDay(c.height_measured_on)}`, `, measured ${wireDay(c.height_measured_on)}`) : '')],
+        [t('الإيد الأساسية', 'Main hand'), c.dominant_hand && hands[c.dominant_hand]],
+        [t('لعب فين', 'Where they played'), c.experience],
+        [t('القيد', 'Registration'), t(`${registrations[c.registration]} (حسب كلامه)`, `${registrations[c.registration]} (by their own account)`)],
+        [t('أقوى حاجة', 'Strengths'), c.strengths?.join(t('، ', ', '))],
+        [t('بيحسّن', 'Working on'), c.improving],
+        [t('إحصائيات', 'Statistics'), c.stats],
+        [t('المحافظة', 'Governorate'), governorateName(c.governorate)],
+        [t('يسافر لحد', 'Can travel to'), c.travel],
+        [t('أيامه', 'Days'), c.training_days?.map((d) => days[d]).join(t('، ', ', '))],
+        [t('مصدر الكلام', 'Source'), sources[c.information_source]],
         ...more,
       ]}
     />
@@ -250,7 +251,7 @@ export function Select({
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="" disabled>
-          اختار
+          {t('اختار', 'Choose')}
         </option>
         {Object.entries(options).map(([key, text]) => (
           <option key={key} value={key}>
@@ -282,7 +283,7 @@ export function Pick<K extends string>({ label, options, value, onChange, error,
   const id = useId();
   return (
     <fieldset className="pick" aria-describedby={error ? `${id}-hint` : undefined} aria-invalid={error ? true : undefined}>
-      <legend>{optional ? `${label} (اختياري)` : label}</legend>
+      <legend>{optional ? t(`${label} (اختياري)`, `${label} (optional)`) : label}</legend>
       <div className="wrap">
         {(Object.entries(options) as [K, string][]).map(([key, text]) => (
           <label key={key} className="choice">
@@ -357,7 +358,7 @@ export function Over() {
               {q.yes}
             </button>
             <button type="button" className="btn" autoFocus={!q.text} onClick={() => q.answer(null)}>
-              رجوع
+              {t('رجوع', 'Back')}
             </button>
           </form>
         )}
@@ -371,12 +372,12 @@ export function Over() {
 
 /** Who has said yes so far: coach, club, guardian, always in this order. */
 export function Way({ club, guardian, coach = 'good' }: { coach?: Tone; club: Tone; guardian: Tone }) {
-  const said: Record<Tone, string> = { good: 'تمام', wait: 'مستنيين الرد', bad: 'لأ', quiet: 'لسه' };
+  const said: Record<Tone, string> = { good: t('تمام', 'Yes'), wait: t('مستنيين الرد', 'Waiting'), bad: t('لأ', 'No'), quiet: t('لسه', 'Not yet') };
   const icons: Record<Tone, IconName> = { good: 'ok', wait: 'clock', bad: 'no', quiet: 'user' };
   const steps: [string, Tone][] = [
-    ['المدرب', coach],
-    ['النادي', club],
-    ['ولي الأمر', guardian],
+    [t('المدرب', 'Coach'), coach],
+    [t('النادي', 'Club'), club],
+    [t('ولي الأمر', 'Guardian'), guardian],
   ];
   return (
     <ol className="way">
@@ -386,7 +387,7 @@ export function Way({ club, guardian, coach = 'good' }: { coach?: Tone; club: To
             <Icon name={icons[tone]} />
           </i>
           {name}
-          <small>{n === 0 && tone === 'good' ? 'دعا' : said[tone]}</small>
+          <small>{n === 0 && tone === 'good' ? t('دعا', 'Invited') : said[tone]}</small>
         </li>
       ))}
     </ol>
@@ -407,7 +408,7 @@ export function Line({ to, icon, isNew, title, children }: { to?: string; icon: 
       </span>
       {isNew && (
         <span className="new">
-          <span className="sr">جديد</span>
+          <span className="sr">{t('جديد', 'New')}</span>
         </span>
       )}
     </>
