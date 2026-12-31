@@ -41,13 +41,17 @@ final class _ClipHandler extends LogicalTaskHandler {
         final missing = (upload['missing'] as List? ?? const []).cast<Map<String, dynamic>>();
         return missing.isEmpty ? _finish(context) : _sendParts(context, missing);
       case 'part':
-        final left = (state['left'] as num).toInt() - 1;
-        state['left'] = left;
+        final sending = (state['sending'] as List?)?.toList();
+        // Android can close the app between handing out parts and saving this
+        // state. The server still knows what arrived, so ask it.
+        if (sending == null) return _ask(context);
+        if (!sending.remove(update.task.taskId)) return const LogicalTaskResponse(); // From before such a stop.
+        state['sending'] = sending;
         // Progress means the connection works, so start the patience again.
         ok ? state['tries'] = 0 : state['failed'] = true;
-        if (left > 0) return const LogicalTaskResponse();
+        if (sending.isNotEmpty) return const LogicalTaskResponse();
         // A part that didn't arrive may only need a fresh link.
-        return state['failed'] == true ? _retry(context) : _finish(context);
+        return state['failed'] == true ? _retry(context) : _ask(context);
       case 'finish' when ok:
         await _delete(File(context.filePath(context.task)));
         return LogicalTaskResponse.complete(context.task);
@@ -55,7 +59,8 @@ final class _ClipHandler extends LogicalTaskHandler {
 
     // Asking or finishing went wrong.
     final code = _code(update);
-    switch (update.responseStatusCode) {
+    final refusal = update.exception; // Android puts the status only here.
+    switch (update.responseStatusCode ?? (refusal is TaskHttpException ? refusal.httpResponseCode : null)) {
       case 409 when code == 'parts_missing':
         return _retry(context);
       case 409: // Finished earlier, and the answer got lost on the way.
@@ -74,11 +79,13 @@ final class _ClipHandler extends LogicalTaskHandler {
   Future<LogicalTaskResponse> onCancel(LogicalTaskContext context) async =>
       const LogicalTaskResponse(cancelAllSubTasks: true, status: TaskStatus.canceled);
 
-  Future<LogicalTaskResponse> _ask(LogicalTaskContext context, {TaskStatus? status, Duration? delay}) async =>
-      LogicalTaskResponse(
-        status: status,
-        tasksToEnqueue: [LogicalSubTaskRequest(await _call(context, 'ask', 'GET', 'upload'), delay: delay, progressWeight: 0)],
-      );
+  Future<LogicalTaskResponse> _ask(LogicalTaskContext context, {TaskStatus? status, Duration? delay}) async {
+    context.state['sending'] = <String>[];
+    return LogicalTaskResponse(
+      status: status,
+      tasksToEnqueue: [LogicalSubTaskRequest(await _call(context, 'ask', 'GET', 'upload'), delay: delay, progressWeight: 0)],
+    );
+  }
 
   Future<LogicalTaskResponse> _finish(LogicalTaskContext context) async => LogicalTaskResponse(
         progress: .99,
@@ -99,16 +106,18 @@ final class _ClipHandler extends LogicalTaskHandler {
   LogicalTaskResponse _sendParts(LogicalTaskContext context, List<Map<String, dynamic>> missing) {
     final parent = context.task, size = File(context.filePath(parent)).lengthSync();
     final bytes = missing.fold(0, (sum, p) => sum + (p['size'] as int));
+    // A few at a time: enough to fill a phone line, little to repeat.
+    final now = {for (final p in missing.take(3)) _subTaskId(context, 'part${p['number']}'): p};
     context.state
-      ..['left'] = missing.length
+      ..['sending'] = [...now.keys]
       ..['failed'] = false;
     return LogicalTaskResponse(
       progress: (size - bytes) / size,
       tasksToEnqueue: [
-        for (final p in missing)
+        for (final MapEntry(key: id, value: p) in now.entries)
           LogicalSubTaskRequest(
             UploadTask(
-              taskId: _subTaskId(context, 'part${p['number']}'),
+              taskId: id,
               url: p['url'] as String,
               httpRequestMethod: 'PUT',
               post: 'binary',
@@ -145,11 +154,8 @@ final class _ClipHandler extends LogicalTaskHandler {
   }
 
   /// Unique, because Android remembers finished ids.
-  String _subTaskId(LogicalTaskContext context, String step) {
-    final n = ((context.state['n'] as num?)?.toInt() ?? 0) + 1;
-    context.state['n'] = n;
-    return '${context.task.taskId}.$step.$n';
-  }
+  String _subTaskId(LogicalTaskContext context, String step) =>
+      '${context.task.taskId}.$step.${DateTime.now().microsecondsSinceEpoch}';
 
   String? _code(TaskStatusUpdate update) {
     // A refused request carries its body in the exception.
@@ -206,6 +212,11 @@ class BackgroundUploads extends Uploads {
   BackgroundUploads(this.api);
   final Uri api;
 
+  static const patience = Duration(seconds: 45);
+  final Map<String, DateTime> _moved = {};
+  final Map<String, Timer> _watch = {};
+  final Set<String> _restarting = {};
+
   /// The files in this folder are the list of clips that are still to be sent.
   static Future<Directory> folder() async =>
       Directory('${(await getApplicationSupportDirectory()).path}/$_folder').create(recursive: true);
@@ -214,8 +225,6 @@ class BackgroundUploads extends Uploads {
     final downloader = FileDownloader();
     await downloader.registerLogicalTaskHandler(protocol: _protocol, factory: clipHandler, registerPlugins: true);
     await downloader.configure(
-      // Two parts at a time: enough to fill a phone line, little to repeat.
-      globalConfig: (Config.holdingQueue, (4, null, null)),
       androidConfig: (Config.runInForeground, Config.always),
     );
     downloader.configureNotificationForGroup(
@@ -231,11 +240,12 @@ class BackgroundUploads extends Uploads {
 
   void _status(TaskStatusUpdate u) {
     final id = u.task.taskId, now = of(id)?.progress ?? 0;
+    _moved[id] = DateTime.now();
     switch (u.status) {
       case TaskStatus.complete:
         finish(id);
       case TaskStatus.canceled:
-        set(id, null);
+        if (!_restarting.remove(id)) set(id, null);
       case TaskStatus.failed || TaskStatus.notFound:
         final reason = u.exception?.description ?? '';
         set(id, reason == 'gone' ? null : UploadState(now, failure: reason));
@@ -245,6 +255,7 @@ class BackgroundUploads extends Uploads {
   }
 
   void _progress(TaskProgressUpdate u) {
+    _moved[u.task.taskId] = DateTime.now();
     if (u.progress >= 0 && of(u.task.taskId) != null) set(u.task.taskId, UploadState(u.progress));
   }
 
@@ -285,10 +296,24 @@ class BackgroundUploads extends Uploads {
       final video = file.uri.pathSegments.last.replaceFirst('.mp4', '');
       if (active.contains(video)) {
         if (of(video) == null) set(video, const UploadState(0));
+        _watch[video]?.cancel();
+        _watch[video] = Timer.periodic(patience, (timer) => _restartIfStuck(video, timer));
       } else {
         await _enqueue(video);
       }
     }
+  }
+
+  /// Android can close the app between two steps, and then nothing is left to
+  /// start the next one. Nothing that arrived is sent again.
+  Future<void> _restartIfStuck(String video, Timer timer) async {
+    final state = of(video), moved = _moved[video];
+    if (state == null || state.failure != null) return timer.cancel();
+    if (moved != null && DateTime.now().difference(moved) < patience) return;
+    timer.cancel();
+    _restarting.add(video);
+    await FileDownloader().cancelTaskWithId(video);
+    await _enqueue(video);
   }
 
   @override

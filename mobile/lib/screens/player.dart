@@ -151,7 +151,7 @@ class _PlayerViewState extends State<_PlayerView> {
             LinearProgressIndicator(
                 value: (used.inMilliseconds / 1000 / meta.maxSeconds).clamp(0, 1),
                 minHeight: 6,
-                borderRadius: BorderRadius.circular(3),
+                borderRadius: Round.bar,
                 backgroundColor: Court.paint),
             if (p.videos.isEmpty)
               Text('لحد ${ar(meta.maxClips)} فيديوهات، مجموعهم ${minutes(Duration(seconds: meta.maxSeconds))} دقيقة. '
@@ -272,7 +272,7 @@ class _ClipRow extends StatelessWidget {
             if (sending && up != null && up.failure == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: LinearProgressIndicator(value: up.progress, minHeight: 6, borderRadius: BorderRadius.circular(3), backgroundColor: Court.paint),
+                child: LinearProgressIndicator(value: up.progress, minHeight: 6, borderRadius: Round.bar, backgroundColor: Court.paint),
               ),
             Text(note, style: context.text.bodySmall),
           ]),

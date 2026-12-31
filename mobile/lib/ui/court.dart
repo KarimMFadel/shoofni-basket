@@ -82,7 +82,7 @@ class CourtPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: Round.card,
         child: AspectRatio(
           aspectRatio: 1.12,
           child: LayoutBuilder(builder: (context, box) {
@@ -108,14 +108,10 @@ class CourtPicker extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           decoration: BoxDecoration(
-                              color: Court.deep.withValues(alpha: .82), borderRadius: BorderRadius.circular(6)),
+                              color: Court.deep.withValues(alpha: .82), borderRadius: Round.tag),
                           child: Text(positions[key]!,
                               maxLines: 1,
-                              style: TextStyle(
-                                  fontSize: 12.5,
-                                  height: 1.6,
-                                  color: Colors.white,
-                                  fontWeight: key == value ? FontWeight.w600 : FontWeight.w400)),
+                              style: tagText.copyWith(color: Colors.white, fontWeight: key == value ? FontWeight.w600 : FontWeight.w400)),
                         ),
                       ),
                     ),

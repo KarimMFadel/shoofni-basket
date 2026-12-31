@@ -199,12 +199,12 @@ void main() {
     final go = Directory('../backend/internal')
         .listSync(recursive: true)
         .whereType<File>()
-        .where((f) => f.path.endsWith('.go') && !f.path.endsWith('_test.go') && !f.path.contains('/db/') && !f.path.endsWith('/review.go'))
+        .where((f) => f.path.endsWith('.go') && !f.path.endsWith('_test.go') && !f.path.contains('/db/'))
         .map((f) => f.readAsStringSync())
         .join('\n');
     final sent = {
-      for (final m in RegExp(r'"(invitation_[a-z_]+|video_failed)"').allMatches(go)) m[1]!,
-    }..remove('invitation_id');
+      for (final m in RegExp(r'(?:Kind: |[Kk]ind := |kind = |[Nn]otify\w*\([^"\n]*)(?:"[a-z]+", )?"([a-z]+_[a-z_]+)"').allMatches(go)) m[1]!,
+    };
     expect(labels.notices.keys.toSet(), sent);
     final errors = {for (final m in RegExp(r'(?:conflict|invalid|fail)\((?:[\w.]+, )?"([a-z_]+)"').allMatches(go)) m[1]!}
       ..removeAll({'internal', 'forbidden', 'wrong_side', 'not_uploading', 'parts_missing', 'bad_date', 'bad_age_range'});

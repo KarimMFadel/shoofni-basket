@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/api.dart';
 import 'data/demo.dart';
+import 'data/labels.dart';
 import 'data/session.dart';
 import 'data/uploads.dart';
 import 'screens/home.dart';
@@ -62,7 +63,7 @@ class _ScoutingAppState extends State<ScoutingApp> {
           // A new key drops every open screen when someone signs in or out.
           builder: (context, _) => MaterialApp(
             key: ValueKey((widget.session.stage, widget.session.me?.id)),
-            title: 'كشاف السلة',
+            title: appName,
             debugShowCheckedModeBanner: false,
             theme: theme(),
             locale: const Locale('ar', 'EG'),

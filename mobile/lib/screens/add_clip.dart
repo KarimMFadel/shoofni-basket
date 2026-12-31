@@ -161,7 +161,7 @@ class _AddClipState extends State<AddClip> {
             ? Empty(
                 title: 'بنصغّر الفيديو عشان يترفع أسرع',
                 body: 'ده بيوفّر باقة النت. سيب التطبيق مفتوح شوية.',
-                action: LinearProgressIndicator(value: _shrinking! > 0 ? _shrinking : null, minHeight: 6, borderRadius: BorderRadius.circular(3)),
+                action: LinearProgressIndicator(value: _shrinking! > 0 ? _shrinking : null, minHeight: 6, borderRadius: Round.bar),
               )
             : Screen(
                 bottom: ActionButton('ارفع ${minutes(length)} دقيقة', _setting == null ? null : _send),

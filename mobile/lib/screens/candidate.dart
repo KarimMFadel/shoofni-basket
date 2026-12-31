@@ -69,7 +69,7 @@ class _CandidateScreenState extends State<CandidateScreen> {
           for (final MapEntry(:key, :value) in decisions.entries)
             Expanded(
               child: InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: Round.chip,
                 onTap: () => _answer(key),
                 child: Semantics(
                   button: true,
@@ -77,10 +77,10 @@ class _CandidateScreenState extends State<CandidateScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
                     decoration: BoxDecoration(
-                        color: _decision == key ? Court.paint : null, borderRadius: BorderRadius.circular(10)),
+                        color: _decision == key ? Court.paint : null, borderRadius: Round.chip),
                     child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
                       Icon(decisionIcons[key], color: decisionColors[key]),
-                      Text(value, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, height: 1.3, fontWeight: FontWeight.w600)),
+                      Text(value, textAlign: TextAlign.center, style: tagText.copyWith(fontSize: 12, height: 1.3)),
                     ]),
                   ),
                 ),

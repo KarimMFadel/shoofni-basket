@@ -139,7 +139,7 @@ class PlayerFrame extends StatelessWidget {
       return AspectRatio(
         aspectRatio: 16 / 9,
         child: Container(
-          decoration: BoxDecoration(color: Court.ink, borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(color: Court.ink, borderRadius: Round.control),
           alignment: Alignment.center,
           child: error == null
               ? const CircularProgressIndicator(color: Colors.white)
@@ -157,7 +157,7 @@ class PlayerFrame extends StatelessWidget {
         final v = p.value;
         return Column(children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: Round.control,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .5),
               child: ColoredBox(

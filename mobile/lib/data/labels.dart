@@ -5,6 +5,10 @@ import 'package:intl/intl.dart';
 
 import 'api.dart';
 
+/// A placeholder until a name is chosen. The phone's copy is in
+/// `android/app/src/main/res/values/strings.xml`.
+const appName = 'تطبيق السلة';
+
 const positions = {
   'point_guard': 'صانع ألعاب',
   'shooting_guard': 'مدافع مسدد',
@@ -58,6 +62,11 @@ const invitationStates = {
 const consentTitles = {'show_profile': 'عرض البطاقة والفيديو', 'ask_previous_club': 'السؤال عنه في ناديه السابق'};
 const mandateKinds = {'coach': 'مدرب', 'officer': 'إداري'};
 const notices = {
+  'player_published': 'المراجع وافق على البطاقة، وبقت ظاهرة للمدربين',
+  'player_sent_back': 'المراجع رجّع البطاقة ومحتاجة تعديل',
+  'video_approved': 'المراجع وافق على الفيديو',
+  'video_rejected': 'المراجع رفض فيديو. افتح البطاقة وشوف السبب',
+  'report_closed': 'راجعنا بلاغك وقفلناه. شكرًا إنك بلّغتنا',
   'video_failed': 'فيديو ما نفعش. افتح البطاقة وشوف السبب',
   'invitation_to_confirm': 'دعوة جديدة محتاجة تأكيد النادي',
   'invitation_changed': 'ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني',

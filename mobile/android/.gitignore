@@ -14,3 +14,4 @@ key.properties
 **/*.jks
 # Trial builds only, see app/build.gradle.kts.
 !app/trial.keystore
+/build/

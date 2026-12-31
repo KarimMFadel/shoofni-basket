@@ -51,7 +51,7 @@ class _SignInState extends State<SignIn> {
           child: Screen(children: [
             const SizedBox(height: 28),
             const Align(alignment: AlignmentDirectional.centerStart, child: CourtBadge('point_guard', size: 84)),
-            Text('كشاف السلة', style: context.text.headlineSmall),
+            Text(appName, style: context.text.headlineSmall),
             Text('ملف واضح لكل لاعب، ودعوة لتمرينة بتأكيد النادي وموافقة ولي الأمر.', style: context.text.bodyLarge),
             const SizedBox(height: 8),
             if (context.session.demo) ..._demo(context) else ..._real(context),

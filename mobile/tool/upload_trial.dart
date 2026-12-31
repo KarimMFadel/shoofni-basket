@@ -2,6 +2,9 @@
 /// it on Linux, cuts the connection and kills it half way.
 ///
 /// flutter run -d linux -t tool/upload_trial.dart --dart-define=API_URL=...
+///
+/// On an Android phone or emulator, name a clip there with --dart-define=CLIP=
+/// and read the lines with `adb logcat`.
 library;
 
 import 'dart:async';
@@ -16,19 +19,19 @@ import 'package:scouting/data/uploads.dart';
 
 const guardian = '+201900000006';
 
-void say(String line) => stdout.writeln('TRIAL $line');
+void say(String line) => Platform.isAndroid ? debugPrint('TRIAL $line') : stdout.writeln('TRIAL $line');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // This computer may have no keyring. The phone's safe storage is not on trial here.
   // ignore: invalid_use_of_visible_for_testing_member
-  FlutterSecureStorage.setMockInitialValues({});
+  if (Platform.isLinux) FlutterSecureStorage.setMockInitialValues({});
   runApp(const SizedBox());
   final base = Uri.parse(apiUrl), uploads = BackgroundUploads(base);
   await uploads.open();
   final session = Session(api: Api(http.Client(), base), uploads: uploads);
   await session.start();
-  final file = Platform.environment['CLIP'];
+  final file = Platform.environment['CLIP'] ?? (const bool.hasEnvironment('CLIP') ? const String.fromEnvironment('CLIP') : null);
   final before = await BackgroundUploads.folder().then((f) => f.list().length);
   say('waiting on this phone: $before');
   uploads.addListener(() {

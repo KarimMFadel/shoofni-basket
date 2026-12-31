@@ -159,8 +159,8 @@ class Tag extends StatelessWidget {
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-      decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(7)),
-      child: Text(text, style: TextStyle(fontSize: 13, height: 1.6, color: front, fontWeight: FontWeight.w600)),
+      decoration: BoxDecoration(color: back, borderRadius: Round.tag),
+      child: Text(text, style: tagText.copyWith(color: front)),
     );
   }
 }
