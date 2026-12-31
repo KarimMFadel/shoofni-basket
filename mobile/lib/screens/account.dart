@@ -32,7 +32,7 @@ class AccountScreen extends StatelessWidget {
         if (me.isReviewer)
           Box(title: t('المراجعة', 'Review'), children: [Text(t('مراجعة الكروت والفيديوهات هتبقى من الموقع.', 'Cards and videos will be reviewed on the website.'))]),
         LineBox(children: [
-          if (me.mandates.isNotEmpty) // A coach can be a parent too.
+          if (me.mandates.isNotEmpty && !me.isPlayer) // A coach can be a parent too.
             LineRow(
                 icon: Icons.badge_outlined,
                 title: t('ولادي اللاعيبة', 'My children who play'),
@@ -40,7 +40,7 @@ class AccountScreen extends StatelessWidget {
                 onTap: () => context.open<void>(Scaffold(appBar: AppBar(title: Text(t('لاعيبتي', 'My players'))), body: const PlayersScreen()))),
           LineRow(
               icon: Icons.flag_outlined,
-              title: t('بلاغاتي والحظر', 'My reports and blocks'),
+              title: me.isPlayer ? t('بلاغاتي', 'My reports') : t('بلاغاتي والحظر', 'My reports and blocks'),
               end: Icon(Icons.chevron_right, color: context.look.quiet),
               onTap: () => context.open<void>(const MyReportsScreen())),
         ]),
@@ -60,8 +60,11 @@ class AccountScreen extends StatelessWidget {
         ActionButton(t('امسح حسابي', 'Delete my account'), () async {
           final yes = await sure(context,
               title: t('تمسح حسابك؟', 'Delete your account?'),
-              body: t('هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده. '
-                    'لو بعت بلاغ قبل كده، بيفضل عند المراجع.', "We will delete your account, your players' cards and their videos, and cancel their invitations. This can't be undone. " 'If you sent a report before, it stays with the reviewer.'),
+              body: me.isPlayer
+                  ? t('هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وهنبلّغ ولي أمرك. مفيش رجوع بعد كده. لو بعت بلاغ قبل كده، بيفضل عند المراجع.',
+                      "We will delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone. If you sent a report before, it stays with the reviewer.")
+                  : t('هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، وحسابات اللاعيبة اللي وافقت عليها، ودعواتهم هتتلغي. مفيش رجوع بعد كده. '
+                    'لو بعت بلاغ قبل كده، بيفضل عند المراجع.', "We will delete your account, your players' cards and their videos, the player accounts you approved, and cancel their invitations. This can't be undone. " 'If you sent a report before, it stays with the reviewer.'),
               yes: t('امسح كل حاجة', 'Delete everything'));
           if (yes) await session.deleteAccount();
         }, main: false, danger: true),

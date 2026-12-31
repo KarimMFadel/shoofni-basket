@@ -44,7 +44,10 @@ class _HomeState extends State<Home> {
     final session = SessionScope.of(context), me = session.me!;
     final tabs = [
       if (me.coaching.isNotEmpty) (t('احتياجاتي', 'My needs'), Icons.format_list_bulleted, NeedsScreen()),
-      if (me.mandates.isEmpty) (t('لاعيبتي', 'My players'), Icons.badge_outlined, PlayersScreen()),
+      if (me.isPlayer)
+        (t('كارتي', 'My card'), Icons.badge_outlined, const MyCard())
+      else if (me.mandates.isEmpty)
+        (t('لاعيبتي', 'My players'), Icons.badge_outlined, PlayersScreen()),
       (t('الدعوات', 'Invitations'), Icons.event_available_outlined, const InvitationsScreen()),
       (t('حسابي', 'Account'), Icons.person_outline, const AccountScreen()),
     ];
@@ -113,6 +116,7 @@ class NoticesScreen extends StatelessWidget {
 
   IconData _icon(String kind) => switch (kind) {
         _ when kind.startsWith('video') => Icons.videocam_outlined,
+        _ when kind.startsWith('account') || kind == 'player_account_erased' => Icons.person_outline,
         _ when kind.startsWith('player') => Icons.badge_outlined,
         _ when kind.startsWith('report') => Icons.flag_outlined,
         'answers_due' => Icons.schedule,

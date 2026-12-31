@@ -43,6 +43,9 @@ class Api {
   /// Called when the server no longer accepts [token].
   void Function()? onSignedOut;
 
+  /// Called when a player's account turns out not to be open: the guardian or a reviewer changed it.
+  void Function()? onAccountChanged;
+
   static const _timeout = Duration(seconds: 20);
 
   /// Requests that made something, but whose answer got lost. Sending the same
@@ -95,6 +98,7 @@ class Api {
       // Not our server's answer: a proxy or a captive portal.
     }
     if (response.statusCode == 401 && sentToken != null && sentToken == token) onSignedOut?.call();
+    if (const {'guardian_approval_needed', 'account_closed'}.contains(code) && sentToken == token) onAccountChanged?.call();
     throw ApiError(response.statusCode, code);
   }
 
@@ -105,8 +109,10 @@ class Api {
   Future<Meta> meta() async => Meta.read(await _send('GET', '/meta') as Json);
 
   /// Returns the code itself in development, and null otherwise.
-  Future<String?> requestCode(String phone) async {
-    final j = await _send('POST', '/auth/code', {'phone': phone}) as Json;
+  Future<String?> requestCode(String phone) => _code('/auth/code', {'phone': phone});
+
+  Future<String?> _code(String path, Json body) async {
+    final j = await _send('POST', path, body) as Json;
     _codeRequest = j['request_id'] as String?;
     return j['dev_code'] as String?;
   }
@@ -118,6 +124,23 @@ class Api {
     final j = await _send('POST', '/auth/login', {'phone': phone, 'code': code, 'client': 'app', 'request_id': ?_codeRequest}) as Json;
     return (j['token'] as String, Me.read(j['me'] as Json));
   }
+
+  // A player signs up, and the guardian approves on the website.
+  Future<String?> requestSignUpCode(String phone) => _code('/signup/code', {'phone': phone, 'language': language.value});
+
+  /// Nothing about the player is sent before the code is there to go with it.
+  Future<(String, Me)> signUp(NewAccount a, String code) async {
+    final j = await _send('POST', '/signup', {
+      'phone': a.phone, 'code': code, 'request_id': _codeRequest, 'first_name': a.firstName, 'birth_date': a.birthDate,
+      'guardian_phone': a.guardianPhone, 'language': language.value, 'client': 'app', //
+    }) as Json;
+    return (j['token'] as String, Me.read(j['me'] as Json));
+  }
+
+  Future<SignUp> mySignUp() async => SignUp.read(await _send('GET', '/signup') as Json);
+  Future<SignUp> correctGuardianPhone(String phone) async =>
+      SignUp.read(await _send('PUT', '/signup/guardian-phone', {'guardian_phone': phone}) as Json);
+  Future<SignUp> askGuardianAgain() async => SignUp.read(await _send('POST', '/signup/resend') as Json);
 
   Future<void> logout({bool everywhere = false}) => _send('POST', '/auth/logout', {'everywhere': everywhere});
   Future<Me> me() async => Me.read(await _send('GET', '/me') as Json);
@@ -138,6 +161,13 @@ class Api {
   Future<void> grantConsent(String player, ConsentText text, {required String language}) =>
       _send('POST', '/players/$player/consents', {'kind': text.kind, 'version': text.version, 'language': language});
   Future<void> withdrawConsent(String player, String kind) => _send('DELETE', '/players/$player/consents/$kind');
+
+  // Accounts of players who signed up themselves, for the guardian who approved them.
+  Future<List<PlayerAccount>> playerAccounts() => _list('/player-accounts', PlayerAccount.read);
+  Future<void> agreeAgain(String account, ConsentText text, {required String language}) =>
+      _send('POST', '/player-accounts/$account/agree', {'version': text.version, 'language': language});
+  Future<void> setBirthDate(String account, String date) => _send('PUT', '/player-accounts/$account/birth-date', {'birth_date': date});
+  Future<void> deletePlayerAccount(String account) => _send('DELETE', '/player-accounts/$account');
 
   // Video. The upload itself is in uploads.dart.
   Future<String> startVideo(String player, Json video) async =>
@@ -191,6 +221,7 @@ String newId() {
 }
 
 DateTime _time(Object? v) => DateTime.parse(v as String).toLocal();
+DateTime? _maybe(Object? v) => v == null ? null : _time(v);
 List<T> _each<T>(Object? list, T Function(Json) read) => [for (final i in list as List? ?? const []) read(i as Json)];
 
 class Meta {
@@ -198,9 +229,49 @@ class Meta {
       : minAppVersion = j['min_app_version'] as String,
         maxClips = j['max_clips'] as int,
         maxSeconds = j['max_player_seconds'] as int,
-        maxUploadBytes = j['max_upload_bytes'] as int;
+        maxUploadBytes = j['max_upload_bytes'] as int,
+        minSignUpAge = j['min_signup_age'] as int;
   final String minAppVersion;
   final int maxClips, maxSeconds, maxUploadBytes;
+
+  /// Younger players are added by their guardian.
+  final int minSignUpAge;
+}
+
+typedef NewAccount = ({String phone, String firstName, String birthDate, String guardianPhone});
+
+/// Where a player's own account stands. The rest is mostly there only while waiting.
+class SignUp {
+  SignUp.read(Json j)
+      : state = j['state'] as String,
+        guardianPhone = j['guardian_phone'] as String? ?? '',
+        shareLink = j['share_link'] as String?,
+        birthDate = j['birth_date'] == null ? null : DateTime.parse(j['birth_date'] as String),
+        expiresAt = _maybe(j['expires_at']),
+        messageSentAt = _maybe(j['message_sent_at']),
+        nextMessageAt = _maybe(j['next_message_at']),
+        canCorrect = j['can_correct'] as bool;
+  final String state, guardianPhone;
+  final String? shareLink;
+
+  /// What the guardian agreed to, while the account is open and has no card yet.
+  final DateTime? birthDate;
+  final DateTime? expiresAt, messageSentAt, nextMessageAt;
+  final bool canCorrect;
+}
+
+class PlayerAccount {
+  PlayerAccount.read(Json j)
+      : id = j['id'] as String,
+        firstName = j['first_name'] as String,
+        birthDate = j['birth_date'] == null ? null : DateTime.parse(j['birth_date'] as String),
+        state = j['state'] as String,
+        agreedUntil = _time(j['agreed_until']),
+        playerId = j['player_id'] as String?;
+  final String id, firstName, state;
+  final DateTime? birthDate; // On the card, once there is one.
+  final DateTime agreedUntil;
+  final String? playerId;
 }
 
 class Me {
@@ -211,11 +282,16 @@ class Me {
         language = j['language'] as String?,
         isReviewer = j['is_reviewer'] as bool,
         verified = j['verified'] as bool,
+        playerAccount = j['player_account'] as String?,
         mandates = _each(j['mandates'], Mandate.read);
   final String id, name, phone;
   final String? language; // Null until the person has chosen.
   final bool isReviewer, verified;
   final List<Mandate> mandates;
+
+  /// Only for a player who signed up: waiting, held, open or closed. Null for everyone else.
+  final String? playerAccount;
+  bool get isPlayer => playerAccount != null;
 
   List<Mandate> get coaching => [for (final m in mandates) if (m.kind == 'coach') m];
 }
@@ -304,11 +380,15 @@ class Player extends PlayerCard {
       : birthDate = DateTime.parse(j['birth_date'] as String),
         status = j['status'] as String,
         reviewNote = j['review_note'] as String,
+        ownAccount = j['own_account'] as bool? ?? false,
         consents = _each(j['consents'], Consent.read),
         super.read();
   final DateTime birthDate;
   final String status, reviewNote;
   final List<Consent> consents;
+
+  /// The player signed up, and this card goes with that account.
+  final bool ownAccount;
 
   /// The yes that counts right now, if there is one.
   Consent? consent(String kind) => consents
@@ -429,7 +509,7 @@ class Invitation {
         as = j['as'] as String,
         // The club stands behind the details. Without its yes, a guardian must not see them.
         details = j['details'] == null ||
-                j['as'] == 'guardian' && j['confirmed_by'] == null && !const {'awaiting_guardian', 'accepted'}.contains(j['state'])
+                const {'guardian', 'player'}.contains(j['as']) && j['confirmed_by'] == null && !const {'awaiting_guardian', 'accepted'}.contains(j['state'])
             ? null
             : InvitationDetails.read(j['details'] as Json),
         endReason = j['end_reason'] as String,
@@ -463,6 +543,9 @@ class Invitation {
   String get playerName => player?.firstName ?? t('لاعب', 'A player');
 
   bool get live => !over && const {'awaiting_club', 'awaiting_guardian', 'accepted'}.contains(state);
+
+  /// The guardian or the player. The player reads what the guardian reads, and decides nothing.
+  bool get family => as == 'guardian' || as == 'player';
 
   /// Whether the next step belongs to the signed-in person.
   bool get waitsForMe =>

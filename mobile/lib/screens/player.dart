@@ -13,6 +13,25 @@ import 'player_form.dart';
 import 'players.dart';
 import 'watch.dart';
 
+/// The card of a player who signed up, as the first page of their app.
+class MyCard extends StatelessWidget {
+  const MyCard({super.key});
+
+  @override
+  Widget build(BuildContext context) => Loader<List<Player>>(
+        load: (api) => api.players(),
+        builder: (context, cards, reload) => cards.isNotEmpty
+            ? _PlayerView(cards.first, reload)
+            : Empty(
+                title: t('حسابك اتفتح', 'Your account is open'),
+                body: t('اعمل كارتك: مركزك وطولك ولعبت فين. هياخد حوالي ٣ دقايق.', 'Make your card: your position, height and where you have played. It takes about 3 minutes.'),
+                action: ActionButton(t('اعمل الكارت', 'Make the card'), () async {
+                  final birth = (await context.api.mySignUp()).birthDate;
+                  if (context.mounted) unawaited(context.open<String>(PlayerForm(birth: birth)).then((_) => reload()));
+                })),
+      );
+}
+
 /// One player, for the guardian: what is done, what is left, and the clips.
 class PlayerScreen extends StatelessWidget {
   const PlayerScreen(this.id, {super.key});
@@ -45,6 +64,9 @@ class _PlayerViewState extends State<_PlayerView> {
 
   Player get _player => widget.player;
 
+  /// The player looks at their own card. Consents are the guardian's.
+  bool get _mine => context.session.me!.isPlayer;
+
   @override
   void initState() {
     super.initState();
@@ -74,19 +96,25 @@ class _PlayerViewState extends State<_PlayerView> {
   /// Shows the text to agree to, if there is no yes yet. False means there still isn't.
   Future<bool> _agree(String kind) async {
     if (_player.consent(kind) != null) return true;
-    if (await context.open<bool>(ConsentScreen(player: _player, kind: kind)) != true) return false;
+    if (await context.open<bool>(ConsentScreen(
+        name: _player.firstName, kind: kind, title: consentTitles[kind]!,
+        agree: (api, text) => api.grantConsent(_player.id, text, language: language.value))) != true) {
+      return false;
+    }
     await widget.reload();
     return mounted;
   }
 
   Future<void> _addClip() async {
-    if (!await _agree('show_profile') || !mounted) return;
+    // The guardian's yes to the player's own account covers keeping clips. Showing them needs another.
+    if (!_player.ownAccount && !await _agree('show_profile')) return;
+    if (!mounted) return;
     await context.open<void>(AddClip(_player));
     await widget.reload();
   }
 
   Future<void> _submit() async {
-    if (!await _agree('show_profile') || !mounted) return;
+    if (!_mine && !await _agree('show_profile') || !mounted) return;
     await context.api.submitPlayer(_player.id);
     await widget.reload();
   }
@@ -112,8 +140,11 @@ class _PlayerViewState extends State<_PlayerView> {
   Future<void> _delete() async {
     final yes = await sure(context,
         title: t('تمسح كارت ${_player.firstName}؟', "Delete ${_player.firstName}'s card?"),
-        body: t('الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', "The card, videos and invitations will be deleted for good. This can't be undone."),
-        yes: t('امسح الكارت', 'Delete card'));
+        body: _player.ownAccount
+            ? t('${_player.firstName} عنده حساب بيدخل بيه، وهيتمسح هو كمان مع الكارت والفيديوهات والدعوات. مفيش رجوع بعد كده.',
+                "${_player.firstName} has their own account. It will be deleted too, with the card, videos and invitations. This can't be undone.")
+            : t('الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', "The card, videos and invitations will be deleted for good. This can't be undone."),
+        yes: _player.ownAccount ? t('امسح الكارت والحساب', 'Delete the card and account') : t('امسح الكارت', 'Delete card'));
     if (!yes || !mounted) return;
     final navigator = Navigator.of(context);
     await context.api.deletePlayer(_player.id); // First: without it the clips must stay.
@@ -129,9 +160,9 @@ class _PlayerViewState extends State<_PlayerView> {
     final used = p.videos.where((v) => v.counts).fold(Duration.zero, (sum, v) => sum + v.length);
     final left = Duration(seconds: meta.maxSeconds) - used;
     final room = p.videos.where((v) => v.counts).length < meta.maxClips && left.inSeconds >= 1;
-    final waiting = p.status == 'draft' || p.status == 'rejected';
+    final waiting = p.status == 'draft' || p.status == 'rejected', agreed = p.consent('show_profile') != null;
     return Screen(
-      bottom: waiting ? ActionButton(t('ابعت الكارت للمراجعة', 'Send the card for review'), _submit) : null,
+      bottom: waiting && (agreed || !_mine) ? ActionButton(t('ابعت الكارت للمراجعة', 'Send the card for review'), _submit) : null,
       children: [
         PlayerHead(p,
             lines: [t('${years(ageOn(p.birthDate, DateTime.now()))}، ${p.governorate}', '${years(ageOn(p.birthDate, DateTime.now()))}, ${placeName(p.governorate)}')],
@@ -139,7 +170,14 @@ class _PlayerViewState extends State<_PlayerView> {
         if (p.heightCm != null) HeightRuler(height: p.heightCm!, note: measured(p)),
         if (p.status == 'rejected' && p.reviewNote.isNotEmpty)
           Note(p.reviewNote, title: t('المراجع كتب:', 'The reviewer wrote:'), tone: Tone.bad),
-        if (p.status == 'draft')
+        if (_mine && waiting && !agreed)
+          Note(t('كمّل الكارت وضيف فيديوهاتك. بعدها ولي أمرك يفتح حسابه ويوافق على عرض الكارت، وساعتها تقدر تبعته للمراجعة.',
+                  'Finish the card and add your videos. Then your guardian opens their account and agrees to showing the card, and you can send it for review.'),
+              title: t('لسه محتاج موافقة ولي أمرك على العرض', 'Your guardian still has to agree to showing it'))
+        else if (p.ownAccount && p.status == 'in_review')
+          Note(_mine ? t('ممكن المراجع يكلّم ولي أمرك الأول.', 'The reviewer may call your guardian first.') : t('ممكن المراجع يكلّمك على رقمك الأول.', 'The reviewer may call you on your number first.'),
+              title: t('الكارت عند المراجع', 'The reviewer has the card'), icon: Icons.info_outline)
+        else if (p.status == 'draft')
           Note(t('راجعه، وضيف فيديو لو عندك، وابعته.', 'Check it, add a video if you have one, and send it.'), title: t('المدربين مش شايفين الكارت لسه', "Coaches can't see the card yet"), icon: Icons.info_outline),
         Box(
           title: t('الفيديو', 'Video'),
@@ -167,7 +205,7 @@ class _PlayerViewState extends State<_PlayerView> {
         }, child: Text(t('عدّل', 'Edit'))), children: [
           CardFacts(p),
         ]),
-        Box(title: t('موافقتك', 'Your consent'), children: [
+        Box(title: _mine ? t('موافقة ولي أمرك', "Your guardian's consent") : t('موافقتك', 'Your consent'), children: [
           for (final MapEntry(key: kind, value: title) in consentTitles.entries)
             Row(spacing: 8, children: [
               Expanded(
@@ -177,7 +215,9 @@ class _PlayerViewState extends State<_PlayerView> {
                       style: context.text.bodySmall),
                 ]),
               ),
-              if (p.consent(kind) == null)
+              if (_mine)
+                const SizedBox.shrink()
+              else if (p.consent(kind) == null)
                 TextButton(onPressed: () => _agree(kind), child: Text(t('اقرا ووافق', 'Read and agree')))
               else
                 TextButton(
@@ -192,7 +232,7 @@ class _PlayerViewState extends State<_PlayerView> {
                     child: Text(t('اسحب', 'Withdraw'))),
             ]),
         ]),
-        ActionButton(t('امسح الكارت', 'Delete card'), _delete, main: false, danger: true),
+        if (!_mine) ActionButton(t('امسح الكارت', 'Delete card'), _delete, main: false, danger: true),
       ],
     );
   }
@@ -306,20 +346,20 @@ class _ClipRow extends StatelessWidget {
 
 /// The whole text comes first, and the yes is a separate act under it.
 class ConsentScreen extends StatelessWidget {
-  const ConsentScreen({required this.player, required this.kind, super.key});
-  final Player player;
-  final String kind;
+  const ConsentScreen({required this.name, required this.kind, required this.title, required this.agree, super.key});
+  final String name, kind, title;
+  final Future<void> Function(Api api, ConsentText text) agree;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: FittedBox(fit: BoxFit.scaleDown, child: Text(consentTitles[kind]!))),
+        appBar: AppBar(title: FittedBox(fit: BoxFit.scaleDown, child: Text(title))),
         body: Loader<ConsentText>(
           load: (api) async => (await api.consentTexts()).firstWhere((t) => t.kind == kind),
           builder: (context, text, reload) => Screen(
             bottom: ActionButton(t('قريت وموافق', 'I have read this and agree'), () async {
               final navigator = Navigator.of(context);
               try {
-                await context.api.grantConsent(player.id, text, language: language.value);
+                await agree(context.api, text);
               } on ApiError catch (e) {
                 if (e.code == 'consent_text_changed') await reload();
                 rethrow;
@@ -327,10 +367,10 @@ class ConsentScreen extends StatelessWidget {
               navigator.pop(true);
             }),
             children: [
-              Box(title: t('بالنيابة عن ${player.firstName}', 'On behalf of ${player.firstName}'), children: [
+              Box(title: t('بالنيابة عن $name', 'On behalf of $name'), children: [
                 Text(text.body, style: context.text.bodyLarge!.copyWith(height: 1.8)),
               ]),
-              Text(t('الموافقة سارية ${digits(text.validDays)} يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', 'Consent lasts ${digits(text.validDays)} days, and you can withdraw it at any time from the player card.'), style: context.text.bodySmall),
+              Text(t('الموافقة سارية ${digits(text.validDays)} يوم، وتقدر تسحبها في أي وقت من حسابك.', 'Consent lasts ${digits(text.validDays)} days, and you can withdraw it at any time from your account.'), style: context.text.bodySmall),
             ],
           ),
         ),

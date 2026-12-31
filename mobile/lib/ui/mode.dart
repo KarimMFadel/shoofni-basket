@@ -57,15 +57,17 @@ class BarButton extends StatelessWidget {
       );
 }
 
-/// Says the other language in that language, on the sign-in page.
+/// Says the other language in that language, for pages before the account page.
 class LanguageButton extends StatelessWidget {
-  const LanguageButton({super.key});
+  const LanguageButton({this.person, this.save, super.key});
+  final String? person;
+  final Future<void> Function(String)? save;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsetsDirectional.only(start: 8),
         child: OutlinedButton(
-          onPressed: () => language.choose(t('en', 'ar')),
+          onPressed: () => language.choose(t('en', 'ar'), person: person, save: save),
           style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
           child: Text(t('English', 'العربية'), textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4)),
         ),

@@ -19,7 +19,9 @@ class InvitationsScreen extends StatelessWidget {
           if (all.isEmpty) {
             return Empty(
                 title: t('مفيش دعوات لسه', 'No invitations yet'),
-                body: context.session.me!.coaching.isNotEmpty
+                body: context.session.me!.isPlayer
+                    ? t('أي دعوة لتمرينة هتظهر هنا بعد ما النادي يأكدها، وولي أمرك هو اللي بيرد عليها.', 'Any invitation to a tryout appears here once the club confirms it, and your guardian answers it.')
+                    : context.session.me!.coaching.isNotEmpty
                     ? t('لما تختار «أشوفه في تمرينة» للاعب، دعوته هتظهر هنا.', 'When you choose “Invite to a tryout” for a player, the invitation appears here.')
                     : t('أي دعوة لتمرينة هتظهر هنا بعد ما النادي يأكدها.', 'Any invitation to a tryout appears here once the club confirms it.'));
           }
@@ -114,7 +116,7 @@ class _InvitationViewState extends State<_InvitationView> {
 
   @override
   Widget build(BuildContext context) {
-    final i = widget.invitation, guardian = i.as == 'guardian';
+    final i = widget.invitation, guardian = i.as == 'guardian', family = i.family;
     final d = i.details;
     return Screen(
       bottom: !i.waitsForMe || d == null
@@ -132,15 +134,15 @@ class _InvitationViewState extends State<_InvitationView> {
             ),
       children: [
         Box(children: [
-          _line(i, [if (i.player case final p?) ...[years(p.age), height(p.heightCm)]], _state(i)),
+          _line(i, [if (i.player case final p?) ...[years(p.age), if (p.heightCm != null) height(p.heightCm)]], _state(i)),
           Divider(),
           _steps(i),
           if (i.endReason == 'no_longer_allowed') ...[
             // Only to the guardian. To the others the bare reason would hint at a block.
-            if (guardian) Text(t('السبب: ${endReasonText(i.endReason)}', 'Reason: ${endReasonText(i.endReason)}')),
+            if (family) Text(t('السبب: ${endReasonText(i.endReason)}', 'Reason: ${endReasonText(i.endReason)}')),
           ] else if (guardian && i.endedBy == 'guardian' && i.endReason.isNotEmpty)
             Text(t('السبب اللي كتبته: ${i.endReason}', 'The reason you gave: ${i.endReason}'))
-          else if (guardian && i.state == 'cancelled' && (i.endedBy == 'coach' || i.endedBy == 'officer'))
+          else if (family && i.state == 'cancelled' && (i.endedBy == 'coach' || i.endedBy == 'officer'))
             Text(i.endedBy == 'coach' ? t('المدرب لغى الدعوة.', 'The coach cancelled the invitation.') : t('إداري النادي لغى الدعوة.', 'The club officer cancelled the invitation.'))
           else if (i.endReason.isNotEmpty)
             Text(t('السبب زي ما اتكتب، والنادي ما راجعهوش: ${endReasonText(i.endReason)}', 'Reason as written, not checked by the club: ${endReasonText(i.endReason)}')),
@@ -155,19 +157,23 @@ class _InvitationViewState extends State<_InvitationView> {
         else
           Box(children: [
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(guardian ? t('${i.clubName} عايز يشوف ${i.playerName}', '${i.clubName} wants to see ${i.playerName}') : i.clubName, style: head(23, context.look.quiet)),
+              Text(family ? t('${i.clubName} عايز يشوف ${i.playerName}', '${i.clubName} wants to see ${i.playerName}') : i.clubName, style: head(23, context.look.quiet)),
               Text(t('${day(d.startsAt)}، ${clock(d.startsAt)}', '${day(d.startsAt)}, ${clock(d.startsAt)}'), style: head(29, context.look.ink)),
             ]),
             _details(i, d),
           ]),
         // Right under the details: a wrong place or a request for money comes by phone.
         if (guardian && i.live) _warning(context, i),
+        if (i.as == 'player' && i.live)
+          Note(t('لو حد كلّمك إنت، أو غيّر المكان، أو طلب فلوس أو صور، ما تردش وما تروحش، وقول لولي أمرك فورًا.',
+                  "If someone contacts you, changes the place, or asks for money or photos, don't answer and don't go. Tell your guardian at once."),
+              title: t('ولي أمرك هو اللي بيرد على الدعوة، وبيروح معاك.', 'Your guardian answers the invitation, and goes with you.')),
         if (i.as == 'officer' && i.waitsForMe)
           Note(t('راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم اللاعب ويفضل معاه لحد ما يرجع لأهله.', 'Check the time and place, and that someone will meet the player and stay with them until they are back with their family.'),
               title: t('تأكيدك معناه إن النادي عارف بالتمرينة.', 'Confirming means the club knows about this tryout.'), icon: Icons.verified_user_outlined),
-        if (i.needsReleaseCheck && !guardian)
+        if (i.needsReleaseCheck && !family)
           Note(t('اسأل إذا كان محتاج إذن ناديه.', "Ask whether the player's current club has to give permission."), title: t('اللاعب مقيّد أو مش متأكد من قيده.', 'The player is registered, or not sure about it.')),
-        if (!guardian)
+        if (!family)
           Box(title: t('رقم النادي الرسمي', "The club's official number"), children: [
             Text(t('ده الرقم اللي ولي الأمر بيتأكد منه.', 'This is the number the guardian checks with.')),
             OutlinedButton.icon(
@@ -189,7 +195,7 @@ class _InvitationViewState extends State<_InvitationView> {
             final changed = await context.open<Invitation>(InviteForm(change: i, playerName: i.playerName));
             if (changed != null) await widget.reload();
           }, main: false),
-        if (i.live && !i.waitsForMe)
+        if (i.live && !i.waitsForMe && i.as != 'player')
           ActionButton(t('الغي الدعوة', 'Cancel the invitation'),
               () => _no(t('تلغي الدعوة؟', 'Cancel the invitation?'), (api, why) => api.cancelInvitation(i.id, why), yes: t('الغي الدعوة', 'Cancel the invitation')), main: false, danger: true),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

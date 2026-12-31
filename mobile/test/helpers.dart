@@ -126,7 +126,8 @@ Future<Session> openApp(WidgetTester t, {Size size = const Size(360, 740), http.
       api: Api(line?.call(backend) ?? backend, Uri.parse('https://demo.invalid')),
       uploads: DemoUploads(backend, tick: const Duration(milliseconds: 20)),
       media: FakeMedia(File('assets/demo_clip.mp4')),
-      demo: true);
+      demo: true,
+      demoGuardian: backend.guardianAnswers);
   await t.pumpWidget(ScoutingApp(session));
   unawaited(session.start());
   await t.pumpAndSettle();

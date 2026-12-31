@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:scouting/data/api.dart';
 import 'package:scouting/data/demo.dart';
 import 'package:scouting/data/labels.dart' as labels;
+import 'package:scouting/data/labels.dart' show wireDate;
 import 'package:scouting/data/language.dart';
 import 'package:scouting/data/session.dart';
 import 'package:yaml/yaml.dart';
@@ -107,7 +108,7 @@ void main() {
     final player = await api.createPlayer(card);
     await api.changePlayer(player.id, {...card, 'height_cm': null});
     expect(() => api.submitPlayer(player.id), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'consent_needed')));
-    for (final text in await api.consentTexts()) {
+    for (final text in (await api.consentTexts()).where((x) => labels.consentTitles.containsKey(x.kind))) {
       await api.grantConsent(player.id, text, language: language.value);
     }
     final video = await api.startVideo(player.id, {
@@ -194,10 +195,41 @@ void main() {
     await api.deleteMe();
     await api.logout(everywhere: true);
 
+    // A player signs up, corrects the number, and the guardian approves.
+    api.token = null;
+    const phone = '+201900000100';
+    final code = await api.requestSignUpCode(phone);
+    final (token, me) = await api.signUp((phone: phone, firstName: 'نور', birthDate: '${DateTime.now().year - 15}-01-01', guardianPhone: '+201900000006'), code!);
+    api.token = token;
+    expect(me.playerAccount, 'waiting');
+    final wait = await api.mySignUp();
+    expect((wait.state, wait.guardianPhone), ('waiting', '+20*******006'));
+    expect((await api.correctGuardianPhone('+201900000005')).canCorrect, isFalse);
+    expect(() => api.askGuardianAgain(), throwsA(isA<ApiError>()));
+    var changed = 0;
+    api.onAccountChanged = () => changed++;
+    await expectLater(api.players(), throwsA(isA<ApiError>()));
+    expect(changed, 1);
+    backend.guardianAnswers(true);
+    expect((await api.me()).playerAccount, 'open');
+    await enter('+201900000005');
+    final account = (await api.playerAccounts()).single;
+    await api.setBirthDate(account.id, '${DateTime.now().year - 14}-01-01');
+    await api.agreeAgain(account.id, (await api.consentTexts()).firstWhere((x) => x.kind == 'open_account'), language: 'ar');
+    api.token = token;
+    expect(() => api.createPlayer(card), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'guardian_only')));
+    final mine = await api.createPlayer({...card, 'birth_date': wireDate((await api.mySignUp()).birthDate!)});
+    expect(mine.ownAccount, isTrue);
+    await enter('+201900000005');
+    await api.deletePlayerAccount(account.id);
+    expect(await api.playerAccounts(), isEmpty);
+    api.token = token;
+    await expectLater(api.me(), throwsA(isA<ApiError>().having((e) => e.status, 'status', 401)));
+
     final operations = {
       for (final path in (spec['paths'] as YamlMap).entries)
         for (final op in (path.value as YamlMap).values)
-          if (!RegExp('^/v1/(review|.*passkeys?)').hasMatch(path.key as String)) // The website's, for now.
+          if (!RegExp('^/v1/(review|guardian-requests|.*passkeys?)').hasMatch(path.key as String)) // The website's, for now.
             (op as YamlMap)['operationId'] as String,
     };
     // The two upload steps are called from the background, in uploads.dart.
@@ -237,12 +269,13 @@ void main() {
         .join('\n');
     final go = read('');
     final sent = {
-      for (final m in RegExp(r'"((?:player|video|report|invitation)_[a-z_]+)"').allMatches(go)) m[1]!,
+      for (final m in RegExp(r'"((?:player|video|report|invitation|account|approval)_[a-z_]+)"').allMatches(go)) m[1]!,
       if (File('../backend/internal/db/queries/scouting.sql').readAsStringSync().contains("'answers_due'")) 'answers_due',
-    }..removeAll({'player_id', 'video_id', 'invitation_id', 'player_card', 'player_name', 'report_opened'}); // Not notifications.
+    }..removeAll({'player_id', 'video_id', 'invitation_id', 'account_id', 'account_closed', 'player_account', 'player_phone', 'player_user_id', 'player_card', 'player_name', 'report_opened'}); // Not notifications.
     expect(labels.notices.keys.toSet(), sent);
     final errors = {for (final m in RegExp(r'(?:conflict|invalid|fail)\((?:[\w.]+, )?"([a-z_]+)"').allMatches(read('|/(review|passkeys).go'))) m[1]!}
-      ..removeAll({'internal', 'forbidden', 'wrong_side', 'not_uploading', 'parts_missing', 'bad_date', 'bad_age_range', 'second_step_needed', 'wrong_target', 'already_closed', 'own_report'});
+      ..removeAll({'internal', 'forbidden', 'wrong_side', 'not_uploading', 'parts_missing', 'bad_date', 'bad_age_range', 'second_step_needed', 'wrong_target', 'already_closed', 'own_report',
+        'link_over', 'cannot_be_guardian', 'own_case'});
     for (final code in errors) {
       expect(labels.errorText(ApiError(409, code)), isNot(labels.errorText(const ApiError(500, 'internal'))), reason: code);
     }

@@ -62,6 +62,7 @@ Map<String, String> get invitationStates => {
   'cancelled': t('اتلغت', 'Cancelled'),
 };
 Map<String, String> get consentTitles => {'show_profile': t('عرض الكارت والفيديو', 'Showing the card and videos'), 'ask_previous_club': t('السؤال عنه في ناديه السابق', 'Asking the previous club')};
+Map<String, String> get accountStates => {'held': t('عند المراجع', 'In review'), 'open': t('مفتوح', 'Open'), 'closed': t('مقفول', 'Closed')};
 Map<String, String> get mandateKinds => {'coach': t('مدرب', 'Coach'), 'officer': t('إداري', 'Club officer')};
 Map<String, String> get reportAbout => {
   'coach': t('المدرب', 'The coach'), 'officer': t('إداري النادي', 'The club officer'), 'guardian': t('ولي الأمر', 'The guardian'), 'invitation': t('تفاصيل الدعوة', 'The invitation details'),
@@ -93,6 +94,13 @@ Map<String, String> get notices => {
   'invitation_cancelled': t('دعوة اتلغت', 'An invitation was cancelled'),
   'answers_due': t('وقت الرد قرّب، وفيه لاعيبة لسه ما رديتش عليهم', 'Time to answer is running out, and some players still have no answer'),
   'invitation_needs_confirming_again': t('دعوة محتاجة النادي يأكدها من تاني', 'An invitation needs the club to confirm it again'),
+  'account_opened': t('حساب اللاعب اتفتح', "The player's account is open"),
+  'account_held': t('موافقة ولي الأمر عند المراجع', "The reviewer has the guardian's approval"),
+  'account_refused': t('المراجع ما فتحش حساب اللاعب، وبياناته اتمسحت', "The reviewer didn't open the player's account, and its details are erased"),
+  'approval_held': t('موافقة ولي أمر مستنية المراجعة على الموقع', "A guardian's approval waits for review on the website"),
+  'player_account_erased': t('لاعب مسح حسابه، والكارت والفيديوهات اتمسحوا معاه', 'A player deleted their account, and the card and videos went with it'),
+  'player_card_added': t('فيه كارت جديد مستني موافقتك على العرض', 'A new card waits for your agreement to show it'),
+  'player_changed_card': t('اللاعب عدّل الكارت، ورجع للمراجع', 'The player changed the card, and it went back to the reviewer'),
   'invitation_without_officer': t('دعوة مستنية نادي مفيهوش حد يقدر يأكدها', 'An invitation waits for a club where nobody can confirm it'),
 };
 /// Kept and sent in Arabic, whatever the language on the screen.
@@ -146,6 +154,18 @@ Map<String, String> get _errors => {
   'time_has_passed': t('الميعاد لازم يكون لسه ما جاش.', 'The time must be in the future.'),
   'time_too_far': t('الميعاد لازم يكون في خلال سنة.', 'The time must be within a year.'),
   'too_many_players': t('وصلت لأكبر عدد لاعيبة للحساب الواحد.', 'This account has the most players it can have.'),
+  'guardian_approval_needed': t('الحساب لسه مستني موافقة ولي الأمر.', "The account still waits for the guardian's approval."),
+  'account_closed': t('الحساب مقفول دلوقتي. اتكلم مع ولي أمرك.', 'The account is closed for now. Talk to your guardian.'),
+  'guardian_only': t('ولي الأمر بس اللي يقدر يعمل ده.', 'Only the guardian can do this.'),
+  'guardian_must_start': t('في السن ده ولي الأمر هو اللي بيعمل الحساب ويضيف اللاعب.', 'At this age the guardian opens the account and adds the player.'),
+  'same_phone': t('رقم ولي الأمر لازم يكون غير رقمك.', "The guardian's number must be different from yours."),
+  'phone_taken': t('الرقم ده ليه حساب. ارجع وسجّل دخولك بيه.', 'This number already has an account. Go back and sign in with it.'),
+  'signup_refused': t('مش هينفع تفتح حساب بالرقم ده دلوقتي. خلي ولي أمرك يكلّمنا.', "An account can't be opened with this number now. Ask your guardian to contact us."),
+  'not_waiting': t('الحساب ده ما بقاش مستني رد. اسحب الصفحة لتحت عشان تتحدّث.', 'This account is no longer waiting. Pull the page down to refresh it.'),
+  'already_corrected': t('الرقم اتصحح مرة قبل كده. الغي الطلب وابدأ من جديد.', 'The number was already corrected once. Cancel the request and start again.'),
+  'too_soon': t('استنى شوية قبل ما تطلب رسالة تانية.', 'Wait a while before asking for another message.'),
+  'share_link_instead': t('مش هنقدر نبعت رسالة دلوقتي. ابعت الرابط بنفسك.', "We can't send a message now. Send the link yourself."),
+  'card_exists': t('الكارت اتعمل خلاص. التعديل بيبقى منه.', 'There is already a card. Make changes there.'),
   'last_reviewer': t('إنت آخر مراجع. لازم يبقى فيه مراجع تاني الأول.', 'You are the last reviewer. There must be another one first.'),
   'question_missing': t('اكتب المعلومة اللي محتاجها.', 'Write what you need to know.'),
   'nobody_to_report': t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),

@@ -35,7 +35,7 @@ class _CountingMedia extends Media {
   Future<void> clear({Duration olderThan = Duration.zero}) async => cleared++;
 }
 
-const _meta = {'min_app_version': '0.0.1', 'max_clips': 3, 'max_player_seconds': 120, 'max_upload_bytes': 1000};
+const _meta = {'min_app_version': '0.0.1', 'max_clips': 3, 'max_player_seconds': 120, 'max_upload_bytes': 1000, 'min_signup_age': 13};
 Map<String, Object?> _me(String id) =>
     {'id': id, 'name': 'تجربة', 'phone': '+201900000005', 'is_reviewer': false, 'verified': false, 'mandates': <Object>[]};
 

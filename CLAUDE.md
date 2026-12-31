@@ -50,6 +50,10 @@
   Run `tool/trial.sh` after changing it.
 - `lib/data/demo.dart` stands in for the backend when `API_URL` is not set. New
   operations go there too, with made-up people only.
+- A player's own account (`Me.playerAccount`): anything but `open` shows `Waiting` and nothing else. In their own
+  pages say "you"; consents, answers and blocks are the guardian's, so leave those buttons out, don't grey them.
+- The phone keeps only the state of a player's account, never a name or number, to explain a request that ended.
+- `flutter test tool/signup_trial.dart` walks the sign-up through the real backend (`make run` first).
 - `android/app/trial.keystore` signs trial builds. A store needs a real key that is not in git.
 
 ## Website

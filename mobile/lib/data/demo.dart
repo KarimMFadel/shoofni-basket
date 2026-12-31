@@ -15,7 +15,12 @@ import 'labels.dart';
 import 'language.dart';
 import 'uploads.dart';
 
+/// The number of the player who signs up in the demo. Whatever is typed, this is where to find them again.
+const demoPlayer = '+201900000100';
+
 List<(String, IconData, String, String)> get demoPeople => [
+  (demoPlayer, Icons.sports_basketball_outlined, t('لاعب', 'Player'),
+      t('يسجّل بنفسه، وولي أمره يوافق، ويعمل كارته', 'Signs up, waits for the guardian, and makes a card')),
   ('+201900000005', Icons.person_outline, t('ولي أمر', 'Guardian'),
       t('يضيف لاعب، يرفع الفيديو، ويرد على الدعوات', 'Adds a player, uploads the video, and answers invitations')),
   ('+201900000002', Icons.search, t('مدرب', 'Coach'),
@@ -192,9 +197,20 @@ class DemoBackend extends http.BaseClient {
     final p = path.split('/').skip(1).toList();
     switch ((method, p)) {
       case ('GET', ['meta']):
-        return {'min_app_version': '0.1.0', 'max_clips': 3, 'max_player_seconds': 120, 'max_upload_bytes': 200 << 20};
+        return {'min_app_version': '0.1.0', 'max_clips': 3, 'max_player_seconds': 120, 'max_upload_bytes': 200 << 20, 'min_signup_age': 13};
       case ('POST', ['auth', 'code']):
         return {'request_id': '00000000-0000-4000-8000-000000000000', 'expires_in_seconds': 300, 'dev_code': '123456'};
+      case ('POST', ['signup', 'code']):
+        return {'request_id': '00000000-0000-4000-8000-000000000000', 'expires_in_seconds': 900, 'dev_code': '123456'};
+      case ('POST', ['signup']):
+        if (body['code'] != '123456') throw const ApiError(401, 'wrong_code');
+        if (_people.containsKey(body['phone']) || _people.containsKey(demoPlayer)) throw const ApiError(409, 'phone_taken');
+        final who = _people[demoPlayer] = {
+          'id': demoPlayer, 'name': body['first_name'], 'phone': body['phone'], 'is_reviewer': false, 'verified': false, 'mandates': <Json>[],
+          'player_account': 'waiting', //
+        };
+        _signUp = {'birth_date': body['birth_date'], 'phone': body['guardian_phone'], 'asked': DateTime.now(), 'can_correct': true};
+        return {'token': demoPlayer, 'me': who};
       case ('POST', ['auth', 'login']):
         final who = _people[body['phone']];
         if (who == null) throw const ApiError(401, 'wrong_code');
@@ -204,8 +220,16 @@ class DemoBackend extends http.BaseClient {
     if (me == null || person == null) throw const ApiError(401, 'signed_out');
     Json owned(String id) {
       final player = _players[id];
-      return player != null && player['_owner'] == me ? player : throw _notFound;
+      return player != null && (player['_owner'] == me || player['_player'] == me) ? player : throw _notFound;
     }
+
+    final state = person['player_account'];
+    if (state != null && state != 'open' && !const {'auth', 'me', 'signup'}.contains(p.first)) {
+      throw ApiError(403, state == 'closed' ? 'account_closed' : 'guardian_approval_needed');
+    }
+    final guardianOnly = p.first == 'blocks' && method != 'GET' || p.contains('consents') || p.contains('guardian-decision') || p.contains('cancel');
+    if (state != null && guardianOnly) throw const ApiError(403, 'guardian_only');
+    final signUp = _signUp;
 
     switch ((method, p)) {
       case ('POST', ['auth', 'logout']):
@@ -214,7 +238,31 @@ class DemoBackend extends http.BaseClient {
         return person;
       case ('PUT', ['me', 'language']):
         return null;
+      case ('GET', ['signup']):
+        if (state == null || signUp == null) throw _notFound;
+        return _showSignUp(signUp, state as String);
+      case ('PUT', ['signup', 'guardian-phone']):
+        signUp!.addAll({'phone': body['guardian_phone'], 'can_correct': false, 'asked': DateTime.now()});
+        return _showSignUp(signUp, 'waiting');
+      case ('POST', ['signup', 'resend']):
+        throw const ApiError(429, 'too_soon');
+      case ('GET', ['player-accounts']):
+        return [if (_account != null && me == _demoGuardian) _account];
+      case ('POST', ['player-accounts', _, 'agree']):
+        _agreedUntil = DateTime.now().add(const Duration(days: 365));
+        return null;
+      case ('PUT', ['player-accounts', _, 'birth-date']):
+        signUp!['birth_date'] = body['birth_date'];
+        return null;
+      case ('DELETE', ['player-accounts', _]):
+        _erasePlayerAccount();
+        return null;
+      case ('DELETE', ['me']) when state != null:
+        if (state == 'open') _notify(_demoGuardian, 'player_account_erased');
+        _erasePlayerAccount();
+        return null;
       case ('DELETE', ['me']):
+        if (me == _demoGuardian) _erasePlayerAccount();
         _players.values.where((x) => x['_owner'] == me).toList().forEach(_erase);
         return null;
       case ('GET', ['notifications']):
@@ -236,22 +284,31 @@ class DemoBackend extends http.BaseClient {
             'body': 'مسودة للتجربة: موافق إن المدرب يسأل عن اللاعب في ناديه السابق.',
             'body_en': 'Draft for the trial: I agree that the coach may ask about the player at their previous club.',
           },
+          {
+            'kind': 'open_account', 'version': 1, 'valid_days': 365,
+            'body': 'مسودة للتجربة: أنا ولي أمر اللاعب، وموافق إنه يفتح حساب ويجهّز بطاقته وفيديوهاته. مفيش مدرب هيشوف حاجة غير لما أوافق موافقة تانية. أقدر أسحب الموافقة في أي وقت، ووقتها الحساب يتقفل والبطاقة والفيديوهات يتمسحوا.',
+            'body_en': "Draft for the trial: I am the player's guardian, and I agree that they open an account and prepare their card and videos. No coach sees anything until I agree a second time. I can withdraw this agreement at any time; the account is then closed, and the card and videos are erased.",
+          },
         ];
 
       case ('GET', ['players']):
-        return [for (final x in _players.values) if (x['_owner'] == me) _showPlayer(x)];
+        return [for (final x in _players.values) if (x['_owner'] == me || x['_player'] == me) _showPlayer(x)];
       case ('POST', ['players']):
+        if (state != null && body['birth_date'] != signUp!['birth_date']) throw const ApiError(403, 'guardian_only');
         final id = _id('p');
-        _players[id] = {...body, 'id': id, '_owner': me, 'status': 'draft', 'review_note': '', 'synthetic': true, 'consents': <Json>[]};
+        if (state != null) _notify(_demoGuardian, 'player_card_added', player: id);
+        _players[id] = {...body, 'id': id, '_owner': state == null ? me : _demoGuardian, if (state != null) '_player': me, 'status': 'draft', 'review_note': '', 'synthetic': true, 'consents': <Json>[]};
         return _showPlayer(_players[id]!);
       case ('GET', ['players', final id]):
         return _showPlayer(owned(id));
       case ('PUT', ['players', final id]):
         final x = owned(id);
+        if (state != null && body['birth_date'] != x['birth_date']) throw const ApiError(403, 'guardian_only');
+        if (state != null && x['status'] == 'published') _notify(_demoGuardian, 'player_changed_card', player: id);
         if (x['status'] == 'published') _review(x);
         return _showPlayer(x..addAll(body));
       case ('DELETE', ['players', final id]):
-        _erase(owned(id));
+        owned(id)['_player'] == null ? _erase(owned(id)) : _erasePlayerAccount();
         return null;
       case ('POST', ['players', final id, 'submit']):
         final x = owned(id);
@@ -270,7 +327,7 @@ class DemoBackend extends http.BaseClient {
 
       case ('POST', ['players', final id, 'videos']):
         final x = owned(id);
-        if (!_agreed(x, 'show_profile')) throw const ApiError(409, 'consent_needed');
+        if (x['_player'] == null && !_agreed(x, 'show_profile')) throw const ApiError(409, 'consent_needed');
         final video = _addVideo(id, 'uploading', body['duration_ms'] as int,
             jersey: body['jersey'] as String? ?? '', moments: body['moments'] ?? const [],
             setting: body['setting'] as String, recordedOn: body['recorded_on']);
@@ -350,6 +407,46 @@ class DemoBackend extends http.BaseClient {
         return null;
     }
     throw _notFound;
+  }
+
+  // --- The player who signs up
+
+  static const _demoGuardian = '+201900000005';
+  Json? _signUp;
+  DateTime _agreedUntil = DateTime.now().add(const Duration(days: 365));
+
+  /// The guardian answers on the website, so here somebody presses for them.
+  void guardianAnswers(bool yes) {
+    if (!yes) return _erasePlayerAccount();
+    _people[demoPlayer]?['player_account'] = 'open';
+    _notify(demoPlayer, 'account_opened');
+  }
+
+  void _erasePlayerAccount() {
+    _players.values.where((x) => x['_player'] == demoPlayer).toList().forEach(_erase);
+    _people.remove(demoPlayer);
+    _signUp = null;
+  }
+
+  Json _showSignUp(Json s, String state) {
+    if (state != 'waiting') return {'state': state, 'can_correct': false, if (_account case {'birth_date': final String birth}) 'birth_date': birth};
+    final phone = s['phone'] as String, asked = s['asked'] as DateTime;
+    String after(Duration d) => asked.add(d).toUtc().toIso8601String();
+    return {
+      'state': state, 'can_correct': s['can_correct'], 'share_link': 'https://demo.invalid/approve#${'x' * 43}',
+      'guardian_phone': phone.replaceRange(3, phone.length - 3, '*' * (phone.length - 6)),
+      'expires_at': after(const Duration(days: 7)), 'message_sent_at': after(Duration.zero), 'next_message_at': after(const Duration(days: 1)), //
+    };
+  }
+
+  Json? get _account {
+    final who = _people[demoPlayer], state = who?['player_account'];
+    if (who == null || state == 'waiting') return null;
+    final card = _players.values.where((x) => x['_player'] == demoPlayer).firstOrNull;
+    return {
+      'id': 'account', 'first_name': who['name'], 'birth_date': card == null ? _signUp!['birth_date'] : null, 'state': state, 'relation': 'father',
+      'agreed_until': _agreedUntil.toUtc().toIso8601String(), 'player_id': card?['id'], //
+    };
   }
 
   // --- Rules
@@ -433,7 +530,8 @@ class DemoBackend extends http.BaseClient {
 
   void _tell(Json i, String kind, String? except) {
     final guardian = _players[i['_player']]?['_owner'] as String?;
-    for (final person in {'+201900000002', '+201900000004', if (i['_shown'] == true) ?guardian}) {
+    final family = {?guardian, ?_players[i['_player']]?['_player'] as String?};
+    for (final person in {'+201900000002', '+201900000004', if (i['_shown'] == true) ...family}) {
       if (person != except) _notify(person, kind, player: i['_player'] as String, invitation: i['id'] as String);
     }
   }
@@ -441,7 +539,9 @@ class DemoBackend extends http.BaseClient {
   String? _side(Json i, String me) => switch (me) {
         '+201900000002' => 'coach',
         '+201900000004' => 'officer',
-        _ => i['_shown'] == true && _players[i['_player']]?['_owner'] == me ? 'guardian' : null,
+        _ when i['_shown'] != true => null,
+        _ when _players[i['_player']]?['_owner'] == me => 'guardian',
+        _ => _players[i['_player']]?['_player'] == me ? 'player' : null,
       };
 
   // --- What each side sees
@@ -451,7 +551,7 @@ class DemoBackend extends http.BaseClient {
           if (v['_player'] == player['id'] && (!approved || v['status'] == 'approved')) _public(v),
       ];
 
-  Json _showPlayer(Json x) => {..._public(x), 'revision': 1, 'videos': _videosOf(x)};
+  Json _showPlayer(Json x) => {..._public(x), 'revision': 1, 'own_account': x['_player'] != null, 'videos': _videosOf(x)};
 
   Json _showCandidate(Json need, Json x) => {
         ..._public(x)..removeWhere((k, _) => const {'birth_date', 'consents', 'status', 'review_note'}.contains(k)),
@@ -464,16 +564,16 @@ class DemoBackend extends http.BaseClient {
   Json _showInvitation(Json i, String me) {
     final side = _side(i, me) ?? (throw _notFound);
     final player = _players[i['_player']]!;
-    final guardian = side == 'guardian', gone = i['end_reason'] == 'no_longer_allowed';
+    final guardian = side == 'guardian' || side == 'player', gone = i['end_reason'] == 'no_longer_allowed';
     final ended = const {'cancelled': 'coach', 'guardian_declined': 'guardian', 'club_declined': 'officer'}[i['state']];
     return {
       ..._public(i),
       'as': side,
       'details': guardian && i['_by'] == null ? null : i['details'],
-      if (guardian && !gone && ended != 'guardian') 'end_reason': '',
+      if (guardian && !gone && (ended != 'guardian' || side == 'player')) 'end_reason': '',
       'ended_by': ?(gone ? 'system' : i['_ended'] ?? ended),
       'over': DateTime.parse((i['details'] as Json)['starts_at'] as String).isBefore(DateTime.now()),
-      'club': _club,
+      'club': side == 'player' ? {..._club, 'official_phone': ''} : _club,
       'coach_name': 'مدرب تجريبي ١',
       'confirmed_by': i['_by'],
       'player': gone && !guardian ? null : {

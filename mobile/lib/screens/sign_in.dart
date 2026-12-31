@@ -1,12 +1,13 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/language.dart';
+import '../data/api.dart';
 import '../data/demo.dart';
 import '../data/labels.dart';
 import '../ui/common.dart';
 import '../ui/mode.dart';
 import '../ui/theme.dart';
+import 'sign_up.dart';
 
 class SignIn extends StatefulWidget {
   const SignIn({super.key});
@@ -50,8 +51,15 @@ class _SignInState extends State<SignIn> {
 
   Future<void> _as(String phone) async {
     final code = await context.api.requestCode(phone);
-    if (mounted) await context.session.signIn(phone, code!);
+    if (!mounted) return;
+    try {
+      await context.session.signIn(phone, code!);
+    } on ApiError {
+      if (mounted) _signUp(); // The player of the demo hasn't signed up yet.
+    }
   }
+
+  void _signUp() => context.open<void>(const SignUpScreen());
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -59,10 +67,17 @@ class _SignInState extends State<SignIn> {
         body: Screen(children: [
           const Brand(),
           const SizedBox(height: 2),
+          if (SessionScope.of(context).endedFrom case final stood?) endedNote(stood),
           Box(title: t('أهلًا بيك', 'Welcome'), children: context.session.demo ? _demo(context) : _real(context)),
-          if (!context.session.demo)
-            Text(t('الحسابات بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.', 'Accounts are by invitation only for now. No account? Contact whoever invited you.'),
+          if (!context.session.demo && context.session.codeSentTo == null) ...[
+            Box(title: t('لاعب ومعندكش حساب؟', 'A player without an account?'), children: [
+              Text(t('لو سنك من ${digits(context.session.meta.minSignUpAge)} لـ ${digits(17)}، سجّل بنفسك، وولي أمرك يوافق من موبايله.',
+                  'If you are ${context.session.meta.minSignUpAge} to 17, sign up yourself, and your guardian agrees from their phone.')),
+              OutlinedButton.icon(onPressed: _signUp, icon: const Icon(Icons.person_add_alt), label: Text(t('اعمل حساب لاعب', 'Open a player account'))),
+            ]),
+            Text(t('حسابات المدربين والإداريين بالدعوة بس دلوقتي.', 'Accounts for coaches and club officers are by invitation only for now.'),
                 textAlign: TextAlign.center, style: context.text.bodySmall),
+          ],
         ]),
       );
 
@@ -81,7 +96,7 @@ class _SignInState extends State<SignIn> {
                 onChanged: (v) => context.session.typedPhone = v,
                 keyboardType: TextInputType.phone,
                 textDirection: TextDirection.ltr,
-                textAlign: TextAlign.end,
+                textAlign: t(TextAlign.right, TextAlign.left),
                 autofillHints: const [AutofillHints.telephoneNumber],
                 decoration: InputDecoration(
                     errorText: _problem, helperText: t('المدربين مش بيشوفوا رقمك، والنادي بيشوفه لو وافقت بس.', 'Coaches never see your number. The club sees it only if you agree.')),
@@ -91,19 +106,7 @@ class _SignInState extends State<SignIn> {
       : [
           Text(t('بعتنالك كود على ${ltr(digits(context.session.codeSentTo))}', 'We sent a code to ${ltr(digits(context.session.codeSentTo))}')),
           if (context.session.devCode != null) Tag(t('نسخة تطوير، الكود: ${digits(context.session.devCode)}', 'Development version, code: ${digits(context.session.devCode)}'), tone: Tone.wait),
-          Labeled(t('الكود', 'Code'),
-              child: TextField(
-                controller: _code,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                textDirection: TextDirection.ltr,
-                textAlign: TextAlign.center,
-                maxLength: 6,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩۰-۹]'))],
-                style: head(30).copyWith(letterSpacing: 8),
-                decoration: const InputDecoration(counterText: ''),
-              )),
+          CodeField(_code),
           ListenableBuilder(
               listenable: _code,
               builder: (_, _) => ActionButton(t('دخول', 'Sign in'), _code.text.length == 6 ? _enter : null)),

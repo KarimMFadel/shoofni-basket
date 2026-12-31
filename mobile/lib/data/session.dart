@@ -7,14 +7,17 @@ import 'media.dart';
 import 'uploads.dart';
 
 /// Must be the version in pubspec.yaml. A test compares them.
-const appVersion = '0.4.0';
+const appVersion = '0.5.0';
 
 enum Stage { starting, offline, tooOld, signedOut, signedIn }
 
 /// Who is signed in, and the parts of the app that live as long as they do.
 class Session extends ChangeNotifier {
-  Session({required this.api, required this.uploads, this.media = const Media(), this.demo = false}) {
+  Session({required this.api, required this.uploads, this.media = const Media(), this.demo = false, this.demoGuardian}) {
     api.onSignedOut = _signedOut;
+    api.onAccountChanged = () {
+      if (stage == Stage.signedIn) look();
+    };
   }
 
   final Api api;
@@ -23,6 +26,9 @@ class Session extends ChangeNotifier {
 
   /// True when the app talks to the made-up backend inside it.
   final bool demo;
+
+  /// Answers for the guardian in the demo, where there is no website.
+  final void Function(bool yes)? demoGuardian;
 
   Stage stage = Stage.starting;
   late Meta meta;
@@ -35,7 +41,34 @@ class Session extends ChangeNotifier {
   /// The open tab. It stays when the language changes and every screen is drawn again.
   int tab = 0;
 
-  static const _store = FlutterSecureStorage(), _owner = 'owner';
+  /// A player's account is erased when the guardian says no, or doesn't answer in
+  /// time, and the server then only says "signed out". This is where the account
+  /// stood before, so the sign-in page can say what happened. Nothing else is kept.
+  String? endedFrom;
+  String? _stood;
+
+  static const _store = FlutterSecureStorage(), _owner = 'owner', _account = 'player_account';
+
+  Future<void> _remember(String? account) async {
+    _stood = account;
+    endedFrom = null;
+    if (!demo) await _store.write(key: _account, value: account); // Null deletes it.
+  }
+
+  bool _looking = false;
+
+  /// Looks quietly whether the account changed.
+  Future<void> look() async {
+    if (_looking || me == null) return;
+    _looking = true;
+    try {
+      await refreshMe();
+    } catch (_) {
+      // No connection: the next look will tell.
+    } finally {
+      _looking = false;
+    }
+  }
 
   Future<void> start() async {
     _go(Stage.starting);
@@ -43,8 +76,13 @@ class Session extends ChangeNotifier {
       meta = await api.meta();
       if (olderThan(appVersion, meta.minAppVersion)) return _go(Stage.tooOld);
       api.token = demo ? null : await _store.read(key: tokenKey);
-      if (api.token == null) return _go(Stage.signedOut);
+      _stood = demo ? null : await _store.read(key: _account);
+      if (api.token == null) {
+        endedFrom = _stood;
+        return _go(Stage.signedOut);
+      }
       me = await api.me();
+      await _remember(me!.playerAccount);
       await _own(me!);
       await language.follow(me!.id, me!.language, api.setLanguage);
       _go(Stage.signedIn);
@@ -68,12 +106,17 @@ class Session extends ChangeNotifier {
     await _store.write(key: _owner, value: person.id);
   }
 
-  Future<void> signIn(String phone, String code) async {
-    final (token, person) = await api.login(phone, code);
+  Future<void> signIn(String phone, String code) async => _enter(await api.login(phone, code));
+
+  Future<void> signUp(NewAccount account, String code) async => _enter(await api.signUp(account, code));
+
+  Future<void> _enter((String, Me) answer) async {
+    final (token, person) = answer;
     await _own(person); // Before the token: a waiting upload must not use it for someone else's clip.
     if (!demo) await _store.write(key: tokenKey, value: token);
     api.token = token;
     me = person;
+    await _remember(person.playerAccount);
     typedPhone = '';
     codeSentTo = devCode = null;
     await language.follow(person.id, person.language, api.setLanguage);
@@ -82,7 +125,10 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> refreshMe() async {
-    me = await api.me();
+    final now = await api.me();
+    if (now.playerAccount != me?.playerAccount) tab = 0;
+    me = now;
+    await _remember(now.playerAccount);
     notifyListeners();
   }
 
@@ -111,12 +157,14 @@ class Session extends ChangeNotifier {
   Future<void> _leave() async {
     await uploads.cancelAll();
     await media.clear();
+    await _remember(null); // They left themselves: there is nothing to explain.
     await _signedOut();
   }
 
   Future<void> _signedOut() async {
     api.token = null;
     me = null;
+    endedFrom = _stood;
     _go(Stage.signedOut);
     if (!demo) await _store.delete(key: tokenKey);
   }

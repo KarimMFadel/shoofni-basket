@@ -12,6 +12,9 @@ String get _whoKnows => t('البلاغ بيوصل للمراجع بس. اللي
 String get _whatBlockDoes =>
     t('الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.', "Blocking cancels open invitations with them, and they can't see your players or invite them again. They only see that the invitation was cancelled.");
 
+/// Only a guardian blocks, so a player's page doesn't speak of it.
+String _myReports(BuildContext context) => context.session.me!.isPlayer ? t('بلاغاتي', 'My reports') : t('بلاغاتي والحظر', 'My reports and blocks');
+
 /// The state's child helpline, day and night.
 const _helpline = '16000';
 
@@ -21,7 +24,7 @@ class _Danger extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Note(
         t('ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.', "Don't wait for us. Call the child helpline, open 24 hours."),
-        title: t('فيه خطر على اللاعب دلوقتي؟', 'Is the player in danger now?'),
+        title: context.session.me!.isPlayer ? t('إنت في خطر دلوقتي؟', 'Are you in danger now?') : t('فيه خطر على اللاعب دلوقتي؟', 'Is the player in danger now?'),
         tone: Tone.bad,
         action: Link(t('كلّم ${ltr(digits(_helpline))}', 'Call ${ltr(digits(_helpline))}'), () => call(context, _helpline), icon: Icons.call_outlined),
       );
@@ -97,7 +100,7 @@ class _ReportScreenState extends State<ReportScreen> {
           Text(t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته. $_whoKnows', 'The reviewer will read it, and you will get a notification when they finish. $_whoKnows')),
           if (_block != null) Text(t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'They are blocked too, and open invitations with them are cancelled.')),
           const _Danger(),
-          OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: Text(t('بلاغاتي والحظر', 'My reports and blocks'))),
+          OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: Text(_myReports(context))),
         ]),
       );
     }
@@ -199,13 +202,13 @@ class MyReportsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(t('بلاغاتي والحظر', 'My reports and blocks'))),
+        appBar: AppBar(title: Text(_myReports(context))),
         body: Loader<(List<MyReport>, List<Block>)>(
           load: (api) => (api.reports(), api.blocks()).wait,
           builder: (context, data, reload) {
             final (reports, blocks) = data;
             if (reports.isEmpty && blocks.isEmpty) {
-              return Empty(title: t('مفيش بلاغات ولا حظر', 'No reports or blocks'), body: t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press “Report a problem”.'));
+              return Empty(title: context.session.me!.isPlayer ? t('مفيش بلاغات', 'No reports') : t('مفيش بلاغات ولا حظر', 'No reports or blocks'), body: t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press “Report a problem”.'));
             }
             return Screen(children: [
               if (reports.isNotEmpty) Text(t('بلاغاتي', 'My reports'), style: context.text.titleMedium),

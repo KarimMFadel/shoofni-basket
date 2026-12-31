@@ -1,0 +1,409 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data/language.dart';
+import '../data/api.dart';
+import '../data/demo.dart';
+import '../data/labels.dart';
+import '../ui/common.dart';
+import '../ui/mode.dart';
+import '../ui/theme.dart';
+
+/// A player opens an account, which waits for the guardian. The code comes last:
+/// it lasts a few minutes, and nothing is sent or kept before it.
+class SignUpScreen extends StatefulWidget {
+  const SignUpScreen({super.key});
+
+  @override
+  State<SignUpScreen> createState() => _SignUpScreenState();
+}
+
+class _SignUpScreenState extends State<SignUpScreen> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController(), _guardian = TextEditingController(), _code = TextEditingController();
+  late final _phone = TextEditingController(text: context.session.demo ? digits('0${demoPlayer.substring(3)}') : context.session.typedPhone);
+  DateTime? _birth;
+  bool _tried = false, _typed = false;
+  NewAccount? _ready; // Set once the code was sent.
+  String? _devCode;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _guardian, _code, _phone]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String? get _birthError {
+    if (_birth == null) return t('اختار تاريخ الميلاد', 'Choose the date of birth');
+    final least = context.session.meta.minSignUpAge;
+    return ageOn(_birth!, DateTime.now()) < least
+        ? t('تحت ${digits(least)} سنة، ولي الأمر هو اللي بيعمل الحساب ويضيفك.', 'Under $least, your guardian opens the account and adds you.')
+        : null;
+  }
+
+  Future<void> _pickBirth() async {
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      initialDate: _birth ?? DateTime(now.year - 15),
+      firstDate: DateTime(now.year - 18, now.month, now.day + 1),
+      lastDate: DateTime(now.year - 6, now.month, now.day),
+      initialDatePickerMode: DatePickerMode.year,
+      helpText: t('تاريخ ميلادك', 'Your date of birth'),
+    );
+    if (day != null) {
+      setState(() {
+        _typed = true;
+        _birth = day;
+      });
+    }
+  }
+
+  Future<void> _send() async {
+    final ok = _form.currentState!.validate();
+    setState(() => _tried = true);
+    if (!ok || _birthError != null) return showProblem(context);
+    final account = (
+      phone: phoneToWire(_phone.text)!, firstName: _name.text.trim(), birthDate: wireDate(_birth!), //
+      guardianPhone: phoneToWire(_guardian.text)!,
+    );
+    final code = await context.api.requestSignUpCode(account.phone);
+    if (!mounted) return;
+    setState(() {
+      _ready = account;
+      _devCode = code;
+      _code.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => KeepTyped(
+        typed: () => _typed,
+        child: Scaffold(
+          appBar: AppBar(title: Text(t('حساب لاعب جديد', 'New player account'))),
+          body: _ready == null ? _details(context) : _confirm(context, _ready!),
+        ),
+      );
+
+  Widget _details(BuildContext context) => Form(
+        key: _form,
+        autovalidateMode: _tried ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
+        onChanged: () => _typed = true,
+        child: Screen(
+          bottom: ActionButton(t('ابعت لي الكود', 'Send the code'), _send),
+          children: [
+            Box(title: t('إزاي بيتفتح الحساب', 'How the account opens'), children: [
+              _openingSteps(you: Tone.wait, guardian: Tone.quiet, open: Tone.quiet),
+              Text(t('من غير موافقة ولي أمرك الحساب مش هيفتح، وبياناتك هتتمسح.', "Without your guardian's yes the account won't open, and your details will be erased."),
+                  style: context.text.bodySmall),
+            ]),
+            Box(title: t('عنك', 'About you'), children: [
+              Labeled(t('اسمك الأول', 'Your first name'),
+                  child: TextFormField(
+                      controller: _name,
+                      maxLength: 40,
+                      decoration: InputDecoration(helperText: t('من غير اسم العيلة', 'Without the family name'), counterText: ''),
+                      validator: (v) => v!.trim().isEmpty ? t('اكتب اسمك الأول', 'Write your first name') : null)),
+              PickField(
+                  label: t('تاريخ ميلادك', 'Your date of birth'),
+                  value: _birth == null ? null : shortDate(_birth!),
+                  empty: t('اختار التاريخ', 'Choose the date'),
+                  icon: Icons.calendar_today_outlined,
+                  onTap: _pickBirth,
+                  error: _tried || _birth != null ? _birthError : null),
+              Labeled(t('رقم موبايلك', 'Your mobile number'),
+                  child: PhoneField(_phone, helper: t('هتدخل بيه. مفيش مدرب ولا نادي بيشوفه.', 'You sign in with it. No coach or club sees it.'))),
+            ]),
+            Box(title: t('ولي أمرك', 'Your guardian'), children: [
+              Labeled(t('رقم موبايل ولي أمرك', "Your guardian's mobile number"),
+                  child: PhoneField(_guardian,
+                      helper: t('أبوك أو أمك أو المسؤول عنك. هنبعت على الرقم ده رابط الموافقة.', 'Your father, mother or whoever is responsible for you. We send the approval link to this number.'),
+                      not: () => _phone.text)),
+            ]),
+          ],
+        ),
+      );
+
+  Widget _confirm(BuildContext context, NewAccount account) => Screen(children: [
+        Box(title: t('الكود', 'Code'), children: [
+          Text(t('بعتنالك كود على ${ltr(digits(account.phone))}', 'We sent a code to ${ltr(digits(account.phone))}')),
+          if (_devCode != null) Tag(t('نسخة تطوير، الكود: ${digits(_devCode)}', 'Development version, code: ${digits(_devCode)}'), tone: Tone.wait),
+          CodeField(_code),
+          Text(t('لما تكمّل، بياناتك هتتحفظ لحد ما ولي أمرك يرد، وهنبعت له رسالة فيها اسمك الأول.', 'When you go on, we keep your details until your guardian answers, and send them a message with your first name.'),
+              style: context.text.bodySmall),
+          ListenableBuilder(
+              listenable: _code,
+              builder: (_, _) => ActionButton(t('ابعت الطلب لولي أمري', 'Ask my guardian'),
+                  _code.text.length == 6 ? () => context.session.signUp(account, latinDigits(_code.text)) : null)),
+          TextButton(onPressed: () => setState(() => _ready = null), child: Text(t('عدّل البيانات أو اطلب كود جديد', 'Change the details or ask for a new code'))),
+        ]),
+      ]);
+}
+
+Steps _openingSteps({required Tone you, required Tone guardian, required Tone open}) {
+  String note(Tone tone) => switch (tone) { Tone.good => t('تم', 'Done'), Tone.wait => t('دلوقتي', 'Now'), _ => t('لسه', 'Not yet') };
+  return Steps([
+    (t('إنت تسجّل', 'You sign up'), note(you), you),
+    (t('ولي أمرك يوافق', 'Your guardian agrees'), note(guardian), guardian),
+    (t('الحساب يفتح', 'The account opens'), note(open), open),
+  ]);
+}
+
+/// A mobile number, checked as it will be sent.
+class PhoneField extends StatelessWidget {
+  const PhoneField(this.text, {this.helper, this.not, super.key});
+  final TextEditingController text;
+  final String? helper;
+
+  /// A number this one must differ from.
+  final String Function()? not;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        controller: text,
+        keyboardType: TextInputType.phone,
+        textDirection: TextDirection.ltr,
+        textAlign: t(TextAlign.right, TextAlign.left),
+        decoration: InputDecoration(helperText: helper, helperMaxLines: 4, errorMaxLines: 3),
+        validator: (v) {
+          final phone = phoneToWire(v!);
+          if (phone == null) return t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678');
+          return not != null && phone == phoneToWire(not!()) ? errorText(const ApiError(422, 'same_phone')) : null;
+        },
+      );
+}
+
+class CodeField extends StatelessWidget {
+  const CodeField(this.code, {super.key});
+  final TextEditingController code;
+
+  @override
+  Widget build(BuildContext context) => Labeled(t('اكتب الكود', 'Write the code'),
+      child: TextField(
+        controller: code,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center,
+        maxLength: 6,
+        autofillHints: const [AutofillHints.oneTimeCode],
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩۰-۹]'))],
+        style: head(30).copyWith(letterSpacing: 8),
+        decoration: const InputDecoration(counterText: ''),
+      ));
+}
+
+/// All a player sees while the account isn't open.
+class Waiting extends StatefulWidget {
+  const Waiting({super.key});
+
+  @override
+  State<Waiting> createState() => _WaitingState();
+}
+
+class _WaitingState extends State<Waiting> {
+  late final _session = context.session;
+  late final Timer _again;
+  late final _back = AppLifecycleListener(onResume: () => _session.look());
+
+  @override
+  void initState() {
+    super.initState();
+    _back;
+    // An answer changes the account, and then the whole app shows the next page.
+    _again = Timer.periodic(const Duration(seconds: 20), (_) => _session.look());
+  }
+
+  @override
+  void dispose() {
+    _again.cancel();
+    _back.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = SessionScope.of(context), me = session.me!;
+    return Scaffold(
+      appBar: AppBar(title: Text(t('حساب ${me.name}', "${me.name}'s account")), actions: [
+        LanguageButton(person: me.id, save: session.api.setLanguage),
+        const ModeButton(),
+        const SizedBox(width: 12),
+      ]),
+      body: switch (me.playerAccount) {
+        'waiting' => Loader<SignUp>(
+            load: (api) async {
+              final now = await api.mySignUp();
+              if (now.state != 'waiting') unawaited(session.look()); // Answered this very moment.
+              return now;
+            },
+            builder: (context, signUp, reload) => _Request(signUp, reload)),
+        'held' => _plain(
+            context,
+            Note(t('المراجع بيبص على الموافقة قبل ما الحساب يفتح. مش محتاج تعمل حاجة، وهنقولك هنا أول ما يخلّص.',
+                    'The reviewer looks at the approval before the account opens. You have nothing to do, and we will tell you here when it is done.'),
+                title: t('وصلنا رد ولي أمرك', "We have your guardian's answer"), icon: Icons.hourglass_empty),
+            steps: _openingSteps(you: Tone.good, guardian: Tone.good, open: Tone.wait)),
+        'closed' => _plain(
+            context,
+            Note(t('ممكن تكون موافقة ولي أمرك وقتها خلص، أو الحساب اتوقف. اتكلم مع ولي أمرك، هو اللي يقدر يفتحه من حسابه.',
+                    "Your guardian's agreement may have run out, or the account was stopped. Talk to your guardian, who can open it from their own account."),
+                title: t('حسابك مقفول دلوقتي', 'Your account is closed for now'), icon: Icons.lock_outline)),
+        _ => _plain(context, Note(t('نزّل آخر نسخة من التطبيق عشان تكمّل.', 'Get the newest version of the app to carry on.'), title: t('النسخة دي قديمة', 'This version is too old'))),
+      },
+    );
+  }
+
+  Widget _plain(BuildContext context, Widget note, {Widget? steps}) => RefreshIndicator(
+        onRefresh: _session.look,
+        child: Screen(children: [note, if (steps != null) Box(children: [steps]), _signOut(context)]),
+      );
+}
+
+Widget _signOut(BuildContext context) => ActionButton(t('خروج', 'Sign out'), context.session.signOut, main: false);
+
+class _Request extends StatelessWidget {
+  const _Request(this.signUp, this.reload);
+  final SignUp signUp;
+  final Future<void> Function() reload;
+
+  String get _words => t('عايز أفتح حساب لاعب سلة على $appName، ومحتاج موافقتك. اقرا التفاصيل ووافق أو ارفض من هنا: ${signUp.shareLink}',
+      'I want to open a basketball player account on $appName, and I need your approval. Read the details and approve or decline here: ${signUp.shareLink}');
+
+  Future<void> _whatsApp(BuildContext context) async {
+    var opened = false;
+    try {
+      // Straight to the app. The web address of WhatsApp would send the link to a server if the app isn't there.
+      opened = await launchUrl(Uri.parse('whatsapp://send?text=${Uri.encodeComponent(_words)}'), mode: LaunchMode.externalApplication);
+    } on Exception {
+      // The same as not opened.
+    }
+    if (!opened && context.mounted) context.say(t('واتساب مش موجود على الموبايل ده. انسخ الرابط وابعته بأي طريقة.', "WhatsApp isn't on this phone. Copy the link and send it another way."));
+  }
+
+  Future<void> _copy(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: _words));
+    if (context.mounted) context.say(t('الرابط اتنسخ. ابعته لولي أمرك بس.', 'The link is copied. Send it only to your guardian.'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = signUp, session = context.session, next = s.nextMessageAt, phone = '\u202D${digits(s.guardianPhone)}\u202C'; // Forced: the stars turn Arabic digits around.
+    String at(DateTime time) => t('${day(time)}، ${clock(time)}', '${day(time)}, ${clock(time)}');
+    return Screen(children: [
+      Box(title: t('مستنيين موافقة ولي أمرك', "Waiting for your guardian's approval"), children: [
+        _openingSteps(you: Tone.good, guardian: Tone.wait, open: Tone.quiet),
+        Facts([
+          (t('رقم ولي أمرك', "Your guardian's number"), phone),
+          (t('بعتنا له رسالة', 'We sent a message'), s.messageSentAt == null ? t('لأ، ابعت الرابط إنت', 'No, send the link yourself') : at(s.messageSentAt!)),
+          (t('الطلب مفتوح لحد', 'The request is open until'), s.expiresAt == null ? null : at(s.expiresAt!)),
+        ]),
+      ]),
+      if (s.shareLink != null)
+        Box(title: t('ابعت الرابط بنفسك', 'Send the link yourself'), children: [
+          Text(t('ولي أمرك هيطمن أكتر لو الرابط جاله منك. هو بس اللي يقدر يوافق، بكود بيوصل على موبايله.',
+              'Your guardian will trust the link more if it comes from you. Only they can approve, with a code sent to their phone.')),
+          MainButton(onPressed: () => _whatsApp(context), icon: Icons.send_outlined, child: Text(t('ابعت على واتساب', 'Send on WhatsApp'))),
+          OutlinedButton.icon(onPressed: () => _copy(context), icon: const Icon(Icons.copy_outlined), label: Text(t('انسخ الرابط', 'Copy the link'))),
+          Text(t('ما تبعتوش لحد تاني، لأن اللي يفتحه يقدر يرفض الطلب.', "Don't send it to anyone else: whoever opens it can decline the request."), style: context.text.bodySmall),
+        ]),
+      if (session.demoGuardian case final answer?)
+        Note(t('ولي الأمر بيرد من الموقع. هنا تقدر تجرّب الرد بنفسك.', 'The guardian answers on the website. Here you can try the answer yourself.'),
+            title: t('نسخة عرض', 'Demo version'),
+            icon: Icons.info_outline,
+            action: Wrap(spacing: 16, children: [
+              for (final (label, yes) in [(t('كأنه وافق', 'As if they agreed'), true), (t('كأنه رفض', 'As if they declined'), false)])
+                Link(label, () async {
+                  answer(yes);
+                  await session.look();
+                }),
+            ])),
+      Box(title: t('ولي أمرك ما وصلوش حاجة؟', 'Did nothing reach your guardian?'), children: [
+        if (next == null)
+          Text(t('مش هنقدر نبعت رسايل تاني للطلب ده. ابعت الرابط بنفسك.', "We can't send more messages for this request. Send the link yourself."))
+        else if (next.isAfter(DateTime.now()))
+          Text(t('تقدر تطلب رسالة تانية بعد ${at(next)}.', 'You can ask for another message after ${at(next)}.'))
+        else
+          ActionButton(t('ابعتوا له رسالة تاني', 'Message them again'), () async {
+            try {
+              await context.api.askGuardianAgain();
+            } finally {
+              await reload();
+            }
+          }, main: false),
+        if (s.canCorrect)
+          ActionButton(t('الرقم غلط؟ صححه', 'Wrong number? Correct it'), () async {
+            if (await context.open<bool>(const _CorrectPhone()) == true) await reload();
+          }, main: false),
+      ]),
+      _signOut(context),
+      ActionButton(t('الغي الطلب', 'Cancel the request'), () async {
+        final yes = await sure(context,
+            title: t('تلغي الطلب؟', 'Cancel the request?'),
+            body: t('هنمسح اسمك وتاريخ ميلادك والرقمين، والرابط هيقف. تقدر تبدأ من جديد في أي وقت.', 'We will erase your name, date of birth and both numbers, and the link will stop working. You can start again at any time.'),
+            yes: t('الغي الطلب', 'Cancel the request'));
+        if (yes) await session.deleteAccount();
+      }, main: false, danger: true),
+    ]);
+  }
+}
+
+class _CorrectPhone extends StatefulWidget {
+  const _CorrectPhone();
+
+  @override
+  State<_CorrectPhone> createState() => _CorrectPhoneState();
+}
+
+class _CorrectPhoneState extends State<_CorrectPhone> {
+  final _form = GlobalKey<FormState>(), _phone = TextEditingController();
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('تصحيح الرقم', 'Correct the number'))),
+        body: Form(
+          key: _form,
+          child: Screen(
+            bottom: ActionButton(t('احفظ وابعت الطلب', 'Save and send the request'), () async {
+              if (!_form.currentState!.validate()) return;
+              final navigator = Navigator.of(context);
+              await context.api.correctGuardianPhone(phoneToWire(_phone.text)!);
+              navigator.pop(true);
+            }),
+            children: [
+              Note(t('الرابط القديم هيقف، وهيبقى فيه رابط جديد.', 'The old link will stop working, and there will be a new one.'), title: t('التصحيح مرة واحدة بس', 'You can correct it only once')),
+              Box(children: [
+                Labeled(t('رقم موبايل ولي أمرك', "Your guardian's mobile number"), child: PhoneField(_phone, not: () => context.session.me!.phone)),
+              ]),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Why a player is on the sign-in page again. The server only says "signed out",
+/// so this names every reason there can be, and blames nobody.
+Widget endedNote(String stood) => switch (stood) {
+      'waiting' => Note(
+          t('يا إما ولي أمرك ما وافقش، يا إما المدة خلصت. بياناتك اتمسحت. اتكلم معاه، وتقدر تبدأ من جديد.',
+              "Either your guardian didn't agree, or the time ran out. Your details are erased. Talk to them, and you can start again."),
+          title: t('الطلب ده اتقفل', 'That request is closed'),
+          icon: Icons.info_outline),
+      'held' => Note(
+          t('المراجعة خلصت من غير ما الحساب يفتح، وبياناتك اتمسحت. اتكلم مع ولي أمرك.', 'The review ended without opening the account, and your details are erased. Talk to your guardian.'),
+          title: t('الحساب ما اتفتحش', "The account wasn't opened"),
+          icon: Icons.info_outline),
+      _ => Note(t('سجّل دخولك برقمك. لو الكود ما وصلش، يبقى الحساب اتمسح، واتكلم مع ولي أمرك.', 'Sign in with your number. If no code arrives, the account was erased, so talk to your guardian.'),
+          title: t('إنت بره حسابك', 'You are signed out'), icon: Icons.info_outline),
+    };

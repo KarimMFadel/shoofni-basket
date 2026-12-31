@@ -8,6 +8,7 @@ import '../ui/court.dart';
 import '../ui/theme.dart';
 import 'invitations.dart';
 import 'player.dart';
+import 'player_account.dart';
 import 'player_form.dart';
 
 /// The guardian's players, and the invitations that wait for an answer.
@@ -15,17 +16,17 @@ class PlayersScreen extends StatelessWidget {
   const PlayersScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Loader<(List<Player>, List<Invitation>)>(
-        load: (api) => (api.players(), api.invitations()).wait,
+  Widget build(BuildContext context) => Loader<(List<Player>, List<Invitation>, List<PlayerAccount>)>(
+        load: (api) => (api.players(), api.invitations(), api.playerAccounts()).wait,
         builder: (context, data, reload) {
-          final (players, invitations) = data;
+          final (players, invitations, accounts) = data;
           Future<void> add() async {
             final id = await context.open<String>(const PlayerForm());
             if (id != null && context.mounted) await context.open<void>(PlayerScreen(id));
             await reload();
           }
 
-          if (players.isEmpty) {
+          if (players.isEmpty && accounts.isEmpty) {
             return Empty(
                 title: t('لسه مفيش لاعيبة', 'No players yet'),
                 body: t('ضيف كارت اللاعب: مركزه وطوله ولعب فين. هتاخد حوالي ٣ دقايق.', 'Add a player card: position, height and where they have played. It takes about 3 minutes.'),
@@ -37,6 +38,22 @@ class PlayersScreen extends StatelessWidget {
                 child: OutlinedButton.icon(onPressed: add, icon: const Icon(Icons.add), label: Text(t('ضيف لاعب', 'Add a player')))),
             for (final p in players)
               _PlayerRow(p, invitations.where((i) => i.player?.id == p.id && i.waitsForMe).firstOrNull, reload),
+            if (accounts.isNotEmpty) ...[
+              Text(t('لاعيبة بيدخلوا بحسابهم', 'Players with their own account'), style: context.text.titleMedium),
+              LineBox(children: [
+                for (final a in accounts)
+                  LineRow(
+                    icon: Icons.person_outline,
+                    title: a.firstName,
+                    note: a.state == 'open' && a.playerId == null ? t('لسه ما عملش الكارت', 'No card yet') : t('موافقتك لحد ${shortDate(a.agreedUntil)}', 'You agreed until ${shortDate(a.agreedUntil)}'),
+                    end: Tag(accountStates[a.state] ?? a.state, tone: switch (a.state) { 'open' => Tone.good, 'held' => Tone.wait, _ => Tone.bad }),
+                    onTap: () async {
+                      await context.open<void>(PlayerAccountScreen(a));
+                      await reload();
+                    },
+                  ),
+              ]),
+            ],
           ]);
         },
       );
@@ -62,7 +79,7 @@ class _PlayerRow extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(p.firstName, style: context.text.headlineSmall),
-            Text([positions[p.position] ?? p.position, years(ageOn(p.birthDate, DateTime.now())), height(p.heightCm)].join(t('، ', ', ')),
+            Text([positions[p.position] ?? p.position, years(ageOn(p.birthDate, DateTime.now())), if (p.heightCm != null) height(p.heightCm)].join(t('، ', ', ')),
                 style: context.text.bodySmall),
             if (i?.details case final d?)
               Text(t('دعوة: ${day(d.startsAt)}، ${clock(d.startsAt)}', 'Invitation: ${day(d.startsAt)}, ${clock(d.startsAt)}'), style: context.text.titleSmall!.copyWith(fontSize: 16)),

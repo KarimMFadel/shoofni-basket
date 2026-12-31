@@ -13,6 +13,7 @@ import 'data/session.dart';
 import 'data/uploads.dart';
 import 'screens/home.dart';
 import 'screens/sign_in.dart';
+import 'screens/sign_up.dart';
 import 'ui/common.dart';
 import 'ui/mode.dart';
 import 'ui/theme.dart';
@@ -27,7 +28,7 @@ Future<void> main() async {
   final Session session;
   if (apiUrl.isEmpty) {
     final backend = DemoBackend();
-    session = Session(api: Api(backend, Uri.parse('https://demo.invalid')), uploads: DemoUploads(backend), demo: true);
+    session = Session(api: Api(backend, Uri.parse('https://demo.invalid')), uploads: DemoUploads(backend), demo: true, demoGuardian: backend.guardianAnswers);
   } else {
     final base = Uri.parse(apiUrl), uploads = BackgroundUploads(base);
     await uploads.open();
@@ -71,7 +72,7 @@ class _ScoutingAppState extends State<ScoutingApp> {
           // A new key drops every open screen when someone signs in or out,
           // and draws every word again in another language.
           builder: (context, _) => MaterialApp(
-            key: ValueKey((widget.session.stage, widget.session.me?.id, language.value)),
+            key: ValueKey((widget.session.stage, widget.session.me?.id, widget.session.me?.playerAccount, language.value)),
             title: appName,
             debugShowCheckedModeBanner: false,
             theme: theme(Look.light),
@@ -91,7 +92,8 @@ class _ScoutingAppState extends State<ScoutingApp> {
               Stage.tooOld => Scaffold(
                   body: Empty(title: t('النسخة دي قديمة', 'This version is too old'), body: t('نزّل آخر نسخة من التطبيق عشان تكمّل.', 'Get the newest version of the app to carry on.'))),
               Stage.signedOut => SignIn(),
-              Stage.signedIn => const Home(),
+              // Anything but open shows where the account stands, also a state this version doesn't know.
+              Stage.signedIn => const {null, 'open'}.contains(widget.session.me!.playerAccount) ? const Home() : const Waiting(),
             },
           ),
         ),
