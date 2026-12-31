@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { look } from './helpers';
+import { forgetCodes, look } from './helpers';
+
+test.beforeAll(forgetCodes);
 
 const page0 = (p: import('@playwright/test').Page) => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
 

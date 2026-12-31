@@ -1,10 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
-import { answer, clip, coach2, guardian1, look, officer, signIn } from './helpers';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { answer, clip, coach2, enter, forgetCodes, guardian1, guardian2, look, officer, signIn } from './helpers';
+
+test.beforeAll(forgetCodes);
 
 // Rules that protect the family, each of which could be lost in a change without anybody noticing.
 test.describe.configure({ mode: 'serial' });
 
 let guardian: Page, coaching: Page;
+let session: Awaited<ReturnType<BrowserContext['cookies']>>; // Of guardian1. A phone may ask for three codes in 15 minutes.
 const clipsHere = (page: Page) =>
   page.evaluate(
     () =>
@@ -58,8 +61,10 @@ test('a guardian who hears that it is cancelled never sees what the coach wrote'
   await guardian.goto(new URL(club.url()).pathname);
   await expect(guardian.getByText('ملعب المدرسة')).toBeVisible();
   // The number is not shared unless the box is ticked. With the keyboard, to see where it goes when the button disappears.
-  await guardian.getByRole('button', { name: 'موافق على التمرينة' }).focus();
+  await guardian.getByRole('button', { name: `موافق إن ${name} يروح` }).focus();
   await guardian.keyboard.press('Enter');
+  await expect(guardian.getByRole('dialog')).toContainText('المكان: ملعب المدرسة');
+  await guardian.getByRole('dialog').getByRole('button', { name: 'أيوه، موافق' }).press('Enter');
   await expect(guardian.getByText('مؤكدة')).toBeVisible();
   await expect(guardian.locator('main')).toBeFocused();
   await club.reload();
@@ -72,12 +77,34 @@ test('a guardian who hears that it is cancelled never sees what the coach wrote'
   await coaching.getByRole('button', { name: 'ابعت التغيير للنادي' }).click();
   await coaching.getByRole('button', { name: 'الغي الدعوة' }).click();
   await answer(coaching, 'الغي الدعوة', 'كلّمني على ٠١٩٠٠٠٠٠٠٩٩');
-  await expect(coaching.getByText('مفيش تمرينة، ما تروحوش')).toBeVisible();
+  await expect(coaching.getByText('مفيش تمرينة.', { exact: true })).toBeVisible();
   await guardian.reload();
   await expect(guardian.getByText('مفيش تمرينة، ما تروحوش')).toBeVisible();
   const seen = await guardian.locator('main').innerText();
   expect(seen).not.toMatch(/شقة|كلّمني|٠١٩٠٠٠٠٠٠٩٩/);
+  await expect(guardian.getByText('المدرب لغى الدعوة')).toBeVisible();
+  await expect(guardian.getByRole('link', { name: /كلّم النادي/ })).toHaveAttribute('href', /^tel:/);
   await look(guardian, '50-cancelled');
+  await guardian.goto('/invitations');
+  await expect(guardian.getByRole('link', { name: new RegExp(name) })).toContainText('مفيش تمرينة');
+
+  // A girl is spoken of as a girl. The made-up players are all boys, so one answer is changed on its way.
+  await coaching.route('**/v1/needs/*/players', async (route) => {
+    const answer = await route.fetch();
+    const list = ((await answer.json()) as object[]).map((c) => ({ ...c, category: 'girls' }));
+    await route.fulfill({ response: answer, json: list });
+  });
+  await coaching.goto('/needs');
+  await coaching.getByRole('link', { name: new RegExp(place) }).click();
+  await coaching.getByRole('link', { name: new RegExp(name) }).click();
+  for (const words of ['أشوفها في تمرينة', 'أحفظها لبعدين', 'مش مناسبة']) await expect(coaching.getByRole('button', { name: words })).toBeVisible();
+  await expect(coaching.getByText('كلام اللاعبة')).toBeVisible();
+  await look(coaching, '53-a-girl');
+  await coaching.unroute('**/v1/needs/*/players');
+  await coaching.goto('/account');
+  await coaching.getByRole('button', { name: 'امسح حسابي' }).click();
+  await expect(coaching.getByRole('dialog')).toContainText('الدعوات اللي بعتها هتتلغي');
+  await answer(coaching, 'رجوع');
 
   await coaching.goto('/needs');
   await coaching.getByRole('link', { name: new RegExp(place) }).click();
@@ -101,10 +128,7 @@ test('a card survives a lost session', async () => {
   await guardian.context().clearCookies();
   await guardian.getByRole('button', { name: 'احفظ الكارت' }).click();
   await expect(guardian).toHaveURL('/login?next=%2Fplayers%2Fnew');
-  await guardian.getByLabel('رقم الموبايل').fill(guardian1);
-  await guardian.getByRole('button', { name: 'ابعت لي الكود' }).click();
-  await guardian.getByLabel('الكود', { exact: true }).fill((await guardian.getByText('نسخة تطوير').textContent())!.slice(-6));
-  await guardian.getByRole('button', { name: 'ادخل', exact: true }).click();
+  await enter(guardian, guardian1);
   await expect(guardian.getByLabel('الاسم الأول')).toHaveValue('كارت للمسح');
   await look(guardian, '51-kept');
   await guardian.getByRole('button', { name: 'احفظ الكارت' }).click();
@@ -174,8 +198,69 @@ test('signing out leaves nothing of the family on a shared phone', async () => {
   await second.close();
 });
 
-test('a card and an account can be deleted', async ({ browser }) => {
+test('a tab left open never saves the words of one person under another', async ({ browser }) => {
   guardian = await signIn(browser, guardian1);
+  const other = await guardian.context().newPage();
+  await other.goto('/players/new');
+  await other.getByLabel('الاسم الأول').fill('طفل الأول');
+  // The session goes without a word to the other tab, and somebody else signs in.
+  session = await guardian.context().cookies();
+  await guardian.context().clearCookies();
+  await guardian.goto('/login');
+  await enter(guardian, guardian2);
+  await expect(guardian.getByRole('link', { name: 'حسابي' })).toBeAttached();
+  await expect(other).toHaveURL('/players');
+  await other.goto('/players/new');
+  await expect(other.getByLabel('الاسم الأول')).toHaveValue('');
+
+  // Two people, or two phones, on one card.
+  const [card] = (await (await guardian.request.get('/v1/players')).json()) as { id: string }[];
+  await guardian.goto(`/players/${card!.id}/edit`);
+  await guardian.getByLabel('أقوى حاجة', { exact: true }).fill('الدفاع');
+  await other.goto(`/players/${card!.id}/edit`);
+  await other.getByLabel('بيشتغل على تحسين إيه').fill('التسديد');
+  await other.getByRole('button', { name: 'احفظ الكارت' }).click();
+  await expect(other).toHaveURL(`/players/${card!.id}`);
+  await guardian.getByRole('button', { name: 'احفظ الكارت' }).click();
+  await expect(guardian.getByText('الكارت اتعدّل من مكان تاني')).toBeVisible();
+  await guardian.getByRole('button', { name: /هات الكارت الجديد/ }).click();
+  await expect(guardian.getByLabel('بيشتغل على تحسين إيه')).toHaveValue('التسديد');
+});
+
+test('a lost answer never makes two of the same card', async () => {
+  const before = ((await (await guardian.request.get('/v1/players')).json()) as unknown[]).length;
+  await guardian.goto('/players/new');
+  await guardian.getByLabel('الاسم الأول').fill('مرة واحدة');
+  await guardian.getByLabel('تاريخ الميلاد').fill(`${new Date().getFullYear() - 13}-01-01`);
+  await guardian.getByLabel('بنين').check();
+  await guardian
+    .getByRole('group', { name: 'المركز الأساسي' })
+    .getByLabel(/ارتكاز$/)
+    .check();
+  await guardian.getByLabel('مش عارف الطول').check();
+  await guardian.getByLabel('لعب فين وفي أنهي مواسم').fill('أول مرة');
+  await guardian.getByLabel('حر', { exact: true }).check();
+  await guardian.getByLabel('المحافظة').selectOption('الجيزة');
+  let lose = true;
+  await guardian.route('**/v1/players', async (route) => {
+    if (route.request().method() !== 'POST' || !lose) return route.continue();
+    lose = false;
+    await route.fetch();
+    await route.abort();
+  });
+  await guardian.getByRole('button', { name: 'احفظ الكارت' }).click();
+  await expect(guardian.getByText('مفيش اتصال بالسيرفر')).toBeVisible();
+  await guardian.getByRole('button', { name: 'احفظ الكارت' }).click();
+  await expect(guardian.getByRole('heading', { name: 'كارت مرة واحدة' })).toBeVisible();
+  expect(((await (await guardian.request.get('/v1/players')).json()) as unknown[]).length).toBe(before + 1);
+  await guardian.request.delete(`/v1${new URL(guardian.url()).pathname}`, { headers: { origin: new URL(guardian.url()).origin } });
+});
+
+test('a card and an account can be deleted', async ({ browser }) => {
+  const context = await browser.newContext();
+  await context.addCookies(session);
+  guardian = await context.newPage();
+  await guardian.goto('/players');
   await guardian.getByRole('link', { name: /كارت للمسح/ }).click();
   await guardian.getByRole('button', { name: 'امسح كارت كارت للمسح' }).click();
   await answer(guardian, 'امسح الكارت');

@@ -164,11 +164,12 @@ interface Data {
 }
 
 /** What the title says about how many fit. */
-function fits(n: number): [title: string, gold?: string] {
-  if (!n) return [t('المناسبين', 'Players who fit'), t('لاحتياجك', 'your need')];
-  if (n === 1) return [t('لاعب واحد مناسب', '1 player fits'), t('لاحتياجك', 'your need')];
-  if (n === 2) return [t('اتنين مناسبين', '2 players fit'), t('لاحتياجك', 'your need')];
-  return [n <= 10 ? t(`${digits(n)} مناسبين`, `${digits(n)} players fit`) : t(`${digits(n)} لاعب مناسب`, `${digits(n)} players fit`), t('لاحتياجك', 'your need')];
+function fits(n: number, category: Need['category']): [title: string, gold?: string] {
+  const yours = t('لاحتياجك', 'your need');
+  if (!n) return [t('المناسبين', 'Players who fit'), yours];
+  if (n === 1) return [t(by(category, 'لاعب واحد مناسب', 'لاعبة واحدة مناسبة'), '1 player fits'), yours];
+  if (n === 2) return [t('اتنين مناسبين', '2 players fit'), yours];
+  return [t(n <= 10 ? `${digits(n)} مناسبين` : `${digits(n)} ${by(category, 'لاعب مناسب', 'لاعبة مناسبة')}`, `${n} players fit`), yours];
 }
 const wanted = (n: Need) =>
   [positions[n.position], categories[n.category], ages(n), n.min_height_cm && t(`من ${height(n.min_height_cm)}`, `${height(n.min_height_cm)} or taller`)]
@@ -233,7 +234,7 @@ export function Candidates() {
     navigate = useNavigate();
   const waiting = candidates.filter((c) => !c.response),
     answered = candidates.filter((c) => c.response);
-  const [title, gold] = fits(candidates.length);
+  const [title, gold] = fits(candidates.length, need.category);
   const cards = (list: Candidate[]) => (
     <div className="g3">
       {list.map((c) => (

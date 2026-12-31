@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, Outlet, redirect, ScrollRestoration, useLocation, useNavigation, type LoaderFunctionArgs } from 'react-router';
 import { api, ApiError, Offline } from './api';
 import { eraseDrafts } from './drafts';
+import { here } from './leave';
 import { followAccount } from './lang';
 import { say } from './ui/ask';
 import { Over } from './ui/parts';
@@ -20,9 +21,14 @@ async function session(): Promise<Session> {
     }),
   ]);
   // Somebody else signed in from another tab. What is on this screen isn't theirs.
-  if (me && whose && whose !== me.id) location.reload();
+  if (me && whose && whose !== me.id) {
+    uploads.stop();
+    location.reload();
+    return new Promise<never>(() => {}); // Nothing more happens on this page.
+  }
   if (me) {
     whose = me.id;
+    here(me.id);
     eraseDrafts(me.id);
     void uploads.resume(me.id);
     followAccount(me, api.setLanguage);
@@ -82,7 +88,8 @@ function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
         throw redirect(secondStepFor(new URL(url).pathname));
       }
       const passing = error instanceof Offline || (error instanceof ApiError && error.status >= 500);
-      if (passing && last && last.whose === whose && (sameEverywhere || last.url === url) && url === location.href) {
+      // A page may have loaded a moment before the answer about who is here.
+      if (passing && last && (last.whose ?? whose) === whose && (sameEverywhere || last.url === url) && url === location.href.split('#')[0]) {
         say(errorText(error));
         return last.data;
       }

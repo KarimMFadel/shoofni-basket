@@ -8,8 +8,9 @@ import { useDraft } from '../ui/draft';
 import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { Act, Box, Check, Empty, Facts, Field, Form, Go, Note, Phone, showFirstProblem, Submit, Tag, Way } from '../ui/parts';
-import { by, endReasonText, hiddenPlayer, invitationStates, invitationTones, positions, type Tone } from '../words';
+import { by, endedBy, endReasonText, hiddenPlayer, invitationStates, invitationTones, positions, type Tone } from '../words';
 
+const ended = (i: Invitation) => ['cancelled', 'club_declined', 'guardian_declined'].includes(i.state);
 const positionName = (key: string) => (positions as Record<string, string>)[key];
 const State = ({ of }: { of: Invitation }) => <Tag tone={invitationTones[of.state]}>{invitationStates[of.state]}</Tag>;
 
@@ -48,10 +49,17 @@ export function Invitations() {
                         <h3>{i.player?.first_name ?? hiddenPlayer}</h3>
                         <State of={i} />
                       </div>
-                      <p>{i.details ? <b>{dayAndTime(i.details.starts_at)}</b> : t('الميعاد لسه بيتأكد', 'The time is still being confirmed')}</p>
+                      <p>
+                        {i.as === 'guardian' && ended(i) ? (
+                          t('مفيش تمرينة', 'No tryout')
+                        ) : i.details ? (
+                          <b>{dayAndTime(i.details.starts_at)}</b>
+                        ) : (
+                          t('الميعاد لسه بيتأكد', 'The time is still being confirmed')
+                        )}
+                      </p>
                       <p className="quiet">
-                        {positionName(i.player.position)}
-                        {t('،', ',')} {i.club.name}
+                        {i.player && positionName(i.player.position) + t('،', ',')} {i.club.name}
                       </p>
                     </div>
                   </Link>
@@ -74,18 +82,34 @@ const ways: Record<Invitation['state'], [club: Tone, guardian: Tone]> = {
 };
 
 export function InvitationPage() {
-  const i = useLoaderData<Invitation>(),
+  const i = useLoaderData<Invitation>();
+  return <OneInvitation key={i.id} of={i} />; // What was ticked on one never moves to another.
+}
+
+/** The details in the question itself, so nobody says yes to a time, a place or a cost they didn't read. */
+const agreeTo = (i: Invitation) =>
+  i.details &&
+  [
+    dayAndTime(i.details.starts_at),
+    `${t('المكان', 'Place')}: ${i.details.venue}`,
+    `${t('مين يستلم ويسلّم', 'Who meets them and hands them back')}: ${i.details.handover}`,
+    `${t('تكلفة التمرينة', 'Cost')}: ${i.details.cost_note}`,
+    t('اتأكد من النادي نفسه على رقمه الرسمي:', 'Check with the club itself, on its official number:') + ` \u2066${digits(i.club.official_phone)}\u2069`,
+  ].join('\n');
+
+function OneInvitation({ of: i }: { of: Invitation }) {
+  const name = i.player?.first_name ?? hiddenPlayer,
+    category = i.player?.category ?? 'boys',
     { revalidate } = useRevalidator();
   // A yes to sharing the number, like a yes to the invitation, is only about the details it was given for.
   const [sharedFor, setSharedFor] = useState<number>(),
     [seen, setSeen] = useState(i.revision);
   const sharePhone = sharedFor === i.revision,
     guardian = i.as === 'guardian',
-    off = ['cancelled', 'club_declined', 'guardian_declined'].includes(i.state);
-  // The coach may have changed the place and then cancelled, and the club never confirmed that place.
-  const d = guardian && i.state === 'cancelled' ? null : i.details;
-  // A coach's own words may hold another phone number, so they don't reach a guardian from here.
-  const reason = guardian && i.state !== 'guardian_declined' ? undefined : i.end_reason;
+    off = ended(i);
+  const yes = t(`موافق إن ${name} ${by(category, 'يروح', 'تروح')}`, `Yes, ${name} can go`);
+  // A guardian has nothing to go to any more, so the old time and place would only mislead.
+  const d = guardian && off ? null : i.details;
 
   /** If the invitation changed meanwhile, the new details show first, so nobody answers a time or place they didn't see. */
   async function step(work: () => Promise<unknown>) {
@@ -95,8 +119,22 @@ export function InvitationPage() {
       await revalidate();
     }
   }
+  async function accept() {
+    if (!guardian) return step(() => api.clubDecision(i, true));
+    if ((await askText({ title: `${yes}${t('؟', '?')}`, body: agreeTo(i) || undefined, yes: t('أيوه، موافق', 'Yes, I agree') })) !== null)
+      await step(() => api.guardianDecision(i, true, { share_phone: sharePhone }));
+  }
   async function no(title: string, yes: string, work: (reason: string) => Promise<unknown>) {
-    const reason = await askText({ title, yes, bad: true, text: { hint: t('السبب (اختياري)، والطرف التاني هيشوفه', 'Reason (optional). The other side will see it') } });
+    const reason = await askText({
+      title,
+      yes,
+      bad: true,
+      text: {
+        hint: guardian
+          ? t('السبب (اختياري)، والمدرب والنادي هيشوفوه', 'Reason (optional). The coach and the club will see it')
+          : t('السبب (اختياري). ولي الأمر مش هيشوفه، هيعرف بس إن مفيش تمرينة.', "Reason (optional). The guardian won't see it, only that there is no tryout."),
+      },
+    });
     if (reason !== null) await step(() => work(reason));
   }
 
@@ -105,7 +143,7 @@ export function InvitationPage() {
       title={t('دعوة لتمرينة', 'Invitation to a tryout')}
       short={t('دعوة لتمرينة', 'Invitation')}
       back="/invitations"
-      lead={[i.player.first_name, positionName(i.player.position), years(i.player.age), i.player.height_cm && height(i.player.height_cm)]
+      lead={(i.player ? [name, positionName(i.player.position), years(i.player.age), i.player.height_cm && height(i.player.height_cm)] : [name])
         .filter(Boolean)
         .join(t('، ', ', '))}
       end={<State of={i} />}
@@ -155,15 +193,9 @@ export function InvitationPage() {
         waitsForMe(i) && (
           <>
             <h2>{t('ردك', 'Your answer')}</h2>
-            {guardian && (
-              <Check checked={sharePhone} onChange={(on) => setSharedFor(on ? i.revision : undefined)}>
-                {t('إداري النادي يشوف رقمي عشان ينسّق معايا', 'Let the club officer see my number to arrange it')}{' '}
-                <span className="quiet">{t('(اختياري)', '(optional)')}</span>
-              </Check>
-            )}
             <div className="pair">
-              <Act look="main" does={() => step(() => (guardian ? api.guardianDecision(i, true, { share_phone: sharePhone }) : api.clubDecision(i, true)))}>
-                {guardian ? t('موافق على التمرينة', `Yes, ${i.player.first_name} can go`) : t('أكد الدعوة عن النادي', 'Confirm for the club')}
+              <Act look="main" does={accept}>
+                {guardian ? yes : t('أكد الدعوة عن النادي', 'Confirm for the club')}
               </Act>
               <Act
                 does={() =>
@@ -191,18 +223,17 @@ export function InvitationPage() {
       )}
       <section className="box">
         <h2 className="quiet">
-          {guardian
-            ? t(`${i.club.name} عايز يشوف ${i.player.first_name}`, `${i.club.name} wants to see ${i.player.first_name}`)
-            : t(`تمرينة في ${i.club.name}`, `Tryout at ${i.club.name}`)}
+          {guardian ? t(`${i.club.name} عايز يشوف ${name}`, `${i.club.name} wants to see ${name}`) : t(`تمرينة في ${i.club.name}`, `Tryout at ${i.club.name}`)}
         </h2>
-        {off && <p className="problem">{t('مفيش تمرينة، ما تروحوش.', "There is no tryout. Don't go.")}</p>}
+        {off && <p className="problem">{guardian ? t('مفيش تمرينة، ما تروحوش.', "There is no tryout. Don't go.") : t('مفيش تمرينة.', 'There is no tryout.')}</p>}
+        {i.over && !off && <p className="quiet">{t('الميعاد ده عدّى.', 'This time has passed.')}</p>}
         {d ? (
           <>
             <p className="when">{dayAndTime(d.starts_at)}</p>
             <Facts
               of={[
                 [t('المكان', 'Place'), d.venue],
-                [t('مين يستلم ويسلّم', `Meets ${i.player.first_name} and hands them back`), d.handover],
+                [t('مين يستلم ويسلّم', `Meets ${name} and hands them back`), d.handover],
                 [t('تكلفة التمرينة', 'Cost'), d.cost_note],
                 [t('المدرب', 'Coach'), i.coach_name],
                 [t('أكدها عن النادي', 'Confirmed for the club by'), i.confirmed_by && [i.confirmed_by.name, i.confirmed_by.title].filter(Boolean).join(t('، ', ', '))],
@@ -210,7 +241,8 @@ export function InvitationPage() {
             />
           </>
         ) : (
-          !off && (
+          !off &&
+          !i.over && (
             <p>
               {t(
                 'فيه تفاصيل جديدة والنادي لسه بيأكدها. الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.',
@@ -220,18 +252,20 @@ export function InvitationPage() {
           )
         )}
       </section>
-      {(i.state !== 'cancelled' || reason) && (
+      {(i.state !== 'cancelled' || i.end_reason || guardian) && (
         <Box>
           {i.state !== 'cancelled' && <Way club={ways[i.state][0]} guardian={ways[i.state][1]} />}
-          {reason && (
+          {guardian && off && i.ended_by && endedBy[i.ended_by] && <p>{endedBy[i.ended_by]}</p>}
+          {i.end_reason && (
             <p>
-              {t('السبب:', 'Reason:')} {endReasonText(reason)}
+              {t('السبب:', 'Reason:')} {endReasonText(i.end_reason)}
             </p>
           )}
         </Box>
       )}
       {guardian
-        ? !off && (
+        ? !off &&
+          !i.over && (
             <Note
               title={
                 i.state === 'accepted'
@@ -258,9 +292,27 @@ export function InvitationPage() {
               </p>
             </Note>
           )}
-      {i.needs_release_check && !guardian && !off && (
+      {guardian && off && (
+        <Note title={t('لو حد قالك إن التمرينة لسه قايمة، كلّم النادي.', 'If anyone says the tryout is still on, call the club.')}>
+          <Call who={t('النادي', 'the club')} phone={i.club.official_phone} />
+        </Note>
+      )}
+      {guardian && waitsForMe(i) && (
+        <Box>
+          <Check checked={sharePhone} onChange={(on) => setSharedFor(on ? i.revision : undefined)}>
+            {t('إداري النادي يشوف رقمي عشان ينسّق معايا', 'Let the club officer see my number to arrange it')}{' '}
+            <span className="quiet">{t('(اختياري)', '(optional)')}</span>
+          </Check>
+        </Box>
+      )}
+      {i.needs_release_check && !guardian && !off && !i.over && (
         <Note>
-          <p>{t('اللاعب مقيّد أو مش متأكد من قيده. اسأل إذا كان محتاج إذن ناديه.', "The player is registered, or not sure. Ask if their club's permission is needed.")}</p>
+          <p>
+            {t(
+              'فيه قيد في نادي، أو القيد مش مؤكد. اسأل إذا كان لازم إذن من النادي ده.',
+              "The player is registered, or not sure. Ask if their club's permission is needed.",
+            )}
+          </p>
         </Note>
       )}
     </Page>

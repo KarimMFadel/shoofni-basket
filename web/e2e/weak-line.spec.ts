@@ -1,5 +1,33 @@
 import { expect, test } from '@playwright/test';
-import { comeBack, guardian2, look, signIn } from './helpers';
+import { comeBack, forgetCodes, guardian2, look, signIn } from './helpers';
+
+test.beforeAll(forgetCodes);
+
+test('a page read without a connection stays as it is', async ({ browser }) => {
+  // The front page, with a place on it in the address.
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto('/');
+  await visitor.getByRole('link', { name: 'دخول' }).waitFor();
+  await visitor.evaluate(() => (location.hash = 'safety'));
+  await visitor.context().setOffline(true);
+  await comeBack(visitor);
+  await expect(visitor.getByText('مفيش اتصال بالسيرفر')).toBeVisible();
+  await expect(visitor.getByText('تقدر تسحب موافقتك')).toBeVisible();
+
+  // A form opened straight from its address, where the page loads before the answer about who is here.
+  const page = await signIn(browser, guardian2, '/players');
+  const [card] = (await (await page.request.get('/v1/players')).json()) as { id: string }[];
+  await page.route('**/v1/me', async (route) => {
+    await new Promise((done) => setTimeout(done, 400));
+    await route.continue();
+  });
+  await page.goto(`/players/${card!.id}/edit`);
+  await page.getByLabel('الاسم الأول').fill('لسه هنا');
+  await page.context().setOffline(true);
+  await comeBack(page);
+  await expect(page.getByText('مفيش اتصال بالسيرفر')).toBeVisible();
+  await expect(page.getByLabel('الاسم الأول')).toHaveValue('لسه هنا');
+});
 
 test('a clip goes on after the page was closed', async ({ browser }) => {
   let page = await signIn(browser, guardian2, '/players');

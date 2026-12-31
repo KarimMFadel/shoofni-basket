@@ -22,7 +22,7 @@ import { uploads, type UploadState } from '../uploads';
 import { sure } from '../ui/ask';
 import { useDraft } from '../ui/draft';
 import { CourtPick, Face } from '../ui/art';
-import { Icon } from '../ui/icon';
+import { Icon, type IconName } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { Act, Box, CardFacts, Check, Empty, Field, Form, Go, Note, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
@@ -43,7 +43,7 @@ import {
   videoStatuses,
 } from '../words';
 
-const facts = (p: Player) => [years(ageOn(p.birth_date)), height(p.height_cm)];
+const facts = (p: Player) => [years(ageOn(p.birth_date)), p.height_cm ? height(p.height_cm) : t('الطول مش معروف', 'height not known')];
 const Status = ({ of }: { of: Player }) => <Tag tone={playerTones[of.status]}>{playerStatuses[of.status]}</Tag>;
 
 export function Players() {
@@ -181,32 +181,6 @@ export function PlayerPage() {
       }
       side={
         <>
-          {(p.status === 'draft' || p.status === 'rejected') && (
-            <Box title={t(agreed ? 'فاضل خطوة' : 'فاضل خطوتين', agreed ? 'One step left' : 'Two steps left')}>
-              <p className="quiet">
-                {t(
-                  'المدربين مش شايفين الكارت لسه. راجعه وابعته، والمراجع هيشوفه الأول.',
-                  "Coaches can't see the card yet. Check it and send it. The reviewer looks at it first.",
-                )}
-              </p>
-              <ul className="sure tips">
-                {(
-                  [
-                    [true, t('الكارت كامل', 'The card is complete')],
-                    [agreed, t('الموافقة على عرض الكارت والفيديو', 'Your consent to showing the card and video')],
-                    [videos.some(playable), t('فيه فيديو (اختياري)', 'It has a video (optional)')],
-                  ] as const
-                ).map(([done, text]) => (
-                  <li key={text} className={done ? '' : 'todo'}>
-                    <Icon name={done ? 'ok' : 'clock'} />
-                    <span>
-                      {text} {!done && <span className="quiet">{t('لسه', 'Not yet')}</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Box>
-          )}
           <Box title={t('موافقتك', 'Your consent')}>
             {(Object.keys(consentTitles) as ConsentKind[]).map((kind) => {
               const yes = consentOf(p, kind);
@@ -265,6 +239,40 @@ export function PlayerPage() {
         </Note>
       )}
 
+      {(p.status === 'draft' || p.status === 'rejected') && (
+        <Box
+          title={
+            p.status === 'rejected' ? t('الكارت محتاج تعديل', 'The card needs changes') : agreed ? t('فاضل خطوة', 'One step left') : t('فاضل خطوتين', 'Two steps left')
+          }
+        >
+          <p className="quiet">
+            {t(
+              'المدربين مش شايفين الكارت لسه. راجعه وابعته، والمراجع هيشوفه الأول.',
+              "Coaches can't see the card yet. Check it and send it. The reviewer looks at it first.",
+            )}
+          </p>
+          <ul className="sure tips">
+            {(
+              [
+                p.status === 'rejected' ? ['warn', t('عدّل اللي المراجع كتبه', 'Fix what the reviewer wrote')] : ['ok', t('الكارت كامل', 'The card is complete')],
+                [
+                  agreed ? 'ok' : 'clock',
+                  agreed
+                    ? t('وافقت على عرض الكارت والفيديو', 'You agreed to showing the card and video')
+                    : t('اقرا الموافقة على عرض الكارت والفيديو', 'Read the consent to showing the card and video'),
+                ],
+                videos.some(playable) ? ['ok', t('فيه فيديو', 'It has a video')] : ['plus', t('ضيف فيديو لو عندك (اختياري)', 'Add a video if you have one (optional)')],
+                ['clock', t('ابعت الكارت للمراجعة', 'Send the card for review')],
+              ] as [IconName, string][]
+            ).map(([icon, text]) => (
+              <li key={text} className={icon === 'ok' ? '' : 'todo'}>
+                <Icon name={icon} />
+                {text}
+              </li>
+            ))}
+          </ul>
+        </Box>
+      )}
       <Box
         title={t('الفيديو', 'Video')}
         end={<span className="quiet">{t(`${minutes(limit - left)} من ${minutes(limit)}`, `${minutes(limit - left)} of ${minutes(limit)}`)}</span>}
@@ -442,6 +450,9 @@ function PlayerForm({ old }: { old?: Player }) {
     training_days: old?.training_days ?? [],
   });
   const { value: f, setValue: setF } = draft;
+  // Somebody may have changed the same card on another device since this form opened.
+  const [base, setBase] = useState(old?.revision),
+    [changed, setChanged] = useState(false);
   const g = (boy: string, girl: string) => by(f.category ?? 'boys', boy, girl);
   const [tried, setTried] = useState(false);
   /** Follows one answer: `{...at('stats')}` gives a field its value and its onChange. */
@@ -491,6 +502,15 @@ function PlayerForm({ old }: { old?: Player }) {
       stats: f.stats.trim(),
       information_source: f.information_source,
     };
+    if (old) {
+      const { revision } = await api.player(old.id);
+      if (revision !== base) {
+        setBase(revision);
+        setChanged(true);
+        scrollTo(0, 0);
+        return;
+      }
+    }
     const saved = await (old ? api.changePlayer(old.id, card) : api.createPlayer(card));
     draft.forget();
     await navigate(`/players/${saved.id}`, { replace: true });
@@ -500,6 +520,21 @@ function PlayerForm({ old }: { old?: Player }) {
   return (
     <Page title={old ? t('تعديل الكارت', 'Edit the card') : t('كارت لاعب جديد', 'New player card')} back={old ? `/players/${old.id}` : '/players'} full docked>
       {draft.note}
+      {changed && (
+        <Note tone="bad" title={t('الكارت اتعدّل من مكان تاني وإنت بتكتب.', 'The card was changed somewhere else while you were writing.')}>
+          <p>{t('لو حفظت دلوقتي، اللي هنا هيتكتب مكان التعديل ده.', 'If you save now, what is here replaces that change.')}</p>
+          <button
+            type="button"
+            className="btn text"
+            onClick={() => {
+              draft.forget();
+              location.reload();
+            }}
+          >
+            {t('سيب اللي كتبته، وهات الكارت الجديد', 'Drop what I wrote and show the new card')}
+          </button>
+        </Note>
+      )}
       {old?.status === 'published' && (
         <Note>
           <p>{t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.', 'After any change, the card goes back to the reviewer before coaches can see it again.')}</p>

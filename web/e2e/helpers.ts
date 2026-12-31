@@ -14,6 +14,27 @@ export const reviewer = '01900000001',
 const port = process.env.E2E_PORT ?? '8091';
 const shots = process.env.SHOTS;
 
+const main = process.env.DATABASE_URL ?? 'postgres://scouting:dev@localhost:5433/scouting';
+/** A phone may ask for three codes in 15 minutes, and the tests together ask for more. */
+export function forgetCodes() {
+  const sql = "UPDATE login_codes SET created_at = created_at - interval '1 hour'",
+    name = `scouting_e2e_${port}`;
+  try {
+    execFileSync('psql', ['-q', main.replace(/[^/]*$/, name), '-c', sql], { stdio: 'pipe' });
+  } catch {
+    execFileSync('docker', ['compose', 'exec', '-T', 'db', 'psql', '-q', '-U', 'scouting', '-d', name, '-c', sql], { cwd: '../backend', stdio: 'pipe' });
+  }
+}
+
+/** The phone and its code, on the sign-in page. */
+export async function enter(page: Page, phone: string) {
+  await page.getByLabel('رقم الموبايل').fill(phone);
+  await page.getByRole('button', { name: 'ابعت لي الكود' }).click();
+  const code = (await page.getByText('نسخة تطوير').textContent())!.slice(-6); // In Arabic digits, as people may type them.
+  await page.getByLabel('الكود', { exact: true }).fill(code);
+  await page.getByRole('button', { name: 'ادخل', exact: true }).click();
+}
+
 /** One person on their own phone, signed in through the page. */
 export async function signIn(browser: Browser, phone: string, path = '/', prepare?: (page: Page) => Promise<unknown>): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -26,11 +47,7 @@ export async function signIn(browser: Browser, phone: string, path = '/', prepar
     if (m.type() === 'error' && !m.text().includes('Failed to load resource')) throw new Error(m.text());
   });
   await page.goto(path === '/' ? '/login' : path);
-  await page.getByLabel('رقم الموبايل').fill(phone);
-  await page.getByRole('button', { name: 'ابعت لي الكود' }).click();
-  const code = (await page.getByText('نسخة تطوير').textContent())!.slice(-6); // In Arabic digits, as people may type them.
-  await page.getByLabel('الكود', { exact: true }).fill(code);
-  await page.getByRole('button', { name: 'ادخل', exact: true }).click();
+  await enter(page, phone);
   await expect(
     page
       .getByRole('link', { name: 'حسابي' })
@@ -61,7 +78,7 @@ export const enrolCode = (phone: string) =>
     env: {
       ...process.env,
       APP_ENV: 'dev',
-      DATABASE_URL: (process.env.DATABASE_URL ?? 'postgres://scouting:dev@localhost:5433/scouting').replace(/[^/]*$/, `scouting_e2e_${port}`),
+      DATABASE_URL: main.replace(/[^/]*$/, `scouting_e2e_${port}`),
     },
     encoding: 'utf8',
   })

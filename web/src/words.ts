@@ -30,6 +30,8 @@ export const sources = {
   former_coach: t('مدرب سابق', 'A former coach'),
   match_video: t('ماتش مصوّر', 'A recorded game'),
 } as const;
+export const sourceName = (p: Pick<Player, 'information_source' | 'category'>) =>
+  p.information_source === 'player' ? t(by(p.category, sources.player, 'كلام اللاعبة'), sources.player) : sources[p.information_source];
 export const days = {
   sat: t('السبت', 'Saturday'),
   sun: t('الأحد', 'Sunday'),
@@ -219,6 +221,13 @@ export function errorText(error: unknown): string {
   if (error instanceof ApiError) return errors[error.code] ?? t('حصلت مشكلة عندنا. جرّب تاني بعد شوية.', 'Something went wrong on our side. Try again in a little while.');
   return t('حصلت مشكلة. جرّب تاني.', 'Something went wrong. Try again.');
 }
+
+/** Who ended an invitation, for the guardian. A coach's own words may hold another phone number, so they never get there. */
+export const endedBy: Partial<Record<NonNullable<Invitation['ended_by']>, string>> = {
+  coach: t('المدرب لغى الدعوة.', 'The coach cancelled the invitation.'),
+  officer: t('النادي وقّف الدعوة.', 'The club stopped the invitation.'),
+  reviewer: t('المراجع لغى الدعوة.', 'The reviewer cancelled the invitation.'),
+};
 
 /** In place of the name, once the family is out of reach. It must not guess at why. */
 export const hiddenPlayer = t('لاعب', 'A player');

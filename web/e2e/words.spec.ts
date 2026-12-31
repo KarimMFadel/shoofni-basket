@@ -1,5 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { coach, enrolCode, fingerprint, guardian2, look, officer, reviewer } from './helpers';
+import { coach, enrolCode, fingerprint, forgetCodes, guardian2, look, officer, reviewer } from './helpers';
+
+test.beforeAll(forgetCodes);
 
 // The same site in English, read from left to right. It needs nothing from the other tests.
 
@@ -70,6 +72,7 @@ test('a visitor turns the site to English and back', async ({ page }) => {
 test('a guardian in English, and the language follows the account', async ({ browser }) => {
   const page = await english(browser, guardian2);
   await expect(page.getByRole('heading', { name: 'My players' })).toBeVisible();
+  expect(await page.evaluate(async () => (await document.fonts.load('20px "Bebas Neue"', 'A')).length)).toBeGreaterThan(0);
   await lookEnglish(page, 'en-03-players');
   await page
     .getByRole('link', { name: /Open card/ })
@@ -141,7 +144,7 @@ test('a coach and a club officer in English', async ({ browser }) => {
   await club.getByRole('link', { name: 'Report a problem' }).click();
   await lookEnglish(club, 'en-14-report');
   await page.goto('/needs');
-  await expect(page.getByRole('link', { name: /Center/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Center/ }).first()).toBeVisible();
   await lookEnglish(page, 'en-08-needs');
 });
 

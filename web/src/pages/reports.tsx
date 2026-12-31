@@ -183,7 +183,9 @@ export function BlockFromInvitation() {
 export function ReportCard() {
   const { id, player } = useParams(),
     back = `/needs/${id}/players/${player}`;
-  return <ReportForm abouts={['player_card']} reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']} target={{ player_id: player }} back={back} />;
+  return (
+    <ReportForm abouts={['player_card']} reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']} target={{ player_id: player }} back={back} />
+  );
 }
 
 export function MyReports() {

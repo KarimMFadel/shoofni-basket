@@ -3,7 +3,7 @@ import { Link, useLocation, useRevalidator } from 'react-router';
 import { ApiError, type Player } from '../api';
 import { height, latinDigits, wireMonth } from '../format';
 import { t } from '../lang';
-import { by, days, errorText, governorateName, hands, positions, registrationName, sources, type Tone, type Words } from '../words';
+import { by, days, errorText, governorateName, hands, positions, registrationName, sourceName, type Tone, type Words } from '../words';
 import { Court } from './art';
 import { question, say, toast } from './ask';
 import { Icon, type IconName } from './icon';
@@ -180,10 +180,7 @@ export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, Re
   return (
     <>
       <p className="quiet">
-        {t(
-          `مصدر المعلومات: ${sources[c.information_source]}. احنا ما راجعناش الأرقام.`,
-          `Source: ${sources[c.information_source].toLowerCase()}. We have not checked the numbers.`,
-        )}
+        {t(`مصدر المعلومات: ${sourceName(c)}. احنا ما راجعناش الأرقام.`, `Source: ${sourceName(c).toLowerCase()}. We have not checked the numbers.`)}
       </p>
       <Facts
         of={[
@@ -362,7 +359,7 @@ export function Over() {
             }}
           >
             <h2 id="question">{q.title}</h2>
-            {q.body && <p>{q.body}</p>}
+            {q.body && <p className="lines">{q.body}</p>}
             {q.text && (
               <textarea
                 className="input"

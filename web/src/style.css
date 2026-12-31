@@ -859,7 +859,7 @@ progress::-moz-progress-bar {
 .line {
   padding-block: var(--space-2);
 }
-.tips {
+.sure.tips {
   display: grid;
   font-weight: 400;
 }

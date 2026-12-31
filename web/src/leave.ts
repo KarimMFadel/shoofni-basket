@@ -34,6 +34,24 @@ export async function leave(work: () => Promise<unknown>, more = false) {
   await forget(unsure ? '/login?unsure=1' : '/login');
 }
 
+let whose: string | undefined;
+
+/** Says who is signed in. A tab that still shows somebody else must not go on, or their words would be saved under the wrong account. */
+export function here(id: string) {
+  whose = id;
+  try {
+    if (localStorage.getItem('here') !== id) localStorage.setItem('here', id);
+  } catch {
+    // See leave().
+  }
+}
+
 addEventListener('storage', (event) => {
   if (event.key === 'left') void forget('/login');
+  // The clips kept here belong to the new person by now, so only this tab is emptied.
+  if (event.key === 'here' && whose && event.newValue && event.newValue !== whose) {
+    eraseDrafts();
+    uploads.stop();
+    location.replace('/');
+  }
 });

@@ -16,6 +16,7 @@ type PathsWith<M extends Method> = {
 type Answer<O> = O extends { responses: { 200: { content: { 'application/json': infer B } } } } ? B : void;
 type Options<O> = (O extends { parameters: { path: infer P } } ? { path: P } : { path?: never }) &
   (O extends { parameters: { query?: infer Q } } ? { query?: Q } : { query?: never }) &
+  (O extends { parameters: { header?: infer H } } ? { header?: H } : { header?: never }) &
   (O extends { requestBody: { content: { 'application/json': infer B } } } ? { body: Omit<B, '$schema'> } : { body?: never });
 type Args<O> = Record<string, never> extends Options<O> ? [Options<O>?] : [Options<O>];
 
@@ -32,8 +33,27 @@ export class ApiError extends Error {
 /** The server could not be reached. */
 export class Offline extends Error {}
 
+/** What is being made right now. Asking again for the same thing after a lost answer must not make it twice. */
+const making = new Map<string, string>();
+
+/** For whatever makes something new. The server gives the same key the same answer. */
+async function once<T>(what: string, body: unknown, make: (key: { 'Idempotency-Key': string }) => Promise<T>): Promise<T> {
+  const id = `${what} ${JSON.stringify(body)}`,
+    key = making.get(id) ?? crypto.randomUUID();
+  making.set(id, key);
+  try {
+    const made = await make({ 'Idempotency-Key': key });
+    making.delete(id);
+    return made;
+  } catch (error) {
+    // Without an answer, or with trouble on the server, it may have been made.
+    if (error instanceof ApiError && error.status < 500) making.delete(id);
+    throw error;
+  }
+}
+
 async function call<M extends Method, P extends PathsWith<M>>(method: M, path: P, ...options: Args<paths[P][M]>) {
-  const [{ path: ids, query, body } = {}] = options as [{ path?: object; query?: Record<string, string>; body?: unknown }?];
+  const [{ path: ids, query, body, header } = {}] = options as [{ path?: object; query?: Record<string, string>; body?: unknown; header?: object }?];
   let url: string = path;
   for (const [name, value] of Object.entries(ids ?? {})) url = url.replace(`{${name}}`, encodeURIComponent(String(value)));
   if (query) url += `?${new URLSearchParams(query)}`;
@@ -42,7 +62,7 @@ async function call<M extends Method, P extends PathsWith<M>>(method: M, path: P
   try {
     response = await fetch(url, {
       method: method.toUpperCase(),
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...header },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });
@@ -112,9 +132,9 @@ const invitation = async (answer: Promise<Schemas['Invitation']>) => (await answ
 
 export const api = {
   meta: () => call('get', '/v1/meta'),
-  /** Holds the code itself in development only. */
-  requestCode: async (phone: string) => (await call('post', '/v1/auth/code', { body: { phone } })).dev_code,
-  login: (phone: string, code: string) => call('post', '/v1/auth/login', { body: { phone, code, client: 'web' } }),
+  /** `dev_code` is the code itself, in development only. */
+  requestCode: (phone: string) => call('post', '/v1/auth/code', { body: { phone } }),
+  login: (phone: string, code: string, request_id: string) => call('post', '/v1/auth/login', { body: { phone, code, request_id, client: 'web' } }),
   logout: (everywhere: boolean) => call('post', '/v1/auth/logout', { body: { everywhere } }),
   me: () => call('get', '/v1/me'),
   setLanguage: (language: Lang) => call('put', '/v1/me/language', { body: { language } }),
@@ -130,14 +150,14 @@ export const api = {
   deletePasskey: (id: string) => call('delete', '/v1/passkeys/{id}', { path: { id } }),
 
   reports: async () => (await all(call('get', '/v1/reports'))) as MyReport[],
-  report: (body: ReportInput) => call('post', '/v1/reports', { body }),
+  report: (body: ReportInput) => once('report', body, (header) => call('post', '/v1/reports', { body, header })),
   blocks: () => all(call('get', '/v1/blocks')),
   block: (invitation_id: string, who: Block['who']) => call('post', '/v1/blocks', { body: { invitation_id, who } }),
   unblock: (id: string) => call('delete', '/v1/blocks/{id}', { path: { id } }),
 
   players: () => all(call('get', '/v1/players')),
   player: (id: string) => call('get', '/v1/players/{id}', { path: { id } }),
-  createPlayer: (body: PlayerInput) => call('post', '/v1/players', { body }),
+  createPlayer: (body: PlayerInput) => once('player', body, (header) => call('post', '/v1/players', { body, header })),
   changePlayer: (id: string, body: PlayerInput) => call('put', '/v1/players/{id}', { path: { id }, body }),
   deletePlayer: (id: string) => call('delete', '/v1/players/{id}', { path: { id } }),
   submitPlayer: (id: string) => call('post', '/v1/players/{id}/submit', { path: { id } }),
@@ -146,14 +166,15 @@ export const api = {
     call('post', '/v1/players/{id}/consents', { path: { id }, body: { kind, version, language } }),
   withdrawConsent: (id: string, kind: ConsentKind) => call('delete', '/v1/players/{id}/consents/{kind}', { path: { id, kind } }),
 
-  startVideo: (player: string, body: VideoInput) => call('post', '/v1/players/{id}/videos', { path: { id: player }, body }),
+  startVideo: (player: string, body: VideoInput) =>
+    once(`video ${player}`, body, (header) => call('post', '/v1/players/{id}/videos', { path: { id: player }, body, header })),
   upload: (id: string) => call('get', '/v1/videos/{id}/upload', { path: { id } }),
   completeVideo: (id: string) => call('post', '/v1/videos/{id}/complete', { path: { id } }),
   deleteVideo: (id: string) => call('delete', '/v1/videos/{id}', { path: { id } }),
   watchLink: async (id: string, quality: '480' | '720') => (await call('get', '/v1/videos/{id}/link', { path: { id }, query: { quality } })).url,
 
   needs: () => all(call('get', '/v1/needs')),
-  createNeed: (body: NeedInput) => call('post', '/v1/needs', { body }),
+  createNeed: (body: NeedInput) => once('need', body, (header) => call('post', '/v1/needs', { body, header })),
   closeNeed: (id: string) => call('post', '/v1/needs/{id}/close', { path: { id } }),
   candidates: async (id: string) => (await all(call('get', '/v1/needs/{id}/players', { path: { id } }))) as Candidate[],
   respond: (id: string, player_id: string, decision: Decision, note: string) =>
@@ -161,7 +182,8 @@ export const api = {
 
   invitations: async () => (await all(call('get', '/v1/invitations'))) as Invitation[],
   invitation: (id: string) => invitation(call('get', '/v1/invitations/{id}', { path: { id } })),
-  invite: (need_id: string, player_id: string, details: Details) => invitation(call('post', '/v1/invitations', { body: { need_id, player_id, ...details } })),
+  invite: (need_id: string, player_id: string, details: Details) =>
+    invitation(once('invitation', { need_id, player_id, ...details }, (header) => call('post', '/v1/invitations', { body: { need_id, player_id, ...details }, header }))),
   changeInvitation: (id: string, body: Details) => invitation(call('put', '/v1/invitations/{id}/details', { path: { id }, body })),
   clubDecision: (i: Invitation, approve: boolean, reason = '') =>
     invitation(call('post', '/v1/invitations/{id}/club-decision', { path: { id: i.id }, body: { revision: i.revision, approve, reason } })),
@@ -199,10 +221,11 @@ export const api = {
   history: (id: string) => all(call('get', '/v1/review/history/{id}', { path: { id } })),
 };
 
-export const live = (i: Invitation) => ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state);
+/** Still going: nobody ended it, and its time has not passed. */
+export const live = (i: Invitation) => !i.over && ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state);
 
 /** Whether the next step belongs to the signed-in person. */
-export const waitsForMe = (i: Invitation) => (i.state === 'awaiting_club' && i.as === 'officer') || (i.state === 'awaiting_guardian' && i.as === 'guardian');
+export const waitsForMe = (i: Invitation) => live(i) && ((i.state === 'awaiting_club' && i.as === 'officer') || (i.state === 'awaiting_guardian' && i.as === 'guardian'));
 
 /** The yes that counts right now, if there is one. */
 export const consentOf = (p: Player, kind: ConsentKind): Consent | undefined =>

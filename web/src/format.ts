@@ -87,6 +87,11 @@ export function phoneToWire(typed: string) {
 export function safeNext(next: string | null) {
   const here = 'https://here.invalid';
   // The browser's own rules, because it drops some characters and turns \ into /.
-  const url = next?.startsWith('/') && URL.canParse(next, here) ? new URL(next, here) : undefined;
-  return url?.origin === here && !url.pathname.startsWith('//') ? url.pathname + url.search + url.hash : '/';
+  try {
+    const url = new URL(next?.startsWith('/') ? next : '/', here);
+    if (url.origin === here && !url.pathname.startsWith('//')) return url.pathname + url.search + url.hash;
+  } catch {
+    // Not an address at all.
+  }
+  return '/';
 }

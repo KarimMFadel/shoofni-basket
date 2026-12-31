@@ -185,10 +185,15 @@ export const uploads = {
     await clips.remove(video);
   },
 
-  async cancelAll() {
+  /** Only in this tab. What is kept stays. */
+  stop() {
     for (const control of running.values()) control.abort();
     running.clear();
     states.set({});
+  },
+
+  async cancelAll() {
+    uploads.stop();
     await clips.clear();
   },
 };

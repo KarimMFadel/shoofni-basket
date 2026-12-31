@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLoaderData, useRevalidator, useSearchParams } from 'react-router';
-import { api, type Notice } from '../api';
+import { api, ApiError, type Notice } from '../api';
 import { digits, dayAndTime, phoneToWire, safeNext, shortDate } from '../format';
 import { lang, setLang, t } from '../lang';
 import { mode, setMode } from '../mode';
@@ -13,7 +13,7 @@ import { Act, Box, Empty, Facts, Field, Form, Line, Note, Phone, Pick, Submit, T
 import { errorText, mandateKinds, modes, notices } from '../words';
 import { siteName } from '../name';
 
-const nothingSent = { phone: '', sentTo: undefined as string | undefined, devCode: undefined as string | undefined, at: 0 };
+const nothingSent = { phone: '', sentTo: undefined as string | undefined, request: '', devCode: undefined as string | undefined, at: 0 };
 
 export function Login() {
   const { me } = useSession(),
@@ -25,6 +25,7 @@ export function Login() {
   const [phone, setPhone] = useState(kept.phone),
     [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState(kept.sentTo),
+    [request, setRequest] = useState(kept.request),
     [devCode, setDevCode] = useState(kept.devCode);
   const [problem, setProblem] = useState('');
 
@@ -34,14 +35,20 @@ export function Login() {
     const wire = phoneToWire(phone);
     setProblem(wire ? '' : t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678'));
     if (!wire) return;
-    const dev = await api.requestCode(wire);
-    keepDraft('login', nothingSent, { phone, sentTo: wire, devCode: dev, at: Date.now() });
+    const { dev_code: dev, request_id } = await api.requestCode(wire);
+    keepDraft('login', nothingSent, { phone, sentTo: wire, request: request_id, devCode: dev, at: Date.now() });
     setDevCode(dev);
+    setRequest(request_id);
     setSentTo(wire);
     setCode('');
   }
   async function enter() {
-    await api.login(sentTo!, code);
+    try {
+      await api.login(sentTo!, code, request);
+    } catch (error) {
+      // The answer to an earlier try may have been lost, and a code works once.
+      if (!(error instanceof ApiError && error.code === 'wrong_code' && (await api.me().catch(() => null)))) throw error;
+    }
     keepDraft('login', nothingSent, nothingSent);
     await revalidate();
   }
@@ -183,10 +190,15 @@ export function Account() {
                           'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
                           "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards of yours are deleted too. This can't be undone.",
                         )
-                      : t(
-                          'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                          "We'll delete your account, and you can't do your work here any more. Any player cards of yours are deleted too. This can't be undone.",
-                        ),
+                      : me.mandates?.some((m) => m.kind === 'officer')
+                        ? t(
+                            'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                            "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards of yours are deleted too. This can't be undone.",
+                          )
+                        : t(
+                            'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                            "We'll delete your account, and you can't do your work here any more. Any player cards of yours are deleted too. This can't be undone.",
+                          ),
                   t('امسح كل حاجة', 'Delete everything'),
                 );
                 if (yes) await leave(api.deleteMe, true);

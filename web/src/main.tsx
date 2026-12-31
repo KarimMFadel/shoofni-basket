@@ -14,7 +14,12 @@ import './mode';
 // only when the server answers: without a connection the browser would replace
 // the site with its own error page.
 window.addEventListener('vite:preloadError', () => {
-  const last = Number(sessionStorage.getItem('reloaded'));
+  let last: number;
+  try {
+    last = Number(sessionStorage.getItem('reloaded'));
+  } catch {
+    return; // Nothing would remember it, so it could go on for ever.
+  }
   if (Date.now() - last < 60_000) return;
   api.meta().then(
     () => {
