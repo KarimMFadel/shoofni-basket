@@ -28,9 +28,11 @@
 
 ## Mobile
 
-- The interface is Egyptian Arabic, right to left, with Arabic digits. The website also
-  has an English version (`digits()` in `web/src/format.ts` follows the language).
-  All words for values and errors of the API are in `lib/data/labels.dart`.
+- Egyptian Arabic, right to left with Arabic digits, is the default; English turns the page left
+  to right. Every text a person sees is `t('عربي', 'English')` from `lib/data/language.dart`, and every
+  number goes through `digits()`. All words for values and errors of the API are in `lib/data/labels.dart`.
+- Never put such a text in a `const` or a `static final`: it would keep the old language.
+- Journey tests run in both languages (`inBoth`), and fail if an English screen shows Arabic.
 - `lib/data/api.dart` is written by hand, not generated: generated clients fail
   on fields and values they don't know, which would break installed apps each
   time the backend grows. `test/contract_test.dart` compares it with
