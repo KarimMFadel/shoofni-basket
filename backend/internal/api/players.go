@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
 	_ "time/tzdata" // the small server image has no time zones
 	"uuid"
@@ -42,6 +43,7 @@ type PlayerInput struct {
 type Player struct {
 	ID uuid.UUID `json:"id"`
 	PlayerInput
+	Revision   int32     `json:"revision" doc:"Goes up with every edit. The reviewer sends back the one they read"`
 	Status     string    `json:"status" enum:"draft,in_review,published,rejected"`
 	ReviewNote string    `json:"review_note"`
 	Synthetic  bool      `json:"synthetic" doc:"Made-up player. Always true for now"`
@@ -66,7 +68,13 @@ type ConsentText struct {
 	ValidDays int32  `json:"valid_days"`
 }
 
-type NewPlayerRequest struct{ Body PlayerInput }
+type NewPlayerRequest struct {
+	Once
+	Body PlayerInput
+}
+
+// maxPlayers keeps one account from filling the reviewer's queue.
+const maxPlayers = 10
 
 type ChangePlayerRequest struct {
 	ByID
@@ -151,13 +159,37 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 	}
 	var p db.Player
 	err = s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		// The lock keeps the count right, and waits for an account that is being erased.
+		if _, err := q.LockUser(ctx, me.ID); errors.Is(err, pgx.ErrNoRows) {
+			return errSignedOut
+		} else if err != nil {
+			return err
+		}
+		earlier, err := in.made(ctx, q, me.ID, "player")
+		if err != nil {
+			return err
+		}
+		if earlier != nil {
+			p, err = q.PlayerOfGuardian(ctx, db.PlayerOfGuardianParams{ID: *earlier, GuardianID: me.ID})
+			return err
+		}
+		mine, err := q.LockPlayersOfGuardian(ctx, me.ID)
+		if err != nil {
+			return err
+		}
+		if len(mine) >= maxPlayers {
+			return conflict("too_many_players", "this account has the most players it can have")
+		}
 		p, err = q.InsertPlayer(ctx, db.InsertPlayerParams{
 			GuardianID: me.ID, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
 			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return in.keep(ctx, q, me.ID, "player", p.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -222,7 +254,7 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 	}
 	return out(Player{
 		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout)},
-		Status: p.Status, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
+		Revision: p.Revision, Status: p.Status, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
 		Consents: each(consents, showConsent),
 		Videos:   each(videos, showVideo),
 	}), nil
@@ -257,7 +289,10 @@ func (s *Server) erasePlayer(ctx context.Context, tx pgx.Tx, q *db.Queries, p db
 	if err := s.endConsent(ctx, tx, q, p, "show_profile"); err != nil {
 		return err
 	}
-	_, err := q.DeletePlayer(ctx, db.DeletePlayerParams{ID: p.ID, GuardianID: p.GuardianID})
+	if _, err := q.DeletePlayer(ctx, db.DeletePlayerParams{ID: p.ID, GuardianID: p.GuardianID}); err != nil {
+		return err
+	}
+	_, err := s.jobs.InsertTx(ctx, tx, jobs.EraseFiles{Prefix: jobs.PlayerPrefix(p.ID)}, nil)
 	return err
 }
 
@@ -331,11 +366,16 @@ func (s *Server) endConsent(ctx context.Context, tx pgx.Tx, q *db.Queries, p db.
 	if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: p.ID, Status: "draft", FromStatus: []string{"in_review", "published"}}); err != nil {
 		return err
 	}
-	if err := q.DeleteVideosOfPlayer(ctx, p.ID); err != nil {
+	videos, err := q.DeleteVideosOfPlayer(ctx, p.ID)
+	if err != nil {
 		return err
 	}
-	if _, err := s.jobs.InsertTx(ctx, tx, jobs.EraseFiles{Prefix: jobs.PlayerPrefix(p.ID)}, nil); err != nil {
-		return err
+	// One by one, not the player's whole folder: an erasure that is tried again
+	// late must not touch clips added after a new yes.
+	for _, v := range videos {
+		if _, err := s.jobs.InsertTx(ctx, tx, jobs.EraseFiles{Prefix: jobs.VideoPrefix(p.ID, v)}, nil); err != nil {
+			return err
+		}
 	}
-	return jobs.RecheckInvitations(ctx, q)
+	return jobs.RecheckInvitations(ctx, q, &p.ID)
 }

@@ -89,6 +89,9 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 	s.reviewRoutes()
 	s.passkeyRoutes()
 	s.reportRoutes()
+	s.sayOrNull("Invitation", "details", "confirmed_by", "player")
+	s.sayOrNull("Candidate", "response")
+	s.sayOrNull("Report", "reported", "invitation")
 
 	// The website signs in with a cookie, so block changes sent from other sites.
 	s.mux = http.NewCrossOriginProtection().Handler(secureHeaders(mux))
@@ -100,6 +103,15 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 		mux.Handle("GET /", site)
 	}
 	return s, nil
+}
+
+// sayOrNull adds "or null" to fields that hold a named type. huma can't say it.
+func (s *Server) sayOrNull(name string, fields ...string) {
+	properties := s.api.OpenAPI().Components.Schemas.Map()[name].Properties
+	for _, f := range fields {
+		p := properties[f]
+		properties[f] = &huma.Schema{Description: p.Description, AnyOf: []*huma.Schema{{Ref: p.Ref}, {Type: "null"}}}
+	}
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
@@ -168,6 +180,7 @@ func handle[I, O any](s *Server, who access, tag, id, method, path, summary stri
 type userKey struct{}
 type tokenKey struct{}
 type secondStepKey struct{}
+type addressKey struct{}
 
 // actsAsReviewer is false until the second step, so test this and not me.IsReviewer.
 func actsAsReviewer(ctx context.Context, me db.User) bool {
@@ -183,9 +196,13 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		s.deny(ctx, fail(http.StatusForbidden, "forbidden", "not allowed"))
 		return
 	}
-	if ctx.Operation().OperationID == "request-code" && !s.codes.allow(callerAddress(ctx, s.cfg.BehindProxy), time.Now()) {
-		s.deny(ctx, fail(http.StatusTooManyRequests, "too_many_codes", "wait 15 minutes before asking for another code"))
-		return
+	if ctx.Operation().OperationID == "request-code" {
+		address := callerAddress(ctx, s.cfg.BehindProxy)
+		if !s.codes.allow(address, time.Now()) {
+			s.deny(ctx, errTooManyCodes)
+			return
+		}
+		ctx = huma.WithValue(ctx, addressKey{}, address)
 	}
 	if who == public {
 		next(ctx)
@@ -202,7 +219,7 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 	me := session.User
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		s.deny(ctx, fail(http.StatusUnauthorized, "signed_out", "sign in again"))
+		s.deny(ctx, errSignedOut)
 		return
 	case err != nil:
 		s.log.ErrorContext(ctx.Context(), "session lookup failed", "error", err)
@@ -212,7 +229,7 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		s.deny(ctx, fail(http.StatusForbidden, "forbidden", "not allowed"))
 		return
 	case who == reviewer && !session.SecondStep:
-		s.deny(ctx, fail(http.StatusForbidden, "second_step_needed", "use your passkey first"))
+		s.deny(ctx, errSecondStep)
 		return
 	}
 	ctx = huma.WithValue(huma.WithValue(ctx, userKey{}, me), tokenKey{}, hash[:])
@@ -239,7 +256,12 @@ func fail(status int, code, detail string) *Problem {
 	return &Problem{ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: detail}, Code: code}
 }
 
-var errNotFound = fail(http.StatusNotFound, "not_found", "not found")
+var (
+	errNotFound     = fail(http.StatusNotFound, "not_found", "not found")
+	errSignedOut    = fail(http.StatusUnauthorized, "signed_out", "sign in again")
+	errSecondStep   = fail(http.StatusForbidden, "second_step_needed", "use your passkey first")
+	errTooManyCodes = fail(http.StatusTooManyRequests, "too_many_codes", "wait 15 minutes before asking for another code")
+)
 
 func conflict(code, detail string) *Problem { return fail(http.StatusConflict, code, detail) }
 

@@ -105,7 +105,7 @@ func (q *Queries) CountOpenReportsBy(ctx context.Context, reporterID uuid.UUID) 
 }
 
 const countOpenReportsFor = `-- name: CountOpenReportsFor :one
-SELECT count(*)::int FROM reports WHERE closed_at IS NULL AND about_id IS DISTINCT FROM $1::uuid
+SELECT count(*)::int FROM reports WHERE closed_at IS NULL AND NOT $1::uuid = ANY(involved)
 `
 
 func (q *Queries) CountOpenReportsFor(ctx context.Context, reviewerID uuid.UUID) (int32, error) {
@@ -152,10 +152,10 @@ func (q *Queries) ForgetReportNotes(ctx context.Context, reporterID uuid.UUID) e
 }
 
 const insertReport = `-- name: InsertReport :one
-INSERT INTO reports (reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation)
+INSERT INTO reports (reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, involved)
 VALUES ($1, $2, $3, coalesce((SELECT name FROM users WHERE id = $3), ''),
-        $4, $5, $6, $7, $8)
-RETURNING id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note
+        $4, $5, $6, $7, $8, $9)
+RETURNING id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note, involved
 `
 
 type InsertReportParams struct {
@@ -167,6 +167,7 @@ type InsertReportParams struct {
 	PlayerID     *uuid.UUID
 	InvitationID *uuid.UUID
 	Invitation   []byte
+	Involved     []uuid.UUID
 }
 
 func (q *Queries) InsertReport(ctx context.Context, arg InsertReportParams) (Report, error) {
@@ -179,6 +180,7 @@ func (q *Queries) InsertReport(ctx context.Context, arg InsertReportParams) (Rep
 		arg.PlayerID,
 		arg.InvitationID,
 		arg.Invitation,
+		arg.Involved,
 	)
 	var i Report
 	err := row.Scan(
@@ -197,12 +199,13 @@ func (q *Queries) InsertReport(ctx context.Context, arg InsertReportParams) (Rep
 		&i.ClosedBy,
 		&i.Outcome,
 		&i.OutcomeNote,
+		&i.Involved,
 	)
 	return i, err
 }
 
 const lockReport = `-- name: LockReport :one
-SELECT id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note FROM reports WHERE id = $1 FOR UPDATE
+SELECT id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note, involved FROM reports WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockReport(ctx context.Context, id uuid.UUID) (Report, error) {
@@ -224,27 +227,64 @@ func (q *Queries) LockReport(ctx context.Context, id uuid.UUID) (Report, error) 
 		&i.ClosedBy,
 		&i.Outcome,
 		&i.OutcomeNote,
+		&i.Involved,
 	)
 	return i, err
 }
 
-const notifyReviewers = `-- name: NotifyReviewers :exec
+const notifyReviewers = `-- name: NotifyReviewers :execrows
 INSERT INTO notifications (user_id, kind)
-SELECT id, $1::text FROM users WHERE is_reviewer AND suspended_at IS NULL AND id IS DISTINCT FROM $2::uuid
+SELECT id, $1::text FROM users WHERE is_reviewer AND suspended_at IS NULL AND NOT id = ANY($2::uuid[])
 `
 
 type NotifyReviewersParams struct {
-	Kind     string
-	ExceptID *uuid.UUID
+	Kind      string
+	ExceptIds []uuid.UUID
 }
 
-func (q *Queries) NotifyReviewers(ctx context.Context, arg NotifyReviewersParams) error {
-	_, err := q.db.Exec(ctx, notifyReviewers, arg.Kind, arg.ExceptID)
-	return err
+func (q *Queries) NotifyReviewers(ctx context.Context, arg NotifyReviewersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, notifyReviewers, arg.Kind, arg.ExceptIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reportBy = `-- name: ReportBy :one
+SELECT id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note, involved FROM reports WHERE id = $1 AND reporter_id = $2
+`
+
+type ReportByParams struct {
+	ID         uuid.UUID
+	ReporterID uuid.UUID
+}
+
+func (q *Queries) ReportBy(ctx context.Context, arg ReportByParams) (Report, error) {
+	row := q.db.QueryRow(ctx, reportBy, arg.ID, arg.ReporterID)
+	var i Report
+	err := row.Scan(
+		&i.ID,
+		&i.ReporterID,
+		&i.About,
+		&i.AboutID,
+		&i.AboutName,
+		&i.Reason,
+		&i.Note,
+		&i.PlayerID,
+		&i.InvitationID,
+		&i.Invitation,
+		&i.CreatedAt,
+		&i.ClosedAt,
+		&i.ClosedBy,
+		&i.Outcome,
+		&i.OutcomeNote,
+		&i.Involved,
+	)
+	return i, err
 }
 
 const reportsBy = `-- name: ReportsBy :many
-SELECT id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note FROM reports WHERE reporter_id = $1 ORDER BY id DESC LIMIT 100
+SELECT id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note, involved FROM reports WHERE reporter_id = $1 ORDER BY id DESC LIMIT 100
 `
 
 func (q *Queries) ReportsBy(ctx context.Context, reporterID uuid.UUID) ([]Report, error) {
@@ -272,6 +312,7 @@ func (q *Queries) ReportsBy(ctx context.Context, reporterID uuid.UUID) ([]Report
 			&i.ClosedBy,
 			&i.Outcome,
 			&i.OutcomeNote,
+			&i.Involved,
 		); err != nil {
 			return nil, err
 		}
@@ -284,11 +325,11 @@ func (q *Queries) ReportsBy(ctx context.Context, reporterID uuid.UUID) ([]Report
 }
 
 const reportsForReviewer = `-- name: ReportsForReviewer :many
-SELECT id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note FROM reports WHERE about_id IS DISTINCT FROM $1::uuid
+SELECT id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note, involved FROM reports WHERE NOT $1::uuid = ANY(involved)
 ORDER BY closed_at IS NOT NULL, id DESC LIMIT 200
 `
 
-// A reviewer never sees a report about themselves; another reviewer has to handle it.
+// A reviewer never sees a report they are part of; another reviewer has to handle it.
 func (q *Queries) ReportsForReviewer(ctx context.Context, reviewerID uuid.UUID) ([]Report, error) {
 	rows, err := q.db.Query(ctx, reportsForReviewer, reviewerID)
 	if err != nil {
@@ -314,6 +355,7 @@ func (q *Queries) ReportsForReviewer(ctx context.Context, reviewerID uuid.UUID) 
 			&i.ClosedBy,
 			&i.Outcome,
 			&i.OutcomeNote,
+			&i.Involved,
 		); err != nil {
 			return nil, err
 		}

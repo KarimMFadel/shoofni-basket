@@ -10,20 +10,24 @@ RETURNING *;
 UPDATE players SET first_name = $3, birth_date = $4, category = $5, position = $6, second_position = $7,
     height_cm = $8, height_measured_on = $9, dominant_hand = $10, experience = $11, registration = $12,
     governorate = $13, travel = $14, training_days = $15, strengths = $16, improving = $17, stats = $18,
-    source = $19, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END, updated_at = now()
+    source = $19, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END,
+    revision = revision + 1, updated_at = now()
 WHERE id = $1 AND guardian_id = $2 RETURNING *;
 
 -- name: PlayersOfGuardian :many
 SELECT * FROM players WHERE guardian_id = $1 ORDER BY id;
 
+-- name: LockPlayersOfGuardian :many
+SELECT id FROM players WHERE guardian_id = $1 ORDER BY id FOR NO KEY UPDATE;
+
 -- name: PlayerOfGuardian :one
 SELECT * FROM players WHERE id = $1 AND guardian_id = $2;
 
 -- name: LockPlayerOfGuardian :one
-SELECT * FROM players WHERE id = $1 AND guardian_id = $2 FOR UPDATE;
+SELECT * FROM players WHERE id = $1 AND guardian_id = $2 FOR NO KEY UPDATE;
 
 -- name: LockPlayer :one
-SELECT * FROM players WHERE id = $1 FOR UPDATE;
+SELECT * FROM players WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: Player :one
 SELECT * FROM players WHERE id = $1;
@@ -79,7 +83,7 @@ SELECT * FROM videos WHERE id = $1;
 SELECT v.* FROM videos v JOIN players p ON p.id = v.player_id WHERE v.id = $1 AND p.guardian_id = $2;
 
 -- name: SetVideoStatus :execrows
-UPDATE videos SET status = @status, failure = @failure WHERE id = @id AND status = @from_status;
+UPDATE videos SET status = @status, failure = @failure WHERE id = @id AND status = ANY(@from_status::text[]);
 
 -- name: FinishVideo :execrows
 UPDATE videos SET status = 'in_review', duration_ms = @duration_ms WHERE id = @id AND status = 'processing';
@@ -87,8 +91,8 @@ UPDATE videos SET status = 'in_review', duration_ms = @duration_ms WHERE id = @i
 -- name: DeleteVideo :execrows
 DELETE FROM videos WHERE id = $1;
 
--- name: DeleteVideosOfPlayer :exec
-DELETE FROM videos WHERE player_id = $1;
+-- name: DeleteVideosOfPlayer :many
+DELETE FROM videos WHERE player_id = $1 RETURNING id;
 
 -- name: VideosInReview :many
 SELECT sqlc.embed(v), p.first_name, p.birth_date FROM videos v JOIN players p ON p.id = v.player_id
@@ -96,6 +100,18 @@ WHERE v.status = 'in_review' ORDER BY v.id LIMIT 100;
 
 -- name: AbandonedUploads :many
 SELECT * FROM videos WHERE status = 'uploading' AND created_at < now() - interval '24 hours' LIMIT 100;
+
+-- name: ProcessingVideos :many
+SELECT id, player_id FROM videos WHERE status = 'processing' AND created_at < now() - interval '1 hour' LIMIT 100;
+
+-- name: InsertVideoLink :exec
+INSERT INTO video_links (viewer_id, video_id, player_id) VALUES ($1, $2, $3);
+
+-- name: VideoLinksFor :many
+SELECT * FROM video_links WHERE @id::uuid IN (viewer_id, video_id, player_id) ORDER BY id DESC LIMIT 200;
+
+-- name: DeleteOldVideoLinks :exec
+DELETE FROM video_links WHERE at < now() - make_interval(days => @days::int);
 
 -- name: CoachMayWatch :one
 SELECT EXISTS (

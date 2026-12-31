@@ -1,4 +1,4 @@
-// Command scouting runs the backend: scouting serve | migrate | seed | openapi | enrol PHONE
+// Command scouting runs the backend: scouting serve | migrate | seed | openapi | enrol PHONE | reviewer PHONE NAME
 package main
 
 import (
@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -85,6 +87,15 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 		}
 		fmt.Printf("Code for adding a passkey, good for one hour: %s\n", code)
 		return nil
+	case "reviewer":
+		if len(os.Args) != 4 {
+			return errors.New("usage: scouting reviewer +201234567890 'the name'")
+		}
+		if err := api.NewReviewer(ctx, pool, os.Args[2], os.Args[3]); err != nil {
+			return err
+		}
+		fmt.Println("Reviewer added. Now run: scouting enrol " + os.Args[2])
+		return nil
 	case "serve":
 		return serve(ctx, log, cfg, pool)
 	}
@@ -94,6 +105,20 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.Pool) error {
 	if !cfg.Dev {
 		return errors.New("there is no SMS or WhatsApp sender yet, so only APP_ENV=dev can run")
+	}
+	for _, program := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(program); err != nil {
+			return fmt.Errorf("clips can't be prepared without FFmpeg: %w", err)
+		}
+	}
+	if behind, err := db.Behind(ctx, pool); err != nil {
+		return err
+	} else if behind {
+		return errors.New("the database is older than this program: run `scouting migrate` first")
+	}
+	workDir := env("WORK_DIR", filepath.Join(os.TempDir(), "scouting-clips"))
+	if err := jobs.EmptyWorkDir(workDir); err != nil {
+		return err
 	}
 	public, err := url.Parse(env("S3_PUBLIC_ENDPOINT", os.Getenv("S3_ENDPOINT")))
 	if err != nil || public.Host == "" {
@@ -108,7 +133,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	if err := store.EnsureBucket(ctx, cfg.WebOrigins...); err != nil {
 		return fmt.Errorf("storage: %w", err)
 	}
-	work, err := jobs.New(jobs.Deps{Pool: pool, Store: store, Log: log, MaxPlayerTime: time.Duration(cfg.MaxPlayerSeconds) * time.Second})
+	work, err := jobs.New(jobs.Deps{
+		Pool: pool, Store: store, Log: log, MaxPlayerTime: time.Duration(cfg.MaxPlayerSeconds) * time.Second, WorkDir: workDir,
+		// A year is a placeholder. Karim and the lawyer decide.
+		KeepLinksDays: number("KEEP_LINKS_DAYS", 365),
+	})
 	if err != nil {
 		return err
 	}
@@ -131,9 +160,17 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	case err = <-failed:
 	case <-ctx.Done():
 	}
-	end, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	end, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return errors.Join(err, srv.Shutdown(end), work.Stop(end))
+	err = errors.Join(err, srv.Shutdown(end))
+	if work.Stop(end) == nil {
+		return err
+	}
+	// A clip takes longer than we can wait. Stop it, which also removes its
+	// files from this computer; it starts again with the server.
+	end, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return errors.Join(err, work.StopAndCancel(end))
 }
 
 // logSender stands in for SMS during development.

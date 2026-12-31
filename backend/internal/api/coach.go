@@ -50,7 +50,10 @@ type Response struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type NewNeedRequest struct{ Body NeedInput }
+type NewNeedRequest struct {
+	Once
+	Body NeedInput
+}
 
 type RespondRequest struct {
 	ByID
@@ -94,12 +97,22 @@ func (s *Server) createNeed(ctx context.Context, me db.User, in *NewNeedRequest)
 		if err := requireMandate(ctx, q, me.ID, b.ClubID, "coach"); err != nil {
 			return err
 		}
-		var err error
+		earlier, err := in.made(ctx, q, me.ID, "need")
+		if err != nil {
+			return err
+		}
+		if earlier != nil {
+			n, err = q.NeedOfCoach(ctx, db.NeedOfCoachParams{ID: *earlier, CoachID: me.ID})
+			return err
+		}
 		n, err = q.InsertNeed(ctx, db.InsertNeedParams{
 			CoachID: me.ID, ClubID: b.ClubID, Category: b.Category, Position: b.Position, MinAge: b.MinAge, MaxAge: b.MaxAge,
 			MinHeightCm: b.MinHeightCm, Note: b.Note, ReplyBy: time.Now().Add(time.Duration(s.cfg.ReplyHours) * time.Hour),
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return in.keep(ctx, q, me.ID, "need", n.ID)
 	})
 	if err != nil {
 		return nil, err

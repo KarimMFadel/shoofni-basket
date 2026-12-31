@@ -7,7 +7,7 @@ import { askText } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { Act, Box, Check, Empty, Facts, Field, Form, Go, Note, Phone, showFirstProblem, Submit, Tag, Way } from '../ui/parts';
-import { endReasonText, invitationStates, invitationTones, positions, type Tone } from '../words';
+import { hiddenPlayer, endReasonText, invitationStates, invitationTones, positions, type Tone } from '../words';
 
 const positionName = (key: string) => (positions as Record<string, string>)[key];
 const State = ({ of }: { of: Invitation }) => <Tag tone={invitationTones[of.state]}>{invitationStates[of.state]}</Tag>;
@@ -44,13 +44,12 @@ export function Invitations() {
                   <Link key={i.id} to={`/invitations/${i.id}`} className="box">
                     <div className="stack tight">
                       <div className="wrap spread">
-                        <h3>{i.player.first_name}</h3>
+                        <h3>{i.player?.first_name ?? hiddenPlayer}</h3>
                         <State of={i} />
                       </div>
                       <p>{i.details ? <b>{dayAndTime(i.details.starts_at)}</b> : t('الميعاد لسه بيتأكد', 'The time is still being confirmed')}</p>
                       <p className="quiet">
-                        {positionName(i.player.position)}
-                        {t('،', ',')} {i.club.name}
+                        {i.player && positionName(i.player.position) + t('،', ',')} {i.club.name}
                       </p>
                     </div>
                   </Link>
@@ -97,9 +96,13 @@ export function InvitationPage() {
       title={t('دعوة لتمرينة', 'Invitation to a tryout')}
       short={t('دعوة لتمرينة', 'Invitation')}
       back="/invitations"
-      lead={[i.player.first_name, positionName(i.player.position), years(i.player.age), i.player.height_cm && height(i.player.height_cm)]
-        .filter(Boolean)
-        .join(t('، ', ', '))}
+      lead={
+        i.player
+          ? [i.player.first_name, positionName(i.player.position), years(i.player.age), i.player.height_cm && height(i.player.height_cm)]
+              .filter(Boolean)
+              .join(t('، ', ', '))
+          : hiddenPlayer
+      }
       end={<State of={i} />}
       side={
         <>
@@ -155,7 +158,7 @@ export function InvitationPage() {
             )}
             <div className="pair">
               <Act look="main" does={() => step(() => (guardian ? api.guardianDecision(i, true, { share_phone: sharePhone }) : api.clubDecision(i, true)))}>
-                {guardian ? t(`موافق إن ${i.player.first_name} يروح`, `Yes, ${i.player.first_name} can go`) : t('أكد الدعوة عن النادي', 'Confirm for the club')}
+                {guardian ? t(`موافق إن ${i.player?.first_name} يروح`, `Yes, ${i.player?.first_name} can go`) : t('أكد الدعوة عن النادي', 'Confirm for the club')}
               </Act>
               <Act
                 does={() =>
@@ -212,7 +215,7 @@ export function InvitationPage() {
       <section className="box">
         <h2 className="quiet">
           {guardian
-            ? t(`${i.club.name} عايز يشوف ${i.player.first_name}`, `${i.club.name} would like to see ${i.player.first_name}`)
+            ? t(`${i.club.name} عايز يشوف ${i.player?.first_name}`, `${i.club.name} would like to see ${i.player?.first_name}`)
             : t(`تمرينة في ${i.club.name}`, `Tryout at ${i.club.name}`)}
         </h2>
         {d ? (

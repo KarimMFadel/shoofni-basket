@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,19 +15,33 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"scouting/internal/db"
 )
 
 // ProcessVideo checks an uploaded clip and makes the two copies people watch.
 type ProcessVideo struct {
-	VideoID uuid.UUID `json:"video_id"`
+	PlayerID uuid.UUID `json:"player_id"` // to find the files when the clip's row is gone
+	VideoID  uuid.UUID `json:"video_id"`
 }
 
 func (ProcessVideo) Kind() string { return "process_video" }
 
+const videoTimeLimit = 15 * time.Minute
+
+// Trouble that is ours, such as storage being down, is tried again for about
+// three weeks. A clip that FFmpeg can't finish gets clipTries.
+const clipTries = 5
+
 func (ProcessVideo) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: videoQueue, MaxAttempts: 3}
+	return river.InsertOpts{
+		Queue: videoQueue, MaxAttempts: 25,
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{ // one at a time for each clip
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
+			rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+		}},
+	}
 }
 
 type processVideo struct {
@@ -34,44 +49,56 @@ type processVideo struct {
 	Deps
 }
 
-func (w *processVideo) Timeout(*river.Job[ProcessVideo]) time.Duration { return 15 * time.Minute }
+func (w *processVideo) Timeout(*river.Job[ProcessVideo]) time.Duration { return videoTimeLimit }
+
+func (w *processVideo) NextRetry(job *river.Job[ProcessVideo]) time.Time {
+	return time.Now().Add(waitAfter(job.Attempt))
+}
 
 // rejected is a problem with the clip itself, so trying again can't help.
 type rejected string
 
 func (r rejected) Error() string { return string(r) }
 
+// ffmpegFailed is most likely the clip's fault, but the server may have been short of memory.
+type ffmpegFailed struct{ error }
+
 func (w *processVideo) Work(ctx context.Context, job *river.Job[ProcessVideo]) error {
-	q := db.New(w.Pool)
-	v, err := q.Video(ctx, job.Args.VideoID)
+	v, err := db.New(w.Pool).Video(ctx, job.Args.VideoID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil // deleted meanwhile, and its files with it
+		// Deleted meanwhile. An earlier try may have stored a copy after its files were erased.
+		return w.Store.DeletePrefix(ctx, VideoPrefix(job.Args.PlayerID, job.Args.VideoID))
 	}
 	if err != nil {
 		return err
 	}
-	original := OriginalKey(v.PlayerID, v.ID)
 	if v.Status != "processing" {
-		return w.Store.DeletePrefix(ctx, original) // finished before, only this step was left
+		return nil
 	}
 
 	err = w.process(ctx, v)
-	reason, final := errors.AsType[rejected](err)
-	if err != nil && !final {
-		if job.Attempt < job.MaxAttempts {
-			return err
-		}
-		w.Log.Error("video could not be processed", "video", v.ID, "error", err)
-		reason = "processing_error"
+	if err == nil {
+		return nil
 	}
-	if err != nil {
+	if reason, ok := errors.AsType[rejected](err); ok {
 		return w.fail(ctx, v, string(reason))
 	}
-	return w.Store.DeletePrefix(ctx, original)
+	if ctx.Err() == context.Canceled {
+		return river.JobSnooze(0) // the server is stopping; this try doesn't count
+	}
+	tries := job.MaxAttempts
+	if _, ok := errors.AsType[ffmpegFailed](err); ok || ctx.Err() == context.DeadlineExceeded {
+		tries = clipTries
+	}
+	if job.Attempt < tries {
+		return err
+	}
+	w.Log.Error("video could not be processed", "video", v.ID, "error", err)
+	return w.fail(ctx, v, "processing_error")
 }
 
 func (w *processVideo) process(ctx context.Context, v db.Video) error {
-	dir, err := os.MkdirTemp("", "video-")
+	dir, err := os.MkdirTemp(w.WorkDir, workPrefix)
 	if err != nil {
 		return err
 	}
@@ -87,7 +114,15 @@ func (w *processVideo) process(ctx context.Context, v db.Video) error {
 	if err := w.fits(ctx, db.New(w.Pool), v, length); err != nil {
 		return err
 	}
-	if err := prepare(ctx, dir, source); err != nil {
+	// The file can lie about its length. So FFmpeg stops a little past the limit,
+	// and what counts is the length of the finished copy.
+	if err := prepare(ctx, dir, source, w.MaxPlayerTime+3*time.Second); err != nil {
+		return err
+	}
+	if length, err = measure(ctx, filepath.Join(dir, "720.mp4")); err != nil {
+		return err
+	}
+	if err := w.fits(ctx, db.New(w.Pool), v, length); err != nil {
 		return err
 	}
 	for _, height := range []string{"720", "480"} {
@@ -105,11 +140,14 @@ func (w *processVideo) process(ctx context.Context, v db.Video) error {
 			return err
 		}
 		n, err := q.FinishVideo(ctx, db.FinishVideoParams{ID: v.ID, DurationMs: int32(length.Milliseconds())})
-		if err != nil || n == 1 {
+		if err != nil {
 			return err
 		}
-		// Deleted while we worked: remove the copies we just uploaded.
-		_, err = river.ClientFromContext[pgx.Tx](ctx).InsertTx(ctx, tx, EraseFiles{Prefix: VideoPrefix(v.PlayerID, v.ID)}, nil)
+		erase := OriginalKey(v.PlayerID, v.ID)
+		if n == 0 {
+			erase = VideoPrefix(v.PlayerID, v.ID) // deleted while we worked, so the new copies go too
+		}
+		_, err = river.ClientFromContext[pgx.Tx](ctx).InsertTx(ctx, tx, EraseFiles{Prefix: erase}, nil)
 		return err
 	})
 }
@@ -127,8 +165,11 @@ func (w *processVideo) fits(ctx context.Context, q *db.Queries, v db.Video, leng
 }
 
 func (w *processVideo) fail(ctx context.Context, v db.Video, reason string) error {
+	// The job's own time may be up, and the original still has to go.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
 	return db.InTx(ctx, w.Pool, uuid.Nil(), func(tx pgx.Tx, q *db.Queries) error {
-		n, err := q.SetVideoStatus(ctx, db.SetVideoStatusParams{ID: v.ID, FromStatus: "processing", Status: "failed", Failure: reason})
+		n, err := q.SetVideoStatus(ctx, db.SetVideoStatusParams{ID: v.ID, FromStatus: []string{"processing"}, Status: "failed", Failure: reason})
 		if err != nil {
 			return err
 		}
@@ -181,12 +222,12 @@ func measure(ctx context.Context, path string) (time.Duration, error) {
 
 // prepare writes 720.mp4 and 480.mp4 into dir. It never enlarges, and it drops
 // all metadata, because phones write the place of filming into the file.
-func prepare(ctx context.Context, dir, source string) error {
+func prepare(ctx context.Context, dir, source string, most time.Duration) error {
 	shortSide := func(n int) string {
 		return fmt.Sprintf("scale=w='if(gt(iw,ih),-2,trunc(min(%[1]d,iw)/2)*2)':h='if(gt(iw,ih),trunc(min(%[1]d,ih)/2)*2,-2)',format=yuv420p", n)
 	}
 	args := append([]string{"-v", "error", "-nostdin", "-y"}, untrustedInput...)
-	args = append(args, "-i", source, "-filter_complex",
+	args = append(args, "-t", strconv.FormatFloat(most.Seconds(), 'f', 3, 64), "-i", source, "-filter_complex",
 		"[0:v:0]fps=30,split[a][b];[a]"+shortSide(720)+"[v720];[b]"+shortSide(480)+"[v480]")
 	for _, copy := range []struct{ height, crf, maxrate, bufsize string }{
 		{"720", "24", "2500k", "5000k"},
@@ -202,7 +243,10 @@ func prepare(ctx context.Context, dir, source string) error {
 		return ctx.Err()
 	}
 	if err != nil {
-		return fmt.Errorf("ffmpeg: %w: %s", err, out)
+		err = fmt.Errorf("ffmpeg: %w: %s", err, out)
+		if _, ran := errors.AsType[*exec.ExitError](err); ran && !bytes.Contains(out, []byte("No space left")) {
+			return ffmpegFailed{err}
+		}
 	}
-	return nil
+	return err
 }

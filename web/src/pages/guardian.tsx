@@ -66,7 +66,7 @@ export function Players() {
       full
       lead={
         waiting.length === 1
-          ? t(`${waiting[0]!.player.first_name}: فيه دعوة مستنية ردك.`, `${waiting[0]!.player.first_name}: an invitation is waiting for your answer.`)
+          ? t(`${waiting[0]!.player?.first_name}: فيه دعوة مستنية ردك.`, `${waiting[0]!.player?.first_name}: an invitation is waiting for your answer.`)
           : waiting.length > 1 && t(`فيه ${digits(waiting.length)} دعوات مستنيين ردك.`, `${digits(waiting.length)} invitations are waiting for your answer.`)
       }
       end={
@@ -78,7 +78,7 @@ export function Players() {
     >
       <div className="g2">
         {players.map((p) => {
-          const own = invitations.filter((i) => i.player.id === p.id && live(i));
+          const own = invitations.filter((i) => i.player?.id === p.id && live(i));
           const next = own.find(waitsForMe) ?? own[0];
           return (
             <article key={p.id} className="box person">

@@ -33,15 +33,18 @@ type CodeRequest struct {
 }
 
 type CodeSent struct {
-	ExpiresInSeconds int    `json:"expires_in_seconds"`
-	DevCode          string `json:"dev_code,omitempty" doc:"Only in development, instead of a message"`
+	RequestID        uuid.UUID `json:"request_id" doc:"Send it back with the code. Then codes that somebody else asks for with this phone can't get in the way"`
+	ExpiresInSeconds int       `json:"expires_in_seconds"`
+	DevCode          string    `json:"dev_code,omitempty" doc:"Only in development, instead of a message"`
 }
 
 type LoginRequest struct {
 	Body struct {
-		Phone  string `json:"phone" pattern:"^\\+[1-9][0-9]{7,14}$"`
-		Code   string `json:"code" pattern:"^[0-9]{6}$"`
-		Client string `json:"client" enum:"app,web" doc:"app gets a token to keep safely; web gets a cookie scripts can't read"`
+		Phone string `json:"phone" pattern:"^\\+[1-9][0-9]{7,14}$"`
+		Code  string `json:"code" pattern:"^[0-9]{6}$"`
+		// Apps from before this field try the newest code.
+		RequestID *uuid.UUID `json:"request_id,omitempty" doc:"From the answer to /auth/code. Always send it"`
+		Client    string     `json:"client" enum:"app,web" doc:"app gets a token to keep safely; web gets a cookie scripts can't read"`
 	}
 }
 
@@ -103,6 +106,14 @@ type Notification struct {
 
 const codeLifetime = 5 * time.Minute
 
+// Login codes for one phone. Those asked for from one address have the tighter
+// limits, so a stranger can't use up the owner's.
+const (
+	codesHereNow   = 3 // in 15 minutes
+	codesHereToday = 12
+	codesToday     = 40
+)
+
 func (s *Server) authRoutes() {
 	handle(s, public, "account", "get-meta", "GET", "/meta", "Limits and versions the clients need",
 		func(context.Context, db.User, *Empty) (*Out[Meta], error) {
@@ -142,44 +153,59 @@ func (s *Server) requestCode(ctx context.Context, _ db.User, in *CodeRequest) (*
 		return nil, err
 	}
 	phone, code := in.Body.Phone, fmt.Sprintf("%06d", n)
+	address, _ := ctx.Value(addressKey{}).(string)
+	sent := CodeSent{ExpiresInSeconds: int(codeLifetime.Seconds())}
 	err = s.tx(ctx, db.User{}, func(_ pgx.Tx, q *db.Queries) error {
 		if err := q.LockPhone(ctx, phone); err != nil {
 			return err
 		}
-		recent, err := q.CountRecentCodes(ctx, phone)
+		recent, err := q.CountCodes(ctx, db.CountCodesParams{Phone: phone, Address: address})
 		if err != nil {
 			return err
 		}
-		if recent >= 3 {
-			return fail(http.StatusTooManyRequests, "too_many_codes", "wait 15 minutes before asking for another code")
+		if recent.HereNow >= codesHereNow || recent.HereToday >= codesHereToday || recent.Today >= codesToday {
+			return errTooManyCodes
 		}
-		return q.InsertCode(ctx, db.InsertCodeParams{Phone: phone, CodeHash: hashCode(phone, code), ExpiresAt: time.Now().Add(codeLifetime)})
+		sent.RequestID, err = q.InsertCode(ctx, db.InsertCodeParams{
+			Phone: phone, CodeHash: hashCode(phone, code), ExpiresAt: time.Now().Add(codeLifetime), Address: address,
+		})
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	sent := CodeSent{ExpiresInSeconds: int(codeLifetime.Seconds())}
 	if s.cfg.Dev {
 		sent.DevCode = code
 	}
+	// Not waited for, so the time to answer doesn't tell who has an account. Not a
+	// saved job either, because that would keep the code itself in the database.
+	go s.sendCode(context.WithoutCancel(ctx), phone, code)
+	return out(sent), nil
+}
+
+func (s *Server) sendCode(ctx context.Context, phone, code string) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	u, err := s.q.UserByPhone(ctx, phone)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return out(sent), nil
-	case err != nil:
-		return nil, err
+	if errors.Is(err, pgx.ErrNoRows) {
+		return
 	}
-	language := "ar"
-	if u.Language != nil {
-		language = *u.Language
+	if err == nil {
+		language := "ar"
+		if u.Language != nil {
+			language = *u.Language
+		}
+		err = s.sender.SendCode(ctx, phone, language, code)
 	}
-	return out(sent), s.sender.SendCode(ctx, phone, language, code)
+	if err != nil {
+		s.log.ErrorContext(ctx, "login code not sent", "error", err)
+	}
 }
 
 func (s *Server) login(ctx context.Context, _ db.User, in *LoginRequest) (*LoginResult, error) {
 	wrong := fail(http.StatusUnauthorized, "wrong_code", "the code is wrong or too old")
 	// Outside the transaction below, so a wrong guess still counts.
-	code, err := s.q.TryCode(ctx, in.Body.Phone)
+	code, err := s.q.TryCode(ctx, db.TryCodeParams{Phone: in.Body.Phone, RequestID: in.Body.RequestID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, wrong
 	}
@@ -266,7 +292,23 @@ func showMandate(r db.MandatesOfRow) Mandate {
 }
 
 func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, error) {
+	if me.IsReviewer && !actsAsReviewer(ctx, me) {
+		return nil, errSecondStep // a stolen phone number must not remove the reviewer
+	}
 	return nil, s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
+		if me.IsReviewer {
+			left, err := q.LockReviewers(ctx)
+			if err != nil {
+				return err
+			}
+			if len(left) < 2 {
+				return conflict("last_reviewer", "add another reviewer first")
+			}
+		}
+		// A player added at this moment waits for the lock, then finds the account erased.
+		if _, err := q.LockUser(ctx, me.ID); err != nil {
+			return err
+		}
 		players, err := q.PlayersOfGuardian(ctx, me.ID)
 		if err != nil {
 			return err
@@ -282,6 +324,9 @@ func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, er
 		if err := q.RevokeUserMandates(ctx, me.ID); err != nil {
 			return err
 		}
+		if err := jobs.RecheckInvitations(ctx, q, nil); err != nil {
+			return err
+		}
 		for _, forget := range []func(context.Context, uuid.UUID) error{
 			q.DeletePasskeysOf, q.DeletePasskeyCode, q.DeleteBlocksOf, q.ForgetReportNotes, q.EraseUser,
 		} {
@@ -289,7 +334,7 @@ func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, er
 				return err
 			}
 		}
-		return jobs.RecheckInvitations(ctx, q)
+		return nil
 	})
 }
 

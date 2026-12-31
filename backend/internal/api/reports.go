@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"time"
 	"uuid"
 
@@ -18,7 +19,7 @@ import (
 
 type ReportInput struct {
 	About        string     `json:"about" enum:"coach,officer,guardian,player_card,invitation" doc:"player_card goes with player_id, the rest with invitation_id. invitation is for a problem with the details"`
-	Reason       string     `json:"reason" enum:"money,changed_place,impersonation,behaviour,false_information,other"`
+	Reason       string     `json:"reason" enum:"money,changed_place,impersonation,behaviour,false_information,inappropriate_content,other"`
 	Note         string     `json:"note,omitempty" maxLength:"1000"`
 	InvitationID *uuid.UUID `json:"invitation_id,omitempty"`
 	PlayerID     *uuid.UUID `json:"player_id,omitempty"`
@@ -34,12 +35,15 @@ type MyReport struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type NewReportRequest struct{ Body ReportInput }
+type NewReportRequest struct {
+	Once
+	Body ReportInput
+}
 
 type BlockRequest struct {
 	Body struct {
 		InvitationID uuid.UUID `json:"invitation_id"`
-		Who          string    `json:"who" enum:"coach,club" doc:"club covers all its coaches"`
+		Who          string    `json:"who" enum:"coach,club" doc:"club covers everyone who coaches for it now or later, also through another club"`
 	}
 }
 
@@ -103,7 +107,7 @@ func (s *Server) reportRoutes() {
 				return found(q.DeleteBlock(ctx, db.DeleteBlockParams{ID: in.ID, GuardianID: me.ID}))
 			})
 		})
-	handle(s, reviewer, "review", "list-reports", "GET", "/review/reports", "Reports, open ones first. One about me is left out", s.listReports)
+	handle(s, reviewer, "review", "list-reports", "GET", "/review/reports", "Reports, open ones first. One I am part of is left out", s.listReports)
 	handle(s, reviewer, "review", "close-report", "POST", "/review/reports/{id}/close", "Record what was decided", s.closeReport)
 }
 
@@ -114,7 +118,15 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 	}
 	var report db.Report
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		if err := q.LockUser(ctx, me.ID); err != nil { // keeps the count below right
+		if _, err := q.LockUser(ctx, me.ID); err != nil { // keeps the count below right
+			return err
+		}
+		earlier, err := in.made(ctx, q, me.ID, "report")
+		if err != nil {
+			return err
+		}
+		if earlier != nil {
+			report, err = q.ReportBy(ctx, db.ReportByParams{ID: *earlier, ReporterID: me.ID})
 			return err
 		}
 		open, err := q.CountOpenReportsBy(ctx, me.ID)
@@ -124,7 +136,7 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 		if open >= maxOpenReports {
 			return fail(http.StatusTooManyRequests, "too_many_reports", "the reviewer has to answer your earlier reports first")
 		}
-		row := db.InsertReportParams{ReporterID: me.ID, About: b.About, Reason: b.Reason, Note: b.Note, InvitationID: b.InvitationID}
+		row := db.InsertReportParams{ReporterID: me.ID, About: b.About, Reason: b.Reason, Note: b.Note, InvitationID: b.InvitationID, Involved: []uuid.UUID{me.ID}}
 		if b.About == "player_card" {
 			err = reportCard(ctx, q, me, *b.PlayerID, &row)
 		} else {
@@ -136,7 +148,14 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 		if report, err = q.InsertReport(ctx, row); err != nil {
 			return err
 		}
-		return q.NotifyReviewers(ctx, db.NotifyReviewersParams{Kind: "report_opened", ExceptID: report.AboutID})
+		if err := in.keep(ctx, q, me.ID, "report", report.ID); err != nil {
+			return err
+		}
+		told, err := q.NotifyReviewers(ctx, db.NotifyReviewersParams{Kind: "report_opened", ExceptIds: report.Involved})
+		if err == nil && told == 0 {
+			s.log.ErrorContext(ctx, "nobody can handle this report: every reviewer is part of it. Add a reviewer", "report", report.ID)
+		}
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -153,7 +172,7 @@ func reportCard(ctx context.Context, q *db.Queries, me db.User, player uuid.UUID
 		return errNotFound
 	}
 	p, err := q.Player(ctx, player)
-	row.PlayerID, row.AboutID = &p.ID, &p.GuardianID
+	row.PlayerID, row.AboutID, row.Involved = &p.ID, &p.GuardianID, append(row.Involved, p.GuardianID)
 	return err
 }
 
@@ -164,6 +183,10 @@ func (s *Server) reportInvitation(ctx context.Context, q *db.Queries, me db.User
 	}
 	i := r.Invitation
 	row.PlayerID = &i.PlayerID
+	row.Involved = append(row.Involved, i.CoachID, r.GuardianID)
+	if i.ClubDecidedBy != nil {
+		row.Involved = append(row.Involved, *i.ClubDecidedBy)
+	}
 	switch b.About {
 	case "coach":
 		row.AboutID = &i.CoachID
@@ -200,11 +223,15 @@ func block(ctx context.Context, q *db.Queries, me db.User, r db.InvitationsForRo
 	} else {
 		row.CoachID = &r.Invitation.CoachID
 	}
+	// Waits for an invitation that is being sent right now, so the check below sees it.
+	if _, err := q.LockPlayersOfGuardian(ctx, me.ID); err != nil {
+		return db.Block{}, err
+	}
 	b, err := q.SaveBlock(ctx, row)
 	if err != nil {
 		return b, err
 	}
-	return b, jobs.RecheckInvitations(ctx, q)
+	return b, jobs.RecheckInvitations(ctx, q, nil)
 }
 
 func (s *Server) createBlock(ctx context.Context, me db.User, in *BlockRequest) (*Out[Block], error) {
@@ -293,7 +320,7 @@ func (s *Server) closeReport(ctx context.Context, me db.User, in *CloseReportReq
 		if err != nil {
 			return err
 		}
-		if r.AboutID != nil && *r.AboutID == me.ID {
+		if slices.Contains(r.Involved, me.ID) {
 			return fail(http.StatusForbidden, "own_report", "another reviewer has to handle this one")
 		}
 		if r.ClosedAt != nil {

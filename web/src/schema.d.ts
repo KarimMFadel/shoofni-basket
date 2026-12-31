@@ -615,7 +615,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who changed one person, player, video or invitation, and when */
+        /** Who changed one person, player, video or invitation, and who was given a link to a clip */
         get: operations["get-history"];
         put?: never;
         post?: never;
@@ -688,6 +688,23 @@ export interface paths {
         put?: never;
         /** Add an account. The trial is by invitation, so nobody signs up alone */
         post: operations["create-person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One account with its players and invitations */
+        get: operations["get-person"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -771,7 +788,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take a published card down. The guardian can fix it and submit again */
+        /** Take a published card down and cancel its invitations. The guardian can fix it and submit again */
         post: operations["hide-player"];
         delete?: never;
         options?: never;
@@ -803,7 +820,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reports, open ones first. One about me is left out */
+        /** Reports, open ones first. One I am part of is left out */
         get: operations["list-reports"];
         put?: never;
         post?: never;
@@ -856,7 +873,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve a clip or refuse it */
+        /** Approve a clip or refuse it. An approved clip can still be refused, which erases it */
         post: operations["review-video"];
         delete?: never;
         options?: never;
@@ -937,13 +954,19 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AuditEntry: {
-            action: string;
+            /**
+             * @description watch: the actor was given a link to the clip
+             * @enum {string}
+             */
+            action: "insert" | "update" | "delete" | "watch";
             /** Format: uuid */
             actor_id: string | null;
             /** Format: date-time */
             at: string;
             changed: string[] | null;
             entity: string;
+            /** Format: uuid */
+            entity_id: string;
             state: string;
         };
         Block: {
@@ -971,7 +994,7 @@ export interface components {
             /** Format: uuid */
             invitation_id: string;
             /**
-             * @description club covers all its coaches
+             * @description club covers everyone who coaches for it now or later, also through another club
              * @enum {string}
              */
             who: "coach" | "club";
@@ -1017,7 +1040,7 @@ export interface components {
              * @enum {string}
              */
             registration: "free" | "registered" | "unsure";
-            response: components["schemas"]["Response"];
+            response: components["schemas"]["Response"] | null;
             /** @enum {string} */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /** @description The number, its season and its source */
@@ -1103,6 +1126,11 @@ export interface components {
             dev_code?: string;
             /** Format: int64 */
             expires_in_seconds: number;
+            /**
+             * Format: uuid
+             * @description Send it back with the code. Then codes that somebody else asks for with this phone can't get in the way
+             */
+            request_id: string;
         };
         Consent: {
             /**
@@ -1231,17 +1259,26 @@ export interface components {
             as: "guardian" | "coach" | "officer";
             club: components["schemas"]["InvitationClub"];
             coach_name: string;
-            confirmed_by: components["schemas"]["Officer"];
-            /** @description null for the guardian while the club has not confirmed the latest change */
-            details: components["schemas"]["InvitationDetails"];
+            confirmed_by: components["schemas"]["Officer"] | null;
+            /** @description null for the guardian unless the club confirmed exactly these, whatever happened after */
+            details: components["schemas"]["InvitationDetails"] | null;
+            /** @description no_longer_allowed, or their own words. The guardian never gets the coach's or officer's words, only ended_by */
             end_reason: string;
+            /**
+             * @description Who declined it or called it off. system: it lost the family's agreement or the coach's mandate
+             * @enum {string}
+             */
+            ended_by?: "guardian" | "coach" | "officer" | "reviewer" | "system";
             /** @description Only for the club's officer, after a yes that agreed to share it */
             guardian_phone: string | null;
             /** Format: uuid */
             id: string;
             /** @description The player is, or may be, registered with another club */
             needs_release_check: boolean;
-            player: components["schemas"]["InvitedPlayer"];
+            /** @description The trial's time has passed, so nothing can be answered or changed */
+            over: boolean;
+            /** @description null for the coach and the club once the family withdrew, blocked them or was suspended, or when it ended and the card isn't published */
+            player: components["schemas"]["InvitedPlayer"] | null;
             /** Format: int32 */
             revision: number;
             /** @enum {string} */
@@ -1272,6 +1309,26 @@ export interface components {
             /** @description The exact place, gate included */
             venue: string;
         };
+        InvitationToRead: {
+            club_name: string;
+            coach_name: string;
+            /** @description Any cost to the family, or that there is none */
+            cost_note: string;
+            /** @description Who receives the player and hands them back */
+            handover: string;
+            /** Format: uuid */
+            id: string;
+            over: boolean;
+            /** Format: uuid */
+            player_id: string;
+            player_name: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** @enum {string} */
+            state: "awaiting_club" | "awaiting_guardian" | "accepted" | "club_declined" | "guardian_declined" | "cancelled";
+            /** @description The exact place, gate included */
+            venue: string;
+        };
         InviteRequestBody: {
             /**
              * Format: uri
@@ -1295,6 +1352,8 @@ export interface components {
         InvitedPlayer: {
             /** Format: int32 */
             age: number;
+            /** @enum {string} */
+            category: "boys" | "girls";
             first_name: string;
             governorate: string;
             /** Format: int32 */
@@ -1328,6 +1387,11 @@ export interface components {
             client: "app" | "web";
             code: string;
             phone: string;
+            /**
+             * Format: uuid
+             * @description From the answer to /auth/code. Always send it
+             */
+            request_id?: string;
         };
         LoginResultBody: {
             /**
@@ -1612,6 +1676,27 @@ export interface components {
             suspended: boolean;
             verified: boolean;
         };
+        PersonDetails: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/PersonDetails.json
+             */
+            readonly $schema?: string;
+            /** Format: uuid */
+            id: string;
+            /** @description On any side, newest first */
+            invitations: components["schemas"]["InvitationToRead"][] | null;
+            is_reviewer: boolean;
+            /** @description Current ones. One that ended or was revoked is not listed */
+            mandates: components["schemas"]["Mandate"][] | null;
+            name: string;
+            phone: string;
+            /** @description As a guardian */
+            players: components["schemas"]["Player"][] | null;
+            suspended: boolean;
+            verified: boolean;
+        };
         Player: {
             /**
              * Format: uri
@@ -1653,6 +1738,11 @@ export interface components {
              */
             registration: "free" | "registered" | "unsure";
             review_note: string;
+            /**
+             * Format: int32
+             * @description Goes up with every edit. The reviewer sends back the one they read
+             */
+            revision: number;
             /** @enum {string} */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /** @description The number, its season and its source */
@@ -1776,7 +1866,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @description As it was when reported */
-            invitation: components["schemas"]["ReportedInvitation"];
+            invitation: components["schemas"]["ReportedInvitation"] | null;
             /**
              * Format: uuid
              * @description null once the invitation was erased
@@ -1790,7 +1880,7 @@ export interface components {
             player_id: string | null;
             reason: string;
             /** @description null when the report is about the invitation itself */
-            reported: components["schemas"]["Person"];
+            reported: components["schemas"]["Person"] | null;
             /** @description As it was when reported */
             reported_name: string;
             reporter: components["schemas"]["Person"];
@@ -1820,7 +1910,7 @@ export interface components {
             /** Format: uuid */
             player_id?: string;
             /** @enum {string} */
-            reason: "money" | "changed_place" | "impersonation" | "behaviour" | "false_information" | "other";
+            reason: "money" | "changed_place" | "impersonation" | "behaviour" | "false_information" | "inappropriate_content" | "other";
         };
         ReportedInvitation: {
             club_name: string;
@@ -1867,6 +1957,22 @@ export interface components {
             decision: "trial" | "question" | "save" | "decline";
             /** @description Only this coach reads it */
             note?: string;
+        };
+        ReviewPlayerRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ReviewPlayerRequestBody.json
+             */
+            readonly $schema?: string;
+            approve: boolean;
+            /** @description Shown to the guardian. Needed for a no */
+            reason?: string;
+            /**
+             * Format: int32
+             * @description The revision of the card that was read. An edit since then is refused with card_changed
+             */
+            revision: number;
         };
         ReviewQueue: {
             /**
@@ -2261,7 +2367,10 @@ export interface operations {
     invite: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2610,7 +2719,10 @@ export interface operations {
     "create-need": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3008,7 +3120,10 @@ export interface operations {
     "create-player": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3230,7 +3345,10 @@ export interface operations {
     "start-video": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -3294,7 +3412,10 @@ export interface operations {
     "create-report": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3574,6 +3695,37 @@ export interface operations {
             };
         };
     };
+    "get-person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDetails"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "suspend-person": {
         parameters: {
             query?: never;
@@ -3672,7 +3824,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReviewRequestBody"];
+                "application/json": components["schemas"]["ReviewPlayerRequestBody"];
             };
         };
         responses: {

@@ -29,12 +29,14 @@ type Invitation struct {
 	State        string             `json:"state" enum:"awaiting_club,awaiting_guardian,accepted,club_declined,guardian_declined,cancelled"`
 	Revision     int32              `json:"revision"`
 	As           string             `json:"as" enum:"guardian,coach,officer" doc:"Which side the signed-in person is on"`
-	Details      *InvitationDetails `json:"details" doc:"null for the guardian while the club has not confirmed the latest change"`
-	EndReason    string             `json:"end_reason"`
+	Details      *InvitationDetails `json:"details" doc:"null for the guardian unless the club confirmed exactly these, whatever happened after"`
+	EndedBy      string             `json:"ended_by,omitempty" enum:"guardian,coach,officer,reviewer,system" doc:"Who declined it or called it off. system: it lost the family's agreement or the coach's mandate"`
+	EndReason    string             `json:"end_reason" doc:"no_longer_allowed, or their own words. The guardian never gets the coach's or officer's words, only ended_by"`
+	Over         bool               `json:"over" doc:"The trial's time has passed, so nothing can be answered or changed"`
 	Club         InvitationClub     `json:"club"`
 	CoachName    string             `json:"coach_name"`
 	ConfirmedBy  *Officer           `json:"confirmed_by"`
-	Player       InvitedPlayer      `json:"player"`
+	Player       *InvitedPlayer     `json:"player" doc:"null for the coach and the club once the family withdrew, blocked them or was suspended, or when it ended and the card isn't published"`
 	GuardianTel  *string            `json:"guardian_phone" doc:"Only for the club's officer, after a yes that agreed to share it"`
 	UpdatedAt    time.Time          `json:"updated_at"`
 	NeedsRelease bool               `json:"needs_release_check" doc:"The player is, or may be, registered with another club"`
@@ -55,6 +57,7 @@ type InvitedPlayer struct {
 	ID           uuid.UUID `json:"id"`
 	FirstName    string    `json:"first_name"`
 	Age          int32     `json:"age"`
+	Category     string    `json:"category" enum:"boys,girls"`
 	Position     string    `json:"position"`
 	HeightCm     *int32    `json:"height_cm"`
 	Registration string    `json:"registration"`
@@ -62,6 +65,7 @@ type InvitedPlayer struct {
 }
 
 type InviteRequest struct {
+	Once
 	Body struct {
 		NeedID   uuid.UUID `json:"need_id"`
 		PlayerID uuid.UUID `json:"player_id"`
@@ -116,11 +120,15 @@ func (s *Server) invitationRoutes() {
 func showInvitation(r db.InvitationsForRow) Invitation {
 	i := r.Invitation
 	v := Invitation{
-		ID: i.ID, State: i.State, Revision: i.Revision, As: "officer", EndReason: i.EndReason,
+		ID: i.ID, State: i.State, Revision: i.Revision, As: "officer", EndedBy: i.EndedBy, EndReason: i.EndReason,
+		Over:      i.StartsAt.Before(time.Now()),
 		Details:   &InvitationDetails{i.StartsAt, i.Venue, i.Handover, i.CostNote},
 		Club:      InvitationClub{i.ClubID, r.ClubName, r.OfficialPhone},
-		CoachName: r.CoachName, UpdatedAt: i.UpdatedAt, NeedsRelease: r.Registration != "free",
-		Player: InvitedPlayer{i.PlayerID, r.FirstName, r.PlayerAge, r.Position, r.HeightCm, r.Registration, r.Governorate},
+		CoachName: r.CoachName, UpdatedAt: i.UpdatedAt,
+	}
+	if r.ShowsPlayer {
+		v.Player = &InvitedPlayer{i.PlayerID, r.FirstName, r.PlayerAge, r.Category, r.Position, r.HeightCm, r.Registration, r.Governorate}
+		v.NeedsRelease = r.Registration != "free"
 	}
 	if i.ClubDecidedBy != nil && i.State != "club_declined" {
 		v.ConfirmedBy = &Officer{r.OfficerName, r.OfficerTitle}
@@ -128,13 +136,18 @@ func showInvitation(r db.InvitationsForRow) Invitation {
 	switch {
 	case r.AsGuardian:
 		v.As = "guardian"
-		if i.State == "awaiting_club" || i.State == "club_declined" {
+		// A change clears the club's yes, and it stays cleared if the coach then cancels.
+		if i.ClubDecidedAt == nil || i.State == "club_declined" {
 			v.Details = nil
+		}
+		// Free text from the club's side could hold a place or a phone nobody confirmed.
+		if i.EndedBy == "coach" || i.EndedBy == "officer" || i.EndedBy == "" {
+			v.EndReason = ""
 		}
 	case r.AsCoach:
 		v.As = "coach"
 	}
-	if r.AsOfficer && i.State == "accepted" && i.SharePhone {
+	if r.AsOfficer && r.ShowsPlayer && i.State == "accepted" && i.SharePhone && i.OverAt == nil {
 		v.GuardianTel = &r.GuardianPhone
 	}
 	return v
@@ -169,6 +182,9 @@ func checkDetails(d InvitationDetails) error {
 	if d.StartsAt.Before(time.Now()) {
 		return invalid("time_has_passed", "the trial must be in the future")
 	}
+	if d.StartsAt.After(time.Now().AddDate(1, 0, 0)) {
+		return invalid("time_too_far", "the trial must be within a year")
+	}
 	return nil
 }
 
@@ -179,11 +195,26 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 	}
 	var i db.Invitation
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		// Waits for a withdrawal that is happening right now, then sees it.
+		if _, err := q.LockPlayer(ctx, b.PlayerID); err != nil {
+			return err
+		}
+		earlier, err := in.made(ctx, q, me.ID, "invitation")
+		if err != nil {
+			return err
+		}
+		if earlier != nil {
+			i.ID = *earlier
+			return nil
+		}
 		n, err := needAndPlayer(ctx, q, me.ID, b.NeedID, b.PlayerID)
 		if err != nil {
 			return err
 		}
 		if err := q.MarkTrial(ctx, db.MarkTrialParams{NeedID: n.ID, PlayerID: b.PlayerID}); err != nil {
+			return err
+		}
+		if err := q.EndPastInvitation(ctx, db.EndPastInvitationParams{NeedID: n.ID, PlayerID: b.PlayerID}); err != nil {
 			return err
 		}
 		i, err = q.InsertInvitation(ctx, db.InsertInvitationParams{
@@ -196,6 +227,9 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 		if err != nil {
 			return err
 		}
+		if err := in.keep(ctx, q, me.ID, "invitation", i.ID); err != nil {
+			return err
+		}
 		return q.NotifyOfficers(ctx, db.NotifyOfficersParams{Kind: "invitation_to_confirm", InvitationID: i.ID, ExceptID: me.ID})
 	})
 	if err != nil {
@@ -204,11 +238,23 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 	return s.showInvitation(ctx, me, i.ID)
 }
 
+// lockInvitation locks the player and then the invitation, the order every change uses.
+func lockInvitation(ctx context.Context, q *db.Queries, id uuid.UUID) (db.Invitation, error) {
+	i, err := q.Invitation(ctx, id)
+	if err != nil {
+		return i, err
+	}
+	if _, err := q.LockPlayer(ctx, i.PlayerID); err != nil {
+		return i, err
+	}
+	return q.LockInvitation(ctx, id)
+}
+
 // act locks an invitation, checks that I am on the given side, runs fn, and tells the others.
 func (s *Server) act(ctx context.Context, me db.User, id uuid.UUID, side string, kind string,
-	fn func(q *db.Queries, i db.Invitation) error) (*Out[Invitation], error) {
+	fn func(q *db.Queries, r db.InvitationsForRow) error) (*Out[Invitation], error) {
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		if _, err := q.LockInvitation(ctx, id); err != nil {
+		if _, err := lockInvitation(ctx, q, id); err != nil {
 			return err
 		}
 		r, err := s.findInvitation(ctx, q, me, id)
@@ -219,7 +265,10 @@ func (s *Server) act(ctx context.Context, me db.User, id uuid.UUID, side string,
 		if !mine[side] {
 			return fail(403, "wrong_side", "this step belongs to the "+side)
 		}
-		if err := fn(q, r.Invitation); err != nil {
+		if r.Invitation.StartsAt.Before(time.Now()) {
+			return errInvitationMoved // the trial took place, or its time passed
+		}
+		if err := fn(q, r); err != nil {
 			return err
 		}
 		// Read again: this step may be the one that first shows it to the guardian.
@@ -237,11 +286,25 @@ func (s *Server) act(ctx context.Context, me db.User, id uuid.UUID, side string,
 
 var errInvitationMoved = conflict("invitation_changed", "the invitation changed or was already answered; load it again")
 
+// requireFamily refuses to go on without the family's live agreement. Losing it
+// cancels the invitation at once, so this only catches one that just ran out by date.
+func requireFamily(ctx context.Context, q *db.Queries, i db.Invitation) error {
+	ok, err := q.FamilyAgrees(ctx, db.FamilyAgreesParams{PlayerID: i.PlayerID, CoachID: i.CoachID, ClubID: i.ClubID})
+	if err == nil && !ok {
+		return errInvitationMoved
+	}
+	return err
+}
+
 func (s *Server) changeInvitation(ctx context.Context, me db.User, in *ChangeInvitationRequest) (*Out[Invitation], error) {
 	if err := checkDetails(in.Body); err != nil {
 		return nil, err
 	}
-	return s.act(ctx, me, in.ID, "coach", "invitation_changed", func(q *db.Queries, i db.Invitation) error {
+	return s.act(ctx, me, in.ID, "coach", "invitation_changed", func(q *db.Queries, r db.InvitationsForRow) error {
+		i := r.Invitation
+		if err := requireFamily(ctx, q, i); err != nil {
+			return err
+		}
 		_, err := q.ChangeInvitation(ctx, db.ChangeInvitationParams{
 			ID: i.ID, StartsAt: in.Body.StartsAt, Venue: in.Body.Venue, Handover: in.Body.Handover, CostNote: in.Body.CostNote,
 		})
@@ -257,7 +320,11 @@ func (s *Server) clubDecision(ctx context.Context, me db.User, in *ClubDecisionR
 	if b.Approve {
 		kind = "invitation_confirmed_by_club"
 	}
-	return s.act(ctx, me, in.ID, "officer", kind, func(q *db.Queries, i db.Invitation) error {
+	return s.act(ctx, me, in.ID, "officer", kind, func(q *db.Queries, r db.InvitationsForRow) error {
+		i := r.Invitation
+		if err := requireFamily(ctx, q, i); err != nil {
+			return err
+		}
 		if i.CoachID == me.ID {
 			return fail(403, "own_invitation", "someone other than the coach must confirm for the club")
 		}
@@ -277,8 +344,12 @@ func (s *Server) guardianDecision(ctx context.Context, me db.User, in *GuardianD
 	if b.Accept {
 		kind = "invitation_accepted"
 	}
-	return s.act(ctx, me, in.ID, "guardian", kind, func(q *db.Queries, i db.Invitation) error {
+	return s.act(ctx, me, in.ID, "guardian", kind, func(q *db.Queries, r db.InvitationsForRow) error {
+		i := r.Invitation
 		if b.Accept {
+			if err := requireFamily(ctx, q, i); err != nil {
+				return err
+			}
 			if err := requireMandate(ctx, q, i.CoachID, i.ClubID, "coach"); err != nil {
 				return err
 			}
@@ -294,8 +365,8 @@ func (s *Server) guardianDecision(ctx context.Context, me db.User, in *GuardianD
 }
 
 func (s *Server) cancelInvitation(ctx context.Context, me db.User, in *CancelRequest) (*Out[Invitation], error) {
-	return s.act(ctx, me, in.ID, "any", "invitation_cancelled", func(q *db.Queries, i db.Invitation) error {
-		n, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: i.ID, Reason: in.Body.Reason})
+	return s.act(ctx, me, in.ID, "any", "invitation_cancelled", func(q *db.Queries, r db.InvitationsForRow) error {
+		n, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: r.Invitation.ID, Reason: in.Body.Reason, EndedBy: showInvitation(r).As})
 		if err == nil && n == 0 {
 			return errInvitationMoved
 		}

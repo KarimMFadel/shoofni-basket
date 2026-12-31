@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 	"uuid"
 
@@ -32,6 +33,33 @@ type ReviewRequest struct {
 		Approve bool   `json:"approve"`
 		Reason  string `json:"reason,omitempty" maxLength:"300" doc:"Shown to the guardian. Needed for a no"`
 	}
+}
+
+type ReviewPlayerRequest struct {
+	ByID
+	Body struct {
+		Revision int32  `json:"revision" doc:"The revision of the card that was read. An edit since then is refused with card_changed"`
+		Approve  bool   `json:"approve"`
+		Reason   string `json:"reason,omitempty" maxLength:"300" doc:"Shown to the guardian. Needed for a no"`
+	}
+}
+
+// PersonDetails is where the reviewer finds a player or an invitation without a report.
+type PersonDetails struct {
+	Person
+	Players     []Player           `json:"players" doc:"As a guardian"`
+	Invitations []InvitationToRead `json:"invitations" doc:"On any side, newest first"`
+}
+
+type InvitationToRead struct {
+	ID         uuid.UUID `json:"id"`
+	State      string    `json:"state" enum:"awaiting_club,awaiting_guardian,accepted,club_declined,guardian_declined,cancelled"`
+	Over       bool      `json:"over"`
+	PlayerID   uuid.UUID `json:"player_id"`
+	PlayerName string    `json:"player_name"`
+	ClubName   string    `json:"club_name"`
+	CoachName  string    `json:"coach_name"`
+	InvitationDetails
 }
 
 type Person struct {
@@ -103,20 +131,21 @@ type Created struct {
 }
 
 type AuditEntry struct {
-	At      time.Time  `json:"at"`
-	ActorID *uuid.UUID `json:"actor_id"`
-	Entity  string     `json:"entity"`
-	Action  string     `json:"action"`
-	Changed []string   `json:"changed"`
-	State   string     `json:"state"`
+	At       time.Time  `json:"at"`
+	ActorID  *uuid.UUID `json:"actor_id"`
+	Entity   string     `json:"entity"`
+	EntityID uuid.UUID  `json:"entity_id"`
+	Action   string     `json:"action" enum:"insert,update,delete,watch" doc:"watch: the actor was given a link to the clip"`
+	Changed  []string   `json:"changed"`
+	State    string     `json:"state"`
 }
 
 func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "review-queue", "GET", "/review/queue", "Cards and clips waiting for a decision", s.reviewQueue)
 	handle(s, reviewer, "review", "review-player", "POST", "/review/players/{id}", "Publish a card or send it back", s.reviewPlayer)
-	handle(s, reviewer, "review", "hide-player", "POST", "/review/players/{id}/hide", "Take a published card down. The guardian can fix it and submit again", s.hidePlayer)
+	handle(s, reviewer, "review", "hide-player", "POST", "/review/players/{id}/hide", "Take a published card down and cancel its invitations. The guardian can fix it and submit again", s.hidePlayer)
 	handle(s, reviewer, "review", "review-cancel-invitation", "POST", "/review/invitations/{id}/cancel", "Call an invitation off. Everyone in it is told", s.reviewCancel)
-	handle(s, reviewer, "review", "review-video", "POST", "/review/videos/{id}", "Approve a clip or refuse it", s.reviewVideo)
+	handle(s, reviewer, "review", "review-video", "POST", "/review/videos/{id}", "Approve a clip or refuse it. An approved clip can still be refused, which erases it", s.reviewVideo)
 	handle(s, reviewer, "review", "trial-numbers", "GET", "/review/trial", "For each need: did the coach answer, and in time",
 		func(ctx context.Context, _ db.User, _ *Empty) (*Out[[]NeedNumbers], error) {
 			rows, err := s.q.TrialNumbers(ctx)
@@ -124,6 +153,7 @@ func (s *Server) reviewRoutes() {
 		})
 	handle(s, reviewer, "review", "list-people", "GET", "/review/people", "Newest accounts",
 		s.listPeople)
+	handle(s, reviewer, "review", "get-person", "GET", "/review/people/{id}", "One account with its players and invitations", s.getPerson)
 	handle(s, reviewer, "review", "create-person", "POST", "/review/people", "Add an account. The trial is by invitation, so nobody signs up alone", s.createPerson)
 	handle(s, reviewer, "review", "verify-person", "POST", "/review/people/{id}/verify", "Record that the person's identity was checked", s.verifyPerson)
 	handle(s, reviewer, "review", "suspend-person", "POST", "/review/people/{id}/suspend", "Stop an account on every device at once", s.suspendPerson)
@@ -136,7 +166,7 @@ func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "create-club", "POST", "/review/clubs", "Add a club", s.createClub)
 	handle(s, reviewer, "review", "create-mandate", "POST", "/review/mandates", "Let someone act for a club until a date", s.createMandate)
 	handle(s, reviewer, "review", "revoke-mandate", "POST", "/review/mandates/{id}/revoke", "End a mandate now", s.revokeMandate)
-	handle(s, reviewer, "review", "get-history", "GET", "/review/history/{id}", "Who changed one person, player, video or invitation, and when", s.history)
+	handle(s, reviewer, "review", "get-history", "GET", "/review/history/{id}", "Who changed one person, player, video or invitation, and who was given a link to a clip", s.history)
 }
 
 func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[ReviewQueue], error) {
@@ -165,9 +195,10 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 var (
 	errReasonNeeded = invalid("reason_needed", "say why, so the guardian can fix it")
 	errNotWaiting   = conflict("not_in_review", "this is not waiting for review")
+	errCardChanged  = conflict("card_changed", "the guardian changed the card; read it again")
 )
 
-func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewRequest) (*Empty, error) {
+func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewPlayerRequest) (*Empty, error) {
 	status, kind := "published", "player_published"
 	if !in.Body.Approve {
 		status, kind = "rejected", "player_sent_back"
@@ -179,6 +210,9 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewRequest
 		p, err := q.LockPlayer(ctx, in.ID)
 		if err != nil {
 			return err
+		}
+		if p.Revision != in.Body.Revision {
+			return errCardChanged
 		}
 		n, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: p.ID, Status: status, ReviewNote: in.Body.Reason, FromStatus: []string{"in_review"}})
 		if err != nil {
@@ -211,17 +245,26 @@ func (s *Server) hidePlayer(ctx context.Context, me db.User, in *ReasonRequest) 
 		if n == 0 {
 			return conflict("not_published", "this card is not published")
 		}
+		live, err := q.LiveInvitationsOfPlayer(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		for _, i := range live {
+			if err := jobs.CallOff(ctx, q, i); err != nil {
+				return err
+			}
+		}
 		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: "player_sent_back", PlayerID: &p.ID})
 	})
 }
 
 func (s *Server) reviewCancel(ctx context.Context, me db.User, in *ReasonRequest) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		i, err := q.LockInvitation(ctx, in.ID)
+		i, err := lockInvitation(ctx, q, in.ID)
 		if err != nil {
 			return err
 		}
-		n, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: i.ID, Reason: in.Body.Reason})
+		n, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: i.ID, Reason: in.Body.Reason, EndedBy: "reviewer"})
 		if err != nil {
 			return err
 		}
@@ -233,9 +276,9 @@ func (s *Server) reviewCancel(ctx context.Context, me db.User, in *ReasonRequest
 }
 
 func (s *Server) reviewVideo(ctx context.Context, me db.User, in *ReviewRequest) (*Empty, error) {
-	status, kind := "approved", "video_approved"
+	status, kind, from := "approved", "video_approved", []string{"in_review"}
 	if !in.Body.Approve {
-		status, kind = "rejected", "video_rejected"
+		status, kind, from = "rejected", "video_rejected", []string{"in_review", "approved"}
 		if in.Body.Reason == "" {
 			return nil, errReasonNeeded
 		}
@@ -245,7 +288,7 @@ func (s *Server) reviewVideo(ctx context.Context, me db.User, in *ReviewRequest)
 		if err != nil {
 			return err
 		}
-		n, err := q.SetVideoStatus(ctx, db.SetVideoStatusParams{ID: v.ID, FromStatus: "in_review", Status: status, Failure: in.Body.Reason})
+		n, err := q.SetVideoStatus(ctx, db.SetVideoStatusParams{ID: v.ID, FromStatus: from, Status: status, Failure: in.Body.Reason})
 		if err != nil {
 			return err
 		}
@@ -272,6 +315,39 @@ func (s *Server) listPeople(ctx context.Context, _ db.User, _ *Empty) (*Out[[]Pe
 	}
 	people, err := s.showPeople(ctx, rows)
 	return out(people), err
+}
+
+func (s *Server) getPerson(ctx context.Context, _ db.User, in *ByID) (*Out[PersonDetails], error) {
+	users, err := s.q.UsersByID(ctx, []uuid.UUID{in.ID})
+	if err != nil {
+		return nil, err
+	}
+	if len(users) == 0 || users[0].ErasedAt != nil {
+		return nil, errNotFound
+	}
+	people, err := s.showPeople(ctx, users)
+	if err != nil {
+		return nil, err
+	}
+	d := PersonDetails{Person: people[0], Players: []Player{}}
+	players, err := s.q.PlayersOfGuardian(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range players {
+		p, err := s.showPlayer(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		d.Players = append(d.Players, p.Body)
+	}
+	invitations, err := s.q.InvitationsOfPerson(ctx, in.ID)
+	d.Invitations = each(invitations, func(r db.InvitationsOfPersonRow) InvitationToRead {
+		i := r.Invitation
+		return InvitationToRead{i.ID, i.State, i.StartsAt.Before(time.Now()), i.PlayerID, r.FirstName, r.ClubName, r.CoachName,
+			InvitationDetails{i.StartsAt, i.Venue, i.Handover, i.CostNote}}
+	})
+	return out(d), err
 }
 
 func (s *Server) showPeople(ctx context.Context, rows []db.User) ([]Person, error) {
@@ -336,7 +412,10 @@ func (s *Server) suspendPerson(ctx context.Context, me db.User, in *ByID) (*Empt
 		if err := q.DeleteUserSessions(ctx, in.ID); err != nil {
 			return err
 		}
-		return jobs.RecheckInvitations(ctx, q)
+		if _, err := q.LockPlayersOfGuardian(ctx, in.ID); err != nil {
+			return err
+		}
+		return jobs.RecheckInvitations(ctx, q, nil)
 	})
 }
 
@@ -380,13 +459,24 @@ func (s *Server) revokeMandate(ctx context.Context, me db.User, in *ByID) (*Empt
 		if _, err := q.RevokeMandate(ctx, in.ID); err != nil {
 			return err
 		}
-		return jobs.RecheckInvitations(ctx, q)
+		return jobs.RecheckInvitations(ctx, q, nil)
 	})
 }
 
 func (s *Server) history(ctx context.Context, _ db.User, in *ByID) (*Out[[]AuditEntry], error) {
 	rows, err := s.q.AuditFor(ctx, in.ID)
-	return out(each(rows, func(a db.AuditLog) AuditEntry {
-		return AuditEntry{a.At, a.ActorID, a.Entity, a.Action, a.Changed, a.State}
-	})), err
+	if err != nil {
+		return nil, err
+	}
+	links, err := s.q.VideoLinksFor(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	list := append(each(rows, func(a db.AuditLog) AuditEntry {
+		return AuditEntry{a.At, a.ActorID, a.Entity, a.EntityID, a.Action, a.Changed, a.State}
+	}), each(links, func(l db.VideoLink) AuditEntry {
+		return AuditEntry{l.At, &l.ViewerID, "videos", l.VideoID, "watch", []string{}, ""}
+	})...)
+	slices.SortStableFunc(list, func(a, b AuditEntry) int { return b.At.Compare(a.At) })
+	return out(list), nil
 }

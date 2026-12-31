@@ -7,16 +7,20 @@ SELECT * FROM users WHERE phone = @phone::text AND suspended_at IS NULL;
 -- name: LockPhone :exec
 SELECT pg_advisory_xact_lock(hashtextextended(@phone::text, 0));
 
--- name: CountRecentCodes :one
-SELECT count(*) FROM login_codes WHERE phone = $1 AND created_at > now() - interval '15 minutes';
+-- name: CountCodes :one
+SELECT (count(*) FILTER (WHERE address = @address AND created_at > now() - interval '15 minutes'))::int AS here_now,
+    (count(*) FILTER (WHERE address = @address))::int AS here_today, count(*)::int AS today
+FROM login_codes WHERE phone = @phone AND created_at > now() - interval '1 day';
 
--- name: InsertCode :exec
-INSERT INTO login_codes (phone, code_hash, expires_at) VALUES ($1, $2, $3);
+-- name: InsertCode :one
+INSERT INTO login_codes (phone, code_hash, expires_at, address) VALUES ($1, $2, $3, $4) RETURNING id;
 
 -- name: TryCode :one
 -- Counts the attempt before the code is compared, so parallel guesses can't go over the limit.
+-- With the request's id, codes that somebody else asked for don't get in the way.
 UPDATE login_codes SET attempts = attempts + 1
-WHERE id = (SELECT c.id FROM login_codes c WHERE c.phone = $1 ORDER BY c.created_at DESC LIMIT 1)
+WHERE id = (SELECT c.id FROM login_codes c WHERE c.phone = @phone
+              AND (sqlc.narg('request_id')::uuid IS NULL OR c.id = sqlc.narg('request_id')) ORDER BY c.created_at DESC LIMIT 1)
   AND consumed_at IS NULL AND expires_at > now() AND attempts < 5
 RETURNING id, code_hash;
 
@@ -103,5 +107,21 @@ UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL;
 -- name: AuditFor :many
 SELECT * FROM audit_log WHERE entity_id = $1 ORDER BY id DESC LIMIT 200;
 
--- name: LockUser :exec
-SELECT 1 FROM users WHERE id = $1 FOR UPDATE;
+-- name: LockUser :one
+-- Finds nobody once the account is erased.
+SELECT id FROM users WHERE id = $1 AND erased_at IS NULL FOR NO KEY UPDATE;
+
+-- name: LockReviewers :many
+SELECT id FROM users WHERE is_reviewer AND suspended_at IS NULL AND erased_at IS NULL ORDER BY id FOR NO KEY UPDATE;
+
+-- name: TakeKey :execrows
+INSERT INTO request_keys (user_id, operation, key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+
+-- name: FillKey :exec
+UPDATE request_keys SET entity_id = @entity_id::uuid WHERE user_id = @user_id AND operation = @operation AND key = @key;
+
+-- name: MadeWithKey :one
+SELECT entity_id FROM request_keys WHERE user_id = $1 AND operation = $2 AND key = $3;
+
+-- name: DeleteOldKeys :exec
+DELETE FROM request_keys WHERE created_at < now() - interval '7 days';

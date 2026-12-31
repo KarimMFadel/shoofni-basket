@@ -2,21 +2,21 @@
 SELECT count(*) FROM reports WHERE reporter_id = $1 AND closed_at IS NULL;
 
 -- name: InsertReport :one
-INSERT INTO reports (reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation)
+INSERT INTO reports (reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, involved)
 VALUES (@reporter_id, @about, sqlc.narg('about_id'), coalesce((SELECT name FROM users WHERE id = sqlc.narg('about_id')), ''),
-        @reason, @note, sqlc.narg('player_id'), sqlc.narg('invitation_id'), @invitation)
+        @reason, @note, sqlc.narg('player_id'), sqlc.narg('invitation_id'), @invitation, @involved)
 RETURNING *;
 
 -- name: ReportsBy :many
 SELECT * FROM reports WHERE reporter_id = $1 ORDER BY id DESC LIMIT 100;
 
 -- name: ReportsForReviewer :many
--- A reviewer never sees a report about themselves; another reviewer has to handle it.
-SELECT * FROM reports WHERE about_id IS DISTINCT FROM @reviewer_id::uuid
+-- A reviewer never sees a report they are part of; another reviewer has to handle it.
+SELECT * FROM reports WHERE NOT @reviewer_id::uuid = ANY(involved)
 ORDER BY closed_at IS NOT NULL, id DESC LIMIT 200;
 
 -- name: CountOpenReportsFor :one
-SELECT count(*)::int FROM reports WHERE closed_at IS NULL AND about_id IS DISTINCT FROM @reviewer_id::uuid;
+SELECT count(*)::int FROM reports WHERE closed_at IS NULL AND NOT @reviewer_id::uuid = ANY(involved);
 
 -- name: LockReport :one
 SELECT * FROM reports WHERE id = $1 FOR UPDATE;
@@ -30,9 +30,9 @@ WHERE r.id = @id;
 -- An open report keeps its note until it is closed, so erasing an account can't bury it.
 UPDATE reports SET note = '' WHERE reporter_id = $1 AND closed_at IS NOT NULL;
 
--- name: NotifyReviewers :exec
+-- name: NotifyReviewers :execrows
 INSERT INTO notifications (user_id, kind)
-SELECT id, @kind::text FROM users WHERE is_reviewer AND suspended_at IS NULL AND id IS DISTINCT FROM sqlc.narg('except_id')::uuid;
+SELECT id, @kind::text FROM users WHERE is_reviewer AND suspended_at IS NULL AND NOT id = ANY(@except_ids::uuid[]);
 
 -- name: UsersByID :many
 SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
@@ -55,3 +55,6 @@ DELETE FROM blocks WHERE id = $1 AND guardian_id = $2;
 
 -- name: DeleteBlocksOf :exec
 DELETE FROM blocks WHERE guardian_id = $1;
+
+-- name: ReportBy :one
+SELECT * FROM reports WHERE id = $1 AND reporter_id = $2;

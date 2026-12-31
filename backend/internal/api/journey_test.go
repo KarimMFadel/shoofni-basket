@@ -34,8 +34,8 @@ func TestWholeJourney(t *testing.T) {
 	if seen() {
 		t.Fatal("a card in review is shown to the coach")
 	}
-	reviewer.refused("POST", "/review/players/"+p.ID, obj{"approve": false}, 422, "reason_needed")
-	reviewer.do("POST", "/review/players/"+p.ID, obj{"approve": true}, 204, nil)
+	reviewer.refused("POST", "/review/players/"+p.ID, obj{"revision": 1, "approve": false}, 422, "reason_needed")
+	reviewer.do("POST", "/review/players/"+p.ID, obj{"revision": 1, "approve": true}, 204, nil)
 	if !seen() {
 		t.Fatal("the published card is not shown to the coach")
 	}
@@ -301,7 +301,7 @@ func TestBirthdayCountsFromMidnightInEgypt(t *testing.T) {
 	guardian.do("POST", "/players", with(card(), "birth_date", bornToday(16).Format(time.DateOnly)), 200, &p)
 	guardian.do("POST", "/players/"+p.ID+"/consents", obj{"kind": "show_profile", "version": 1}, 200, nil)
 	guardian.do("POST", "/players/"+p.ID+"/submit", nil, 204, nil)
-	reviewer.do("POST", "/review/players/"+p.ID, obj{"approve": true}, 204, nil)
+	reviewer.do("POST", "/review/players/"+p.ID, obj{"revision": 1, "approve": true}, 204, nil)
 
 	need := coach.need("center", obj{"min_age": 16, "max_age": 16})
 	age := 0

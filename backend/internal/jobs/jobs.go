@@ -5,7 +5,10 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"time"
 	"uuid"
 
@@ -13,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 
 	"scouting/internal/db"
 	"scouting/internal/storage"
@@ -26,9 +30,36 @@ type Deps struct {
 	Store         *storage.S3
 	Log           *slog.Logger
 	MaxPlayerTime time.Duration // all clips of one player together
+	WorkDir       string        // clips are prepared here. Nothing else may use it
+	KeepLinksDays int           // how long to remember who was given a link to a clip
 }
 
 const videoQueue = "video"
+
+// errorLog makes every failed try of a job visible. River itself logs them as information only.
+type errorLog struct{ log *slog.Logger }
+
+func (e errorLog) HandleError(ctx context.Context, job *rivertype.JobRow, err error) *river.ErrorHandlerResult {
+	e.log.ErrorContext(ctx, "job failed", "job", job.Kind, "id", job.ID, "attempt", job.Attempt, "error", err)
+	return nil
+}
+
+func (e errorLog) HandlePanic(ctx context.Context, job *rivertype.JobRow, panicked any, trace string) *river.ErrorHandlerResult {
+	e.log.ErrorContext(ctx, "job panicked", "job", job.Kind, "id", job.ID, "attempt", job.Attempt, "error", panicked, "trace", trace)
+	return nil
+}
+
+// EmptyWorkDir removes what a stopped or crashed server left behind: a child's
+// original could be there. Call it once, before the jobs start.
+func EmptyWorkDir(dir string) error {
+	left, err := filepath.Glob(filepath.Join(dir, workPrefix+"*")) // only ours, should the setting name a shared folder
+	for _, d := range left {
+		err = errors.Join(err, os.RemoveAll(d))
+	}
+	return errors.Join(err, os.MkdirAll(dir, 0o700))
+}
+
+const workPrefix = "scouting-clip-"
 
 func New(d Deps) (*Client, error) {
 	workers := river.NewWorkers()
@@ -36,8 +67,11 @@ func New(d Deps) (*Client, error) {
 	river.AddWorker(workers, &eraseFiles{Deps: d})
 	river.AddWorker(workers, &cleanUp{Deps: d})
 	return river.NewClient(riverpgxv5.New(d.Pool), &river.Config{
-		Logger:  d.Log,
-		Workers: workers,
+		Logger:       d.Log,
+		ErrorHandler: errorLog{d.Log},
+		// After a crash, when a job counts as abandoned. It has to be above the video job's time limit.
+		RescueStuckJobsAfter: videoTimeLimit + 5*time.Minute,
+		Workers:              workers,
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault: {MaxWorkers: 4},
 			videoQueue:         {MaxWorkers: 1}, // FFmpeg is the heaviest thing on the one server
@@ -73,6 +107,19 @@ type EraseFiles struct {
 
 func (EraseFiles) Kind() string { return "erase_files" }
 
+// InsertOpts practically never gives up: these are a child's files.
+func (EraseFiles) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 10_000} }
+
+func (w *eraseFiles) NextRetry(job *river.Job[EraseFiles]) time.Time {
+	return time.Now().Add(min(waitAfter(job.Attempt), 6*time.Hour))
+}
+
+// waitAfter grows quickly: 1 second, 16, 81, 4 minutes, 10, 22, 40.
+func waitAfter(attempt int) time.Duration {
+	n := time.Duration(min(attempt, 30))
+	return n * n * n * n * time.Second
+}
+
 type eraseFiles struct {
 	river.WorkerDefaults[EraseFiles]
 	Deps
@@ -82,9 +129,9 @@ func (w *eraseFiles) Work(ctx context.Context, job *river.Job[EraseFiles]) error
 	return w.Store.DeletePrefix(ctx, job.Args.Prefix)
 }
 
-// CleanUp drops expired logins and abandoned uploads, reminds coaches whose time
-// to answer is running out, and stops invitations whose mandate or consent ran
-// out by date.
+// CleanUp drops expired logins and abandoned uploads, picks up clips whose job
+// was lost, reminds coaches whose time to answer is running out, ends invitations
+// after the trial's time, and stops those whose mandate or consent ran out by date.
 type CleanUp struct{}
 
 func (CleanUp) Kind() string { return "clean_up" }
@@ -112,34 +159,64 @@ func (w *cleanUp) Work(ctx context.Context, _ *river.Job[CleanUp]) error {
 				return err
 			}
 		}
+		lost, err := q.ProcessingVideos(ctx)
+		if err != nil {
+			return err
+		}
+		for _, v := range lost { // does nothing for a clip that still has its job
+			if _, err := client.InsertTx(ctx, tx, ProcessVideo{PlayerID: v.PlayerID, VideoID: v.ID}, nil); err != nil {
+				return err
+			}
+		}
+		if err := w.countOldErasures(ctx, tx); err != nil {
+			return err
+		}
+		if err := q.DeleteOldVideoLinks(ctx, int32(w.KeepLinksDays)); err != nil {
+			return err
+		}
+		if err := q.DeleteOldKeys(ctx); err != nil {
+			return err
+		}
 		if err := q.RemindCoaches(ctx); err != nil {
 			return err
 		}
-		return RecheckInvitations(ctx, q)
+		if err := q.EndPastInvitations(ctx); err != nil {
+			return err
+		}
+		return RecheckInvitations(ctx, q, nil)
 	})
 }
 
-// RecheckInvitations cancels upcoming invitations that lost the coach's mandate
-// or the family's consent, and sends back those confirmed by an officer who was
-// removed. Call it after anything that takes a right away.
-func RecheckInvitations(ctx context.Context, q *db.Queries) error {
-	cancel, err := q.InvitationsToCancel(ctx)
+func (w *cleanUp) countOldErasures(ctx context.Context, tx pgx.Tx) error {
+	var old int
+	err := tx.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = $1 AND finalized_at IS NULL
+		AND created_at < now() - interval '1 day'`, EraseFiles{}.Kind()).Scan(&old)
+	if err == nil && old > 0 {
+		w.Log.ErrorContext(ctx, "files that had to be erased are still stored after a day", "erasures", old)
+	}
+	return err
+}
+
+// RecheckInvitations cancels invitations that lost the family's agreement or the
+// coach's mandate, and sends back those confirmed by an officer who was removed.
+// Call it after anything that takes a right away; only limits it to one player.
+func RecheckInvitations(ctx context.Context, q *db.Queries, only *uuid.UUID) error {
+	players, err := q.LockPlayersToRecheck(ctx, only)
+	if err != nil || len(players) == 0 {
+		return err
+	}
+	rows, err := q.InvitationsToRecheck(ctx, players)
 	if err != nil {
 		return err
 	}
-	for _, i := range cancel {
-		if _, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: i.ID, Reason: "no_longer_allowed"}); err != nil {
-			return err
+	for _, r := range rows {
+		i := r.Invitation
+		if r.Problem == "cancel" {
+			if err := CallOff(ctx, q, i); err != nil {
+				return err
+			}
+			continue
 		}
-		if err := NotifyAll(ctx, q, i, "invitation_cancelled", uuid.Nil()); err != nil {
-			return err
-		}
-	}
-	again, err := q.InvitationsToReconfirm(ctx)
-	if err != nil {
-		return err
-	}
-	for _, i := range again {
 		if _, err := q.ChangeInvitation(ctx, db.ChangeInvitationParams{
 			ID: i.ID, StartsAt: i.StartsAt, Venue: i.Venue, Handover: i.Handover, CostNote: i.CostNote,
 		}); err != nil {
@@ -150,6 +227,15 @@ func RecheckInvitations(ctx context.Context, q *db.Queries) error {
 		}
 	}
 	return nil
+}
+
+// CallOff cancels an invitation that is no longer allowed. It doesn't say why.
+func CallOff(ctx context.Context, q *db.Queries, i db.Invitation) error {
+	n, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: i.ID, Reason: "no_longer_allowed", EndedBy: "system"})
+	if err != nil || n == 0 {
+		return err
+	}
+	return NotifyAll(ctx, q, i, "invitation_cancelled", uuid.Nil())
 }
 
 // NotifyAll tells the coach, the club's officers and, if they already know

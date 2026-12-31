@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"uuid"
@@ -16,6 +17,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"scouting/internal/db"
@@ -130,6 +132,20 @@ func NewPasskeyCode(ctx context.Context, pool *pgxpool.Pool, phone string) (stri
 	code := rand.Text()[:16]
 	return code, q.SavePasskeyCode(ctx, db.SavePasskeyCodeParams{UserID: u.ID, CodeHash: codeHash(code)})
 }
+
+// NewReviewer makes the first reviewer, or another one.
+func NewReviewer(ctx context.Context, pool *pgxpool.Pool, phone, name string) error {
+	if !phonePattern.MatchString(phone) || strings.TrimSpace(name) == "" {
+		return errors.New("the phone looks like +201234567890, and the name can't be empty")
+	}
+	_, err := db.New(pool).InsertUser(ctx, db.InsertUserParams{Phone: phone, Name: name, IsReviewer: true, Verified: true})
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {
+		return errors.New("this phone already has an account")
+	}
+	return err
+}
+
+var phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
 
 // mayEnrol stops someone who only stole the phone number from adding their own passkey.
 func (s *Server) mayEnrol(ctx context.Context, me db.User, code string, hasKeys bool) error {
@@ -290,7 +306,7 @@ func (s *Server) verify(ctx context.Context, me db.User, in *VerifyRequest) (*Em
 
 func (s *Server) deletePasskey(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		if err := q.LockUser(ctx, me.ID); err != nil { // so two removals can't leave none
+		if _, err := q.LockUser(ctx, me.ID); err != nil { // so two removals can't leave none
 			return err
 		}
 		if err := found(q.DeletePasskey(ctx, db.DeletePasskeyParams{ID: in.ID, UserID: me.ID})); err != nil {

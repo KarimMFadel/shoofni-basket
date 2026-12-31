@@ -57,15 +57,37 @@ func (q *Queries) ConsumeCode(ctx context.Context, id uuid.UUID) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
-const countRecentCodes = `-- name: CountRecentCodes :one
-SELECT count(*) FROM login_codes WHERE phone = $1 AND created_at > now() - interval '15 minutes'
+const countCodes = `-- name: CountCodes :one
+SELECT (count(*) FILTER (WHERE address = $1 AND created_at > now() - interval '15 minutes'))::int AS here_now,
+    (count(*) FILTER (WHERE address = $1))::int AS here_today, count(*)::int AS today
+FROM login_codes WHERE phone = $2 AND created_at > now() - interval '1 day'
 `
 
-func (q *Queries) CountRecentCodes(ctx context.Context, phone string) (int64, error) {
-	row := q.db.QueryRow(ctx, countRecentCodes, phone)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountCodesParams struct {
+	Address string
+	Phone   string
+}
+
+type CountCodesRow struct {
+	HereNow   int32
+	HereToday int32
+	Today     int32
+}
+
+func (q *Queries) CountCodes(ctx context.Context, arg CountCodesParams) (CountCodesRow, error) {
+	row := q.db.QueryRow(ctx, countCodes, arg.Address, arg.Phone)
+	var i CountCodesRow
+	err := row.Scan(&i.HereNow, &i.HereToday, &i.Today)
+	return i, err
+}
+
+const deleteOldKeys = `-- name: DeleteOldKeys :exec
+DELETE FROM request_keys WHERE created_at < now() - interval '7 days'
+`
+
+func (q *Queries) DeleteOldKeys(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteOldKeys)
+	return err
 }
 
 const deleteSession = `-- name: DeleteSession :exec
@@ -102,6 +124,27 @@ UPDATE users SET phone = NULL, name = '', language = NULL, is_reviewer = false, 
 
 func (q *Queries) EraseUser(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, eraseUser, id)
+	return err
+}
+
+const fillKey = `-- name: FillKey :exec
+UPDATE request_keys SET entity_id = $1::uuid WHERE user_id = $2 AND operation = $3 AND key = $4
+`
+
+type FillKeyParams struct {
+	EntityID  uuid.UUID
+	UserID    uuid.UUID
+	Operation string
+	Key       uuid.UUID
+}
+
+func (q *Queries) FillKey(ctx context.Context, arg FillKeyParams) error {
+	_, err := q.db.Exec(ctx, fillKey,
+		arg.EntityID,
+		arg.UserID,
+		arg.Operation,
+		arg.Key,
+	)
 	return err
 }
 
@@ -145,19 +188,27 @@ func (q *Queries) InsertClub(ctx context.Context, arg InsertClubParams) (Club, e
 	return i, err
 }
 
-const insertCode = `-- name: InsertCode :exec
-INSERT INTO login_codes (phone, code_hash, expires_at) VALUES ($1, $2, $3)
+const insertCode = `-- name: InsertCode :one
+INSERT INTO login_codes (phone, code_hash, expires_at, address) VALUES ($1, $2, $3, $4) RETURNING id
 `
 
 type InsertCodeParams struct {
 	Phone     string
 	CodeHash  []byte
 	ExpiresAt time.Time
+	Address   string
 }
 
-func (q *Queries) InsertCode(ctx context.Context, arg InsertCodeParams) error {
-	_, err := q.db.Exec(ctx, insertCode, arg.Phone, arg.CodeHash, arg.ExpiresAt)
-	return err
+func (q *Queries) InsertCode(ctx context.Context, arg InsertCodeParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertCode,
+		arg.Phone,
+		arg.CodeHash,
+		arg.ExpiresAt,
+		arg.Address,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertMandate = `-- name: InsertMandate :one
@@ -376,13 +427,57 @@ func (q *Queries) LockPhone(ctx context.Context, phone string) error {
 	return err
 }
 
-const lockUser = `-- name: LockUser :exec
-SELECT 1 FROM users WHERE id = $1 FOR UPDATE
+const lockReviewers = `-- name: LockReviewers :many
+SELECT id FROM users WHERE is_reviewer AND suspended_at IS NULL AND erased_at IS NULL ORDER BY id FOR NO KEY UPDATE
 `
 
-func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, lockUser, id)
-	return err
+func (q *Queries) LockReviewers(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockReviewers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockUser = `-- name: LockUser :one
+SELECT id FROM users WHERE id = $1 AND erased_at IS NULL FOR NO KEY UPDATE
+`
+
+// Finds nobody once the account is erased.
+func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const madeWithKey = `-- name: MadeWithKey :one
+SELECT entity_id FROM request_keys WHERE user_id = $1 AND operation = $2 AND key = $3
+`
+
+type MadeWithKeyParams struct {
+	UserID    uuid.UUID
+	Operation string
+	Key       uuid.UUID
+}
+
+func (q *Queries) MadeWithKey(ctx context.Context, arg MadeWithKeyParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, madeWithKey, arg.UserID, arg.Operation, arg.Key)
+	var entity_id *uuid.UUID
+	err := row.Scan(&entity_id)
+	return entity_id, err
 }
 
 const mandatesOf = `-- name: MandatesOf :many
@@ -554,12 +649,36 @@ func (q *Queries) SuspendUser(ctx context.Context, id uuid.UUID) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const takeKey = `-- name: TakeKey :execrows
+INSERT INTO request_keys (user_id, operation, key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+`
+
+type TakeKeyParams struct {
+	UserID    uuid.UUID
+	Operation string
+	Key       uuid.UUID
+}
+
+func (q *Queries) TakeKey(ctx context.Context, arg TakeKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeKey, arg.UserID, arg.Operation, arg.Key)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const tryCode = `-- name: TryCode :one
 UPDATE login_codes SET attempts = attempts + 1
-WHERE id = (SELECT c.id FROM login_codes c WHERE c.phone = $1 ORDER BY c.created_at DESC LIMIT 1)
+WHERE id = (SELECT c.id FROM login_codes c WHERE c.phone = $1
+              AND ($2::uuid IS NULL OR c.id = $2) ORDER BY c.created_at DESC LIMIT 1)
   AND consumed_at IS NULL AND expires_at > now() AND attempts < 5
 RETURNING id, code_hash
 `
+
+type TryCodeParams struct {
+	Phone     string
+	RequestID *uuid.UUID
+}
 
 type TryCodeRow struct {
 	ID       uuid.UUID
@@ -567,8 +686,9 @@ type TryCodeRow struct {
 }
 
 // Counts the attempt before the code is compared, so parallel guesses can't go over the limit.
-func (q *Queries) TryCode(ctx context.Context, phone string) (TryCodeRow, error) {
-	row := q.db.QueryRow(ctx, tryCode, phone)
+// With the request's id, codes that somebody else asked for don't get in the way.
+func (q *Queries) TryCode(ctx context.Context, arg TryCodeParams) (TryCodeRow, error) {
+	row := q.db.QueryRow(ctx, tryCode, arg.Phone, arg.RequestID)
 	var i TryCodeRow
 	err := row.Scan(&i.ID, &i.CodeHash)
 	return i, err

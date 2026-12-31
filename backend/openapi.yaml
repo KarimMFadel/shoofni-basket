@@ -4,6 +4,12 @@ components:
       additionalProperties: false
       properties:
         action:
+          description: "watch: the actor was given a link to the clip"
+          enum:
+            - insert
+            - update
+            - delete
+            - watch
           type: string
         actor_id:
           format: uuid
@@ -21,12 +27,16 @@ components:
             - "null"
         entity:
           type: string
+        entity_id:
+          format: uuid
+          type: string
         state:
           type: string
       required:
         - at
         - actor_id
         - entity
+        - entity_id
         - action
         - changed
         - state
@@ -74,7 +84,7 @@ components:
           format: uuid
           type: string
         who:
-          description: club covers all its coaches
+          description: club covers everyone who coaches for it now or later, also through another club
           enum:
             - coach
             - club
@@ -168,7 +178,9 @@ components:
             - unsure
           type: string
         response:
-          $ref: "#/components/schemas/Response"
+          anyOf:
+            - $ref: "#/components/schemas/Response"
+            - type: "null"
         second_position:
           enum:
             - point_guard
@@ -372,7 +384,12 @@ components:
         expires_in_seconds:
           format: int64
           type: integer
+        request_id:
+          description: Send it back with the code. Then codes that somebody else asks for with this phone can't get in the way
+          format: uuid
+          type: string
       required:
+        - request_id
         - expires_in_seconds
       type: object
     Consent:
@@ -583,11 +600,25 @@ components:
         coach_name:
           type: string
         confirmed_by:
-          $ref: "#/components/schemas/Officer"
+          anyOf:
+            - $ref: "#/components/schemas/Officer"
+            - type: "null"
         details:
-          $ref: "#/components/schemas/InvitationDetails"
-          description: null for the guardian while the club has not confirmed the latest change
+          anyOf:
+            - $ref: "#/components/schemas/InvitationDetails"
+            - type: "null"
+          description: null for the guardian unless the club confirmed exactly these, whatever happened after
         end_reason:
+          description: no_longer_allowed, or their own words. The guardian never gets the coach's or officer's words, only ended_by
+          type: string
+        ended_by:
+          description: "Who declined it or called it off. system: it lost the family's agreement or the coach's mandate"
+          enum:
+            - guardian
+            - coach
+            - officer
+            - reviewer
+            - system
           type: string
         guardian_phone:
           description: Only for the club's officer, after a yes that agreed to share it
@@ -600,8 +631,14 @@ components:
         needs_release_check:
           description: The player is, or may be, registered with another club
           type: boolean
+        over:
+          description: The trial's time has passed, so nothing can be answered or changed
+          type: boolean
         player:
-          $ref: "#/components/schemas/InvitedPlayer"
+          anyOf:
+            - $ref: "#/components/schemas/InvitedPlayer"
+            - type: "null"
+          description: null for the coach and the club once the family withdrew, blocked them or was suspended, or when it ended and the card isn't published
         revision:
           format: int32
           type: integer
@@ -624,6 +661,7 @@ components:
         - as
         - details
         - end_reason
+        - over
         - club
         - coach_name
         - confirmed_by
@@ -682,6 +720,63 @@ components:
         - handover
         - cost_note
       type: object
+    InvitationToRead:
+      additionalProperties: false
+      properties:
+        club_name:
+          type: string
+        coach_name:
+          type: string
+        cost_note:
+          description: Any cost to the family, or that there is none
+          maxLength: 200
+          minLength: 1
+          type: string
+        handover:
+          description: Who receives the player and hands them back
+          maxLength: 200
+          minLength: 1
+          type: string
+        id:
+          format: uuid
+          type: string
+        over:
+          type: boolean
+        player_id:
+          format: uuid
+          type: string
+        player_name:
+          type: string
+        starts_at:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - awaiting_club
+            - awaiting_guardian
+            - accepted
+            - club_declined
+            - guardian_declined
+            - cancelled
+          type: string
+        venue:
+          description: The exact place, gate included
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - id
+        - state
+        - over
+        - player_id
+        - player_name
+        - club_name
+        - coach_name
+        - starts_at
+        - venue
+        - handover
+        - cost_note
+      type: object
     InviteRequestBody:
       additionalProperties: false
       properties:
@@ -730,6 +825,11 @@ components:
         age:
           format: int32
           type: integer
+        category:
+          enum:
+            - boys
+            - girls
+          type: string
         first_name:
           type: string
         governorate:
@@ -750,6 +850,7 @@ components:
         - id
         - first_name
         - age
+        - category
         - position
         - height_cm
         - registration
@@ -794,6 +895,10 @@ components:
           type: string
         phone:
           pattern: ^\+[1-9][0-9]{7,14}$
+          type: string
+        request_id:
+          description: From the answer to /auth/code. Always send it
+          format: uuid
           type: string
       required:
         - phone
@@ -1362,6 +1467,61 @@ components:
         - suspended
         - mandates
       type: object
+    PersonDetails:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/PersonDetails.json
+          format: uri
+          readOnly: true
+          type: string
+        id:
+          format: uuid
+          type: string
+        invitations:
+          description: On any side, newest first
+          items:
+            $ref: "#/components/schemas/InvitationToRead"
+          type:
+            - array
+            - "null"
+        is_reviewer:
+          type: boolean
+        mandates:
+          description: Current ones. One that ended or was revoked is not listed
+          items:
+            $ref: "#/components/schemas/Mandate"
+          type:
+            - array
+            - "null"
+        name:
+          type: string
+        phone:
+          type: string
+        players:
+          description: As a guardian
+          items:
+            $ref: "#/components/schemas/Player"
+          type:
+            - array
+            - "null"
+        suspended:
+          type: boolean
+        verified:
+          type: boolean
+      required:
+        - players
+        - invitations
+        - id
+        - name
+        - phone
+        - is_reviewer
+        - verified
+        - suspended
+        - mandates
+      type: object
     Player:
       additionalProperties: false
       properties:
@@ -1445,6 +1605,10 @@ components:
           type: string
         review_note:
           type: string
+        revision:
+          description: Goes up with every edit. The reviewer sends back the one they read
+          format: int32
+          type: integer
         second_position:
           enum:
             - point_guard
@@ -1503,6 +1667,7 @@ components:
             - "null"
       required:
         - id
+        - revision
         - status
         - review_note
         - synthetic
@@ -1730,7 +1895,9 @@ components:
           format: uuid
           type: string
         invitation:
-          $ref: "#/components/schemas/ReportedInvitation"
+          anyOf:
+            - $ref: "#/components/schemas/ReportedInvitation"
+            - type: "null"
           description: As it was when reported
         invitation_id:
           description: null once the invitation was erased
@@ -1757,7 +1924,9 @@ components:
         reason:
           type: string
         reported:
-          $ref: "#/components/schemas/Person"
+          anyOf:
+            - $ref: "#/components/schemas/Person"
+            - type: "null"
           description: null when the report is about the invitation itself
         reported_name:
           description: As it was when reported
@@ -1827,6 +1996,7 @@ components:
             - impersonation
             - behaviour
             - false_information
+            - inappropriate_content
             - other
           type: string
       required:
@@ -1925,6 +2095,30 @@ components:
           type: string
       required:
         - decision
+      type: object
+    ReviewPlayerRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ReviewPlayerRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        approve:
+          type: boolean
+        reason:
+          description: Shown to the guardian. Needed for a no
+          maxLength: 300
+          type: string
+        revision:
+          description: The revision of the card that was read. An edit since then is refused with card_changed
+          format: int32
+          type: integer
+      required:
+        - revision
+        - approve
       type: object
     ReviewQueue:
       additionalProperties: false
@@ -2442,6 +2636,14 @@ paths:
         - invitation
     post:
       operationId: invite
+      parameters:
+        - description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+            format: uuid
+            type: string
       requestBody:
         content:
           application/json:
@@ -2746,6 +2948,14 @@ paths:
         - coach
     post:
       operationId: create-need
+      parameters:
+        - description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+            format: uuid
+            type: string
       requestBody:
         content:
           application/json:
@@ -3095,6 +3305,14 @@ paths:
         - guardian
     post:
       operationId: create-player
+      parameters:
+        - description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+            format: uuid
+            type: string
       requestBody:
         content:
           application/json:
@@ -3310,6 +3528,13 @@ paths:
           schema:
             format: uuid
             type: string
+        - description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+            format: uuid
+            type: string
       requestBody:
         content:
           application/json:
@@ -3363,6 +3588,14 @@ paths:
         - report
     post:
       operationId: create-report
+      parameters:
+        - description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+          in: header
+          name: Idempotency-Key
+          schema:
+            description: A new UUID for each thing to create. Repeat a request with the same one after a lost answer, and you get what the first one made. Kept for 7 days
+            format: uuid
+            type: string
       requestBody:
         content:
           application/json:
@@ -3471,7 +3704,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Who changed one person, player, video or invitation, and when
+      summary: Who changed one person, player, video or invitation, and who was given a link to a clip
       tags:
         - review
   /v1/review/invitations/{id}/cancel:
@@ -3611,6 +3844,35 @@ paths:
       summary: Add an account. The trial is by invitation, so nobody signs up alone
       tags:
         - review
+  /v1/review/people/{id}:
+    get:
+      operationId: get-person
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonDetails"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: One account with its players and invitations
+      tags:
+        - review
   /v1/review/people/{id}/suspend:
     post:
       operationId: suspend-person
@@ -3700,7 +3962,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ReviewRequestBody"
+              $ref: "#/components/schemas/ReviewPlayerRequestBody"
         required: true
       responses:
         "204":
@@ -3745,7 +4007,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Take a published card down. The guardian can fix it and submit again
+      summary: Take a published card down and cancel its invitations. The guardian can fix it and submit again
       tags:
         - review
   /v1/review/queue:
@@ -3793,7 +4055,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Reports, open ones first. One about me is left out
+      summary: Reports, open ones first. One I am part of is left out
       tags:
         - review
   /v1/review/reports/{id}/close:
@@ -3881,7 +4143,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Approve a clip or refuse it
+      summary: Approve a clip or refuse it. An approved clip can still be refused, which erases it
       tags:
         - review
   /v1/videos/{id}:

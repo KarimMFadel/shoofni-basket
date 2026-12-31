@@ -79,7 +79,8 @@ export type NeedInput = Omit<Schemas['NeedInput'], '$schema'>;
 /** The spec can't say "or null" about a named type, so these say it here. */
 export type Candidate = Omit<Schemas['Candidate'], 'response'> & { response: Schemas['Response'] | null };
 export type Invitation = Omit<Schemas['Invitation'], 'details' | 'confirmed_by' | 'player'> & {
-  player: Omit<Schemas['InvitedPlayer'], 'position'> & Pick<Player, 'position'>;
+  /** Null on the club's side once the family withdrew or blocked them. */
+  player: (Omit<Schemas['InvitedPlayer'], 'position'> & Pick<Player, 'position'>) | null;
   details: Schemas['InvitationDetails'] | null;
   confirmed_by: Schemas['Officer'] | null;
 };
@@ -177,7 +178,9 @@ export const api = {
     const { players, videos, open_reports } = await call('get', '/v1/review/queue');
     return { players: players ?? [], videos: videos ?? [], open_reports };
   },
-  reviewPlayer: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/players/{id}', { path: { id }, body: { approve, reason } }),
+  /** Names the revision that was on the screen, so an edit since then is refused. */
+  reviewPlayer: (p: Player, approve: boolean, reason = '') =>
+    call('post', '/v1/review/players/{id}', { path: { id: p.id }, body: { revision: p.revision, approve, reason } }),
   reviewVideo: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
   trial: () => all(call('get', '/v1/review/trial')),
   reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],

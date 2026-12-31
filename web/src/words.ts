@@ -97,6 +97,7 @@ export const reportReasons: Record<ReportReason, string> = {
   impersonation: t('مش هو الشخص اللي بيقول عليه', 'Not who they say they are'),
   behaviour: t('تصرف مش مناسب', 'Inappropriate behaviour'),
   false_information: t('كلام مش صح', 'False information'),
+  inappropriate_content: t('محتوى مسيء أو مش لايق', 'Offensive or indecent content'),
   other: t('حاجة تانية', 'Something else'),
 };
 export const blockWho: Record<Block['who'], string> = { coach: t('المدرب ده', 'This coach'), club: t('النادي كله', 'The whole club') };
@@ -170,6 +171,10 @@ const errors: Words = {
     'The invitation changed while you had it open. Check the new details before you answer.',
   ),
   time_has_passed: t('الميعاد لازم يكون لسه ما جاش.', 'The time must be in the future.'),
+  time_too_far: t('الميعاد لازم يكون في خلال سنة.', 'The time must be within a year.'),
+  card_changed: t('ولي الأمر عدّل الكارت وإنت بتقراه. اقراه تاني قبل ما تقرر.', 'The guardian changed the card while you were reading. Read it again before you decide.'),
+  too_many_players: t('وصلت لأكبر عدد لاعيبة للحساب الواحد.', 'This account has the most players it can have.'),
+  last_reviewer: t('إنت آخر مراجع. لازم يبقى فيه مراجع تاني الأول.', 'You are the last reviewer. There must be another one first.'),
   question_missing: t('اكتب المعلومة اللي محتاجها.', 'Write what you need to know.'),
   invalid_request: t('فيه بيانات مش مظبوطة. راجعها وجرّب تاني.', 'Some details are not right. Check them and try again.'),
   not_found: t('الحاجة دي ما بقتش متاحة. ممكن تكون اتمسحت أو اتقفلت.', 'This is no longer available. It may have been deleted or closed.'),
@@ -190,7 +195,7 @@ const errors: Words = {
     'You have 10 open reports. Wait for the reviewer to answer them. If there is danger, call 16000.',
   ),
   already_closed: t('البلاغ ده اتقفل قبل كده.', 'This report was already closed.'),
-  own_report: t('البلاغ ده عنك، ولازم مراجع تاني يشوفه.', 'This report is about you, so another reviewer must handle it.'),
+  own_report: t('إنت طرف في البلاغ ده، ولازم مراجع تاني يشوفه.', 'You are part of this report, so another reviewer must handle it.'),
   not_published: t('الكارت ده مش ظاهر أصلًا.', "This card isn't visible anyway."),
   bad_mandate_end: t('التفويض لازم ينتهي خلال سنة.', 'The authorisation must end within a year.'),
 };
@@ -207,6 +212,9 @@ export function errorText(error: unknown): string {
   return t('حصلت مشكلة. جرّب تاني.', 'Something went wrong. Try again.');
 }
 
+/** In place of the name, once the family is out of reach. It must not guess at why. */
+export const hiddenPlayer = t('لاعب', 'A player');
+
 // Also the reason after a block, so it must not guess at one.
 export const endReasonText = (reason: string) => (reason === 'no_longer_allowed' ? t('الدعوة ما بقتش متاحة', 'The invitation is no longer available') : reason);
 
@@ -222,6 +230,7 @@ export const auditWords: Words = {
   insert: t('اتضاف', 'added'),
   update: t('اتغيّر', 'changed'),
   delete: t('اتمسح', 'deleted'),
+  watch: t('خد لينك يشوفه', 'was given a link to watch'),
   users: t('الحساب', 'Account'),
   mandates: t('التفويض', 'Authorisation'),
   players: t('الكارت', 'Card'),

@@ -13,17 +13,18 @@ import (
 )
 
 const cancelInvitation = `-- name: CancelInvitation :execrows
-UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = $1, updated_at = now()
-WHERE id = $2 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted')
+UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = $1, ended_by = $2, updated_at = now()
+WHERE id = $3 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
 `
 
 type CancelInvitationParams struct {
-	Reason string
-	ID     uuid.UUID
+	Reason  string
+	EndedBy string
+	ID      uuid.UUID
 }
 
 func (q *Queries) CancelInvitation(ctx context.Context, arg CancelInvitationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, cancelInvitation, arg.Reason, arg.ID)
+	result, err := q.db.Exec(ctx, cancelInvitation, arg.Reason, arg.EndedBy, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -34,7 +35,7 @@ const changeInvitation = `-- name: ChangeInvitation :one
 UPDATE invitations SET starts_at = $2, venue = $3, handover = $4, cost_note = $5,
     revision = revision + 1, state = 'awaiting_club', club_decided_by = NULL, club_decided_at = NULL,
     guardian_decided_at = NULL, share_phone = false, updated_at = now()
-WHERE id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') RETURNING id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at
+WHERE id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND starts_at > now() AND over_at IS NULL RETURNING id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at, ended_by, over_at
 `
 
 type ChangeInvitationParams struct {
@@ -75,6 +76,8 @@ func (q *Queries) ChangeInvitation(ctx context.Context, arg ChangeInvitationPara
 		&i.EndReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EndedBy,
+		&i.OverAt,
 	)
 	return i, err
 }
@@ -99,7 +102,8 @@ func (q *Queries) CloseNeed(ctx context.Context, arg CloseNeedParams) (int64, er
 const clubDecides = `-- name: ClubDecides :execrows
 UPDATE invitations SET state = CASE WHEN $1::bool THEN 'awaiting_guardian' ELSE 'club_declined' END,
     club_decided_by = $2::uuid, club_decided_at = now(),
-    shown_to_guardian = shown_to_guardian OR $1::bool, end_reason = $3, updated_at = now()
+    shown_to_guardian = shown_to_guardian OR $1::bool, end_reason = $3,
+    ended_by = CASE WHEN $1::bool THEN '' ELSE 'officer' END, updated_at = now()
 WHERE id = $4 AND revision = $5 AND state = 'awaiting_club' AND starts_at > now()
 `
 
@@ -125,9 +129,56 @@ func (q *Queries) ClubDecides(ctx context.Context, arg ClubDecidesParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const endPastInvitation = `-- name: EndPastInvitation :exec
+UPDATE invitations SET over_at = now(), share_phone = false
+WHERE need_id = $1 AND player_id = $2 AND starts_at < now() AND over_at IS NULL
+  AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted')
+`
+
+type EndPastInvitationParams struct {
+	NeedID   uuid.UUID
+	PlayerID uuid.UUID
+}
+
+// A new invitation for the same need ends the one whose time has passed.
+func (q *Queries) EndPastInvitation(ctx context.Context, arg EndPastInvitationParams) error {
+	_, err := q.db.Exec(ctx, endPastInvitation, arg.NeedID, arg.PlayerID)
+	return err
+}
+
+const endPastInvitations = `-- name: EndPastInvitations :exec
+UPDATE invitations SET over_at = now(), share_phone = false
+WHERE state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
+  AND starts_at < now() - CASE WHEN state = 'accepted' THEN interval '1 day' ELSE interval '0' END
+`
+
+// An accepted one keeps the shared phone for a day after the start, in case someone is late.
+func (q *Queries) EndPastInvitations(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endPastInvitations)
+	return err
+}
+
+const familyAgrees = `-- name: FamilyAgrees :one
+SELECT family_agrees($1, $2, $3)::bool
+`
+
+type FamilyAgreesParams struct {
+	PlayerID uuid.UUID
+	CoachID  uuid.UUID
+	ClubID   uuid.UUID
+}
+
+func (q *Queries) FamilyAgrees(ctx context.Context, arg FamilyAgreesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, familyAgrees, arg.PlayerID, arg.CoachID, arg.ClubID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const guardianDecides = `-- name: GuardianDecides :execrows
 UPDATE invitations SET state = CASE WHEN $1::bool THEN 'accepted' ELSE 'guardian_declined' END,
-    guardian_decided_at = now(), share_phone = $2, end_reason = $3, updated_at = now()
+    guardian_decided_at = now(), share_phone = $2, end_reason = $3,
+    ended_by = CASE WHEN $1::bool THEN '' ELSE 'guardian' END, updated_at = now()
 WHERE id = $4 AND revision = $5 AND state = 'awaiting_guardian' AND starts_at > now()
 `
 
@@ -155,7 +206,7 @@ func (q *Queries) GuardianDecides(ctx context.Context, arg GuardianDecidesParams
 
 const insertInvitation = `-- name: InsertInvitation :one
 INSERT INTO invitations (need_id, player_id, coach_id, club_id, starts_at, venue, handover, cost_note)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at, ended_by, over_at
 `
 
 type InsertInvitationParams struct {
@@ -201,6 +252,8 @@ func (q *Queries) InsertInvitation(ctx context.Context, arg InsertInvitationPara
 		&i.EndReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EndedBy,
+		&i.OverAt,
 	)
 	return i, err
 }
@@ -253,8 +306,43 @@ func (q *Queries) InsertNeed(ctx context.Context, arg InsertNeedParams) (Need, e
 	return i, err
 }
 
+const invitation = `-- name: Invitation :one
+SELECT id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at, ended_by, over_at FROM invitations WHERE id = $1
+`
+
+func (q *Queries) Invitation(ctx context.Context, id uuid.UUID) (Invitation, error) {
+	row := q.db.QueryRow(ctx, invitation, id)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.NeedID,
+		&i.PlayerID,
+		&i.CoachID,
+		&i.ClubID,
+		&i.State,
+		&i.Revision,
+		&i.StartsAt,
+		&i.Venue,
+		&i.Handover,
+		&i.CostNote,
+		&i.ClubDecidedBy,
+		&i.ClubDecidedAt,
+		&i.ShownToGuardian,
+		&i.GuardianDecidedAt,
+		&i.SharePhone,
+		&i.EndReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.EndedBy,
+		&i.OverAt,
+	)
+	return i, err
+}
+
 const invitationsFor = `-- name: InvitationsFor :many
-SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, p.first_name, p.guardian_id, p.position, p.height_cm, p.registration, p.governorate,
+SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, (p.guardian_id = $1 OR family_agrees(p.id, i.coach_id, i.club_id)
+        AND (p.status = 'published' OR i.over_at IS NULL AND i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted')))::bool AS shows_player,
+    p.first_name, p.category, p.guardian_id, p.position, p.height_cm, p.registration, p.governorate,
     date_part('year', age((now() AT TIME ZONE 'Africa/Cairo')::date, p.birth_date))::int AS player_age,
     c.name AS club_name, c.official_phone, coach.name AS coach_name,
     coalesce(o.name, '')::text AS officer_name,
@@ -284,7 +372,9 @@ type InvitationsForParams struct {
 
 type InvitationsForRow struct {
 	Invitation    Invitation
+	ShowsPlayer   bool
 	FirstName     string
+	Category      string
 	GuardianID    uuid.UUID
 	Position      string
 	HeightCm      *int32
@@ -304,7 +394,9 @@ type InvitationsForRow struct {
 
 // Everything the invitation screen needs, for whichever side the user is on.
 // Officers only see invitations of clubs they can act for right now, and
-// guardians only see what the club has confirmed.
+// guardians only see what the club has confirmed. The club's side sees the player while
+// the family agrees and the invitation is live. After it ended, a card that went back to
+// review is hidden from them too, as in the coach's list.
 func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) ([]InvitationsForRow, error) {
 	rows, err := q.db.Query(ctx, invitationsFor, arg.Viewer, arg.ID)
 	if err != nil {
@@ -334,7 +426,11 @@ func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) 
 			&i.Invitation.EndReason,
 			&i.Invitation.CreatedAt,
 			&i.Invitation.UpdatedAt,
+			&i.Invitation.EndedBy,
+			&i.Invitation.OverAt,
+			&i.ShowsPlayer,
 			&i.FirstName,
+			&i.Category,
 			&i.GuardianID,
 			&i.Position,
 			&i.HeightCm,
@@ -361,48 +457,55 @@ func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) 
 	return items, nil
 }
 
-const invitationsToCancel = `-- name: InvitationsToCancel :many
-SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at FROM invitations i
-WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.starts_at > now()
-  AND (NOT has_mandate(i.coach_id, i.club_id, 'coach')
-    OR NOT EXISTS (SELECT 1 FROM consents c WHERE c.player_id = i.player_id AND c.kind = 'show_profile'
-                   AND c.withdrawn_at IS NULL AND c.expires_at > now())
-    OR EXISTS (SELECT 1 FROM players p JOIN users g ON g.id = p.guardian_id
-               WHERE p.id = i.player_id AND (g.suspended_at IS NOT NULL OR is_blocked(g.id, i.coach_id, i.club_id))))
-FOR UPDATE OF i
+const invitationsOfPerson = `-- name: InvitationsOfPerson :many
+SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, p.first_name, c.name AS club_name, coach.name AS coach_name
+FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
+WHERE $1::uuid IN (i.coach_id, i.club_decided_by, p.guardian_id)
+ORDER BY i.id DESC LIMIT 100
 `
 
-// Upcoming invitations that lost what they stand on: the coach's mandate or the family's
-// consent, or whose coach or club the family has blocked.
-func (q *Queries) InvitationsToCancel(ctx context.Context) ([]Invitation, error) {
-	rows, err := q.db.Query(ctx, invitationsToCancel)
+type InvitationsOfPersonRow struct {
+	Invitation Invitation
+	FirstName  string
+	ClubName   string
+	CoachName  string
+}
+
+// For the reviewer: whichever side the person is on.
+func (q *Queries) InvitationsOfPerson(ctx context.Context, person uuid.UUID) ([]InvitationsOfPersonRow, error) {
+	rows, err := q.db.Query(ctx, invitationsOfPerson, person)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Invitation{}
+	items := []InvitationsOfPersonRow{}
 	for rows.Next() {
-		var i Invitation
+		var i InvitationsOfPersonRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.NeedID,
-			&i.PlayerID,
-			&i.CoachID,
-			&i.ClubID,
-			&i.State,
-			&i.Revision,
-			&i.StartsAt,
-			&i.Venue,
-			&i.Handover,
-			&i.CostNote,
-			&i.ClubDecidedBy,
-			&i.ClubDecidedAt,
-			&i.ShownToGuardian,
-			&i.GuardianDecidedAt,
-			&i.SharePhone,
-			&i.EndReason,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.Invitation.ID,
+			&i.Invitation.NeedID,
+			&i.Invitation.PlayerID,
+			&i.Invitation.CoachID,
+			&i.Invitation.ClubID,
+			&i.Invitation.State,
+			&i.Invitation.Revision,
+			&i.Invitation.StartsAt,
+			&i.Invitation.Venue,
+			&i.Invitation.Handover,
+			&i.Invitation.CostNote,
+			&i.Invitation.ClubDecidedBy,
+			&i.Invitation.ClubDecidedAt,
+			&i.Invitation.ShownToGuardian,
+			&i.Invitation.GuardianDecidedAt,
+			&i.Invitation.SharePhone,
+			&i.Invitation.EndReason,
+			&i.Invitation.CreatedAt,
+			&i.Invitation.UpdatedAt,
+			&i.Invitation.EndedBy,
+			&i.Invitation.OverAt,
+			&i.FirstName,
+			&i.ClubName,
+			&i.CoachName,
 		); err != nil {
 			return nil, err
 		}
@@ -414,19 +517,69 @@ func (q *Queries) InvitationsToCancel(ctx context.Context) ([]Invitation, error)
 	return items, nil
 }
 
-const invitationsToReconfirm = `-- name: InvitationsToReconfirm :many
-SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at FROM invitations i
-WHERE i.state IN ('awaiting_guardian', 'accepted') AND i.starts_at > now()
-  AND NOT EXISTS (SELECT 1 FROM mandates m JOIN users u ON u.id = m.user_id
-                  WHERE m.user_id = i.club_decided_by AND m.club_id = i.club_id AND m.kind = 'officer'
-                    AND m.revoked_at IS NULL AND u.suspended_at IS NULL)
-FOR UPDATE OF i
+const invitationsToRecheck = `-- name: InvitationsToRecheck :many
+SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, invitation_problem(i.id)::text AS problem FROM invitations i
+WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.over_at IS NULL
+  AND i.player_id = ANY($1::uuid[]) AND invitation_problem(i.id) IS NOT NULL
+ORDER BY i.id FOR NO KEY UPDATE OF i
 `
 
-// A yes from an officer who was removed or suspended has to be given again.
-// A mandate that simply ran out later does not undo it.
-func (q *Queries) InvitationsToReconfirm(ctx context.Context) ([]Invitation, error) {
-	rows, err := q.db.Query(ctx, invitationsToReconfirm)
+type InvitationsToRecheckRow struct {
+	Invitation Invitation
+	Problem    string
+}
+
+func (q *Queries) InvitationsToRecheck(ctx context.Context, playerIds []uuid.UUID) ([]InvitationsToRecheckRow, error) {
+	rows, err := q.db.Query(ctx, invitationsToRecheck, playerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InvitationsToRecheckRow{}
+	for rows.Next() {
+		var i InvitationsToRecheckRow
+		if err := rows.Scan(
+			&i.Invitation.ID,
+			&i.Invitation.NeedID,
+			&i.Invitation.PlayerID,
+			&i.Invitation.CoachID,
+			&i.Invitation.ClubID,
+			&i.Invitation.State,
+			&i.Invitation.Revision,
+			&i.Invitation.StartsAt,
+			&i.Invitation.Venue,
+			&i.Invitation.Handover,
+			&i.Invitation.CostNote,
+			&i.Invitation.ClubDecidedBy,
+			&i.Invitation.ClubDecidedAt,
+			&i.Invitation.ShownToGuardian,
+			&i.Invitation.GuardianDecidedAt,
+			&i.Invitation.SharePhone,
+			&i.Invitation.EndReason,
+			&i.Invitation.CreatedAt,
+			&i.Invitation.UpdatedAt,
+			&i.Invitation.EndedBy,
+			&i.Invitation.OverAt,
+			&i.Problem,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveInvitationsOfPlayer = `-- name: LiveInvitationsOfPlayer :many
+SELECT id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at, ended_by, over_at FROM invitations
+WHERE player_id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
+ORDER BY id FOR NO KEY UPDATE
+`
+
+func (q *Queries) LiveInvitationsOfPlayer(ctx context.Context, playerID uuid.UUID) ([]Invitation, error) {
+	rows, err := q.db.Query(ctx, liveInvitationsOfPlayer, playerID)
 	if err != nil {
 		return nil, err
 	}
@@ -454,6 +607,8 @@ func (q *Queries) InvitationsToReconfirm(ctx context.Context) ([]Invitation, err
 			&i.EndReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.EndedBy,
+			&i.OverAt,
 		); err != nil {
 			return nil, err
 		}
@@ -466,9 +621,10 @@ func (q *Queries) InvitationsToReconfirm(ctx context.Context) ([]Invitation, err
 }
 
 const lockInvitation = `-- name: LockInvitation :one
-SELECT id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at FROM invitations WHERE id = $1 FOR UPDATE
+SELECT id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at, ended_by, over_at FROM invitations WHERE id = $1 FOR NO KEY UPDATE
 `
 
+// Lock its player first.
 func (q *Queries) LockInvitation(ctx context.Context, id uuid.UUID) (Invitation, error) {
 	row := q.db.QueryRow(ctx, lockInvitation, id)
 	var i Invitation
@@ -492,8 +648,41 @@ func (q *Queries) LockInvitation(ctx context.Context, id uuid.UUID) (Invitation,
 		&i.EndReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EndedBy,
+		&i.OverAt,
 	)
 	return i, err
+}
+
+const lockPlayersToRecheck = `-- name: LockPlayersToRecheck :many
+SELECT p.id FROM players p
+WHERE p.id IN (SELECT i.player_id FROM invitations i
+               WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.over_at IS NULL
+                 AND i.player_id = coalesce($1::uuid, i.player_id)
+                 AND invitation_problem(i.id) IS NOT NULL)
+ORDER BY p.id FOR NO KEY UPDATE
+`
+
+// Players are always locked before their invitations, and in one order, so two changes
+// can't each wait for the other.
+func (q *Queries) LockPlayersToRecheck(ctx context.Context, playerID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockPlayersToRecheck, playerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markTrial = `-- name: MarkTrial :exec
@@ -597,11 +786,12 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 }
 
 const playersForNeed = `-- name: PlayersForNeed :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, r.decision, r.note AS response_note, r.updated_at AS responded_at,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
             AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club
 FROM needs n
-JOIN players p ON need_shows_player(n.id, p.id)
+JOIN players p ON p.category = n.category AND n.position IN (p.position, p.second_position) AND p.status = 'published'
+    AND need_shows_player(n.id, p.id)
 LEFT JOIN responses r ON r.need_id = n.id AND r.player_id = p.id
 WHERE n.id = $1 ORDER BY p.id LIMIT 200
 `
@@ -614,6 +804,7 @@ type PlayersForNeedRow struct {
 	MayAskPreviousClub bool
 }
 
+// The plain conditions are in need_shows_player too. Here they spare it most players.
 func (q *Queries) PlayersForNeed(ctx context.Context, id uuid.UUID) ([]PlayersForNeedRow, error) {
 	rows, err := q.db.Query(ctx, playersForNeed, id)
 	if err != nil {
@@ -648,6 +839,7 @@ func (q *Queries) PlayersForNeed(ctx context.Context, id uuid.UUID) ([]PlayersFo
 			&i.Player.ReviewNote,
 			&i.Player.CreatedAt,
 			&i.Player.UpdatedAt,
+			&i.Player.Revision,
 			&i.Decision,
 			&i.ResponseNote,
 			&i.RespondedAt,
@@ -668,7 +860,8 @@ WITH due AS (
     UPDATE needs n SET reminded_at = now()
     WHERE n.closed_at IS NULL AND n.reminded_at IS NULL
       AND now() BETWEEN n.reply_by - (n.reply_by - n.created_at) / 3 AND n.reply_by
-      AND EXISTS (SELECT 1 FROM players p WHERE need_shows_player(n.id, p.id)
+      AND EXISTS (SELECT 1 FROM players p WHERE p.category = n.category AND n.position IN (p.position, p.second_position)
+                  AND p.status = 'published' AND need_shows_player(n.id, p.id)
                   AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))
     RETURNING n.id, n.coach_id)
 INSERT INTO notifications (user_id, kind, need_id) SELECT coach_id, 'answers_due', id FROM due
@@ -714,7 +907,8 @@ func (q *Queries) SaveResponse(ctx context.Context, arg SaveResponseParams) (Res
 
 const trialNumbers = `-- name: TrialNumbers :many
 SELECT n.id, n.coach_id, n.club_id, n.category, n.position, n.min_age, n.max_age, n.min_height_cm, n.note, n.reply_by, n.closed_at, n.created_at, n.reminded_at, u.name AS coach_name, c.name AS club_name,
-    (SELECT count(*) FROM players p WHERE need_shows_player(n.id, p.id)
+    (SELECT count(*) FROM players p WHERE n.closed_at IS NULL AND p.category = n.category
+        AND n.position IN (p.position, p.second_position) AND p.status = 'published' AND need_shows_player(n.id, p.id)
         AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))::int AS waiting,
     count(r.need_id)::int AS answered,
     (count(*) FILTER (WHERE r.created_at <= n.reply_by))::int AS in_time,
@@ -724,7 +918,8 @@ SELECT n.id, n.coach_id, n.club_id, n.category, n.position, n.min_age, n.max_age
     (count(*) FILTER (WHERE r.decision = 'decline'))::int AS decline
 FROM needs n JOIN users u ON u.id = n.coach_id JOIN clubs c ON c.id = n.club_id
 LEFT JOIN responses r ON r.need_id = n.id
-GROUP BY n.id, u.name, c.name ORDER BY n.id DESC LIMIT 200
+WHERE n.id IN (SELECT latest.id FROM needs latest ORDER BY latest.id DESC LIMIT 100)
+GROUP BY n.id, u.name, c.name ORDER BY n.id DESC
 `
 
 type TrialNumbersRow struct {

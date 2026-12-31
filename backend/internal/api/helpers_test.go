@@ -133,7 +133,7 @@ func newWorld(t *testing.T) *world {
 		}
 	})
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
-	work, err := jobs.New(jobs.Deps{Pool: pool, Store: store, Log: log, MaxPlayerTime: 10 * time.Second})
+	work, err := jobs.New(jobs.Deps{Pool: pool, Store: store, Log: log, MaxPlayerTime: 10 * time.Second, WorkDir: t.TempDir(), KeepLinksDays: 365})
 	if err != nil {
 		t.Fatal(err)
 	}

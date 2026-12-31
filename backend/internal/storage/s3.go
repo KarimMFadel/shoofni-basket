@@ -55,12 +55,29 @@ func New(c Config) *S3 {
 	return &S3{bucket: c.Bucket, client: client(c.Endpoint), links: s3.NewPresignClient(client(public))}
 }
 
+// Calls made while somebody waits for an answer give up, retries included, so
+// storage that hangs can't take the whole server with it.
+const (
+	quickCall = 8 * time.Second
+	joinCall  = 25 * time.Second
+)
+
 func (s *S3) StartUpload(ctx context.Context, key string) (uploadID string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, quickCall)
+	defer cancel()
 	out, err := s.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{Bucket: &s.bucket, Key: &key})
 	if err != nil {
 		return "", err
 	}
 	return *out.UploadId, nil
+}
+
+// AbortUpload drops an upload that will not be used.
+func (s *S3) AbortUpload(ctx context.Context, key, uploadID string) error {
+	ctx, cancel := context.WithTimeout(ctx, quickCall)
+	defer cancel()
+	_, err := s.client.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{Bucket: &s.bucket, Key: &key, UploadId: &uploadID})
+	return err
 }
 
 // PartURL lets its holder upload exactly size bytes as one part, until ttl passes.
@@ -75,6 +92,8 @@ func (s *S3) PartURL(ctx context.Context, key, uploadID string, number int32, si
 }
 
 func (s *S3) Parts(ctx context.Context, key, uploadID string) ([]Part, error) {
+	ctx, cancel := context.WithTimeout(ctx, quickCall)
+	defer cancel()
 	var parts []Part
 	pages := s3.NewListPartsPaginator(s.client, &s3.ListPartsInput{Bucket: &s.bucket, Key: &key, UploadId: &uploadID})
 	for pages.HasMorePages() {
@@ -90,6 +109,8 @@ func (s *S3) Parts(ctx context.Context, key, uploadID string) ([]Part, error) {
 }
 
 func (s *S3) FinishUpload(ctx context.Context, key, uploadID string, parts []Part) error {
+	ctx, cancel := context.WithTimeout(ctx, joinCall)
+	defer cancel()
 	done := make([]types.CompletedPart, len(parts))
 	for i, p := range parts {
 		done[i] = types.CompletedPart{PartNumber: &p.Number, ETag: &p.ETag}
@@ -111,6 +132,8 @@ func (s *S3) Link(ctx context.Context, key string, ttl time.Duration) (string, e
 }
 
 func (s *S3) Exists(ctx context.Context, key string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, quickCall)
+	defer cancel()
 	_, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &s.bucket, Key: &key})
 	if _, missing := errors.AsType[*types.NotFound](err); missing {
 		return false, nil

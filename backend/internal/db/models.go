@@ -77,6 +77,8 @@ type Invitation struct {
 	EndReason         string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	EndedBy           string
+	OverAt            *time.Time
 }
 
 type LoginCode struct {
@@ -87,6 +89,7 @@ type LoginCode struct {
 	ExpiresAt  time.Time
 	ConsumedAt *time.Time
 	CreatedAt  time.Time
+	Address    string
 }
 
 type Mandate struct {
@@ -175,6 +178,7 @@ type Player struct {
 	ReviewNote       string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	Revision         int32
 }
 
 type Report struct {
@@ -193,6 +197,15 @@ type Report struct {
 	ClosedBy     *uuid.UUID
 	Outcome      *string
 	OutcomeNote  string
+	Involved     []uuid.UUID
+}
+
+type RequestKey struct {
+	UserID    uuid.UUID
+	Operation string
+	Key       uuid.UUID
+	EntityID  *uuid.UUID
+	CreatedAt time.Time
 }
 
 type Response struct {
@@ -238,4 +251,12 @@ type Video struct {
 	Jersey     string
 	Moments    []byte
 	CreatedAt  time.Time
+}
+
+type VideoLink struct {
+	ID       int64
+	At       time.Time
+	ViewerID uuid.UUID
+	VideoID  uuid.UUID
+	PlayerID uuid.UUID
 }

@@ -94,18 +94,28 @@ With `SHOTS=folder` it also saves pictures of the screens.
   read on every request, so taking one away counts at once, on every device.
 - Changing the time or place voids every earlier yes. A yes names the revision
   it answers. The guardian sees the new place only after the club confirms it.
-- Withdrawing the consent hides the card, cancels invitations and erases the videos.
-- A video opens only through a link that lasts 5 minutes.
+- A change by the coach stays hidden from the guardian until the club confirms it, also if the
+  invitation is then cancelled. The guardian learns who ended it, never the club's free text.
+- Withdrawing the consent hides the card, cancels invitations and erases the videos. A block, a
+  suspension and a consent that ran out also take the player off the club's side of an invitation.
+- An invitation is over at its start time: nothing can be answered or changed. The shared phone
+  goes a day later.
+- The reviewer's yes names the revision of the card they read. An edit since then is refused.
+- A video opens only through a link that lasts 5 minutes. Each link is written down: who, which
+  clip, when. The reviewer reads it in the history.
+- Trouble that is ours, such as storage being down, never costs a family their clip: it waits and is
+  tried again for about three weeks. Erasing files is tried until it works.
 - A reviewer needs a passkey (fingerprint, face or security key) after the phone
   code. Until then the account opens no review page. In development the first
   passkey needs nothing more. Otherwise, and after losing a passkey, run
-  `scouting enrol +20...` on the server for a one-hour code.
+  `scouting enrol +20...` on the server for a one-hour code. The last reviewer can't erase
+  their account. `scouting reviewer +20... "name"` adds the first one, or another.
 - A guardian, a coach or a club officer can report a person, a card or an
   invitation. The person reported is never told. A report keeps the invitation's
   details without the player. If the reporter erases their account, an open
   report's note stays until the reviewer closes it, then goes too.
-- A guardian can block a coach or a whole club. The coach stops seeing the players,
-  and open invitations are cancelled without saying why.
+- A guardian can block a coach, or a club with everyone who coaches for it, also through
+  another club. The coach stops seeing the players, and open invitations are cancelled without saying why.
 - The history records who changed what, never the values, so it holds no copy of
   a child's data.
 
@@ -118,6 +128,8 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `MAX_UPLOAD_MB` | 200 | One clip, as uploaded |
 | `REPLY_HOURS` | 72 | How long a coach has to answer. The reminder comes when a third of it is left |
 | `CODES_PER_ADDRESS` | 60 | Login codes in 15 minutes from one network address |
+| `KEEP_LINKS_DAYS` | 365 | How long to remember who was given a link to a clip. A placeholder: Karim and the lawyer decide |
+| `WORK_DIR` | a folder in the system's temporary one | Clips are prepared here. Leftovers are removed at start |
 | `BEHIND_PROXY` | empty | `yes` when a proxy sits in front and writes `X-Forwarded-For`. Without a proxy leave it empty, or visitors can fake their address |
 | `MIN_APP_VERSION` | 0.1.0 | Older apps must update |
 | `WEB_DIR` | empty | The website's built folder. The server serves it beside the API |
@@ -127,6 +139,9 @@ With `SHOTS=folder` it also saves pictures of the screens.
 Browsers upload clips straight to the video store. In development the server sets
 that up. The real bucket needs a CORS rule by hand: allow `PUT` with the
 `content-type` header from the website's address only. Keep the bucket private.
+
+A client repeats a request safely by sending the same `Idempotency-Key` header (a new UUID for
+each thing to create): player, clip, need, report and invitation.
 
 ## Not built yet
 

@@ -64,6 +64,7 @@ type UploadPart struct {
 
 type NewVideoRequest struct {
 	ByID
+	Once
 	Body VideoInput
 }
 
@@ -109,10 +110,28 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 		return nil, err
 	}
 
+	// Ask storage before the transaction, so slow storage can't hold the database.
+	if _, err := s.q.PlayerOfGuardian(ctx, db.PlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID}); err != nil {
+		return nil, err
+	}
+	id := uuid.NewV7()
+	key := jobs.OriginalKey(in.ID, id)
+	uploadID, err := s.store.StartUpload(ctx, key)
+	if err != nil {
+		return nil, err
+	}
 	var v db.Video
 	err = s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
 		// The lock keeps two uploads started together inside the limit.
 		if _, err := q.LockPlayerOfGuardian(ctx, db.LockPlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID}); err != nil {
+			return err
+		}
+		earlier, err := in.made(ctx, q, me.ID, "video")
+		if err != nil {
+			return err
+		}
+		if earlier != nil {
+			v, err = q.VideoOfGuardian(ctx, db.VideoOfGuardianParams{ID: *earlier, GuardianID: me.ID})
 			return err
 		}
 		agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: in.ID, Kind: "show_profile"})
@@ -122,7 +141,6 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 		if !agreed {
 			return conflict("consent_needed", "the guardian must agree to show the profile first")
 		}
-		id := uuid.NewV7()
 		used, err := q.VideoUsage(ctx, db.VideoUsageParams{PlayerID: in.ID, ExceptID: id})
 		if err != nil {
 			return err
@@ -133,16 +151,20 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 		if int64(used.TotalMs)+int64(b.DurationMs) > int64(s.cfg.MaxPlayerSeconds)*1000+1000 {
 			return conflict("too_long", "the clips together are over the time limit")
 		}
-		uploadID, err := s.store.StartUpload(ctx, jobs.OriginalKey(in.ID, id))
-		if err != nil {
-			return err
-		}
 		v, err = q.InsertVideo(ctx, db.InsertVideoParams{
 			ID: id, PlayerID: in.ID, UploadID: uploadID, SizeBytes: b.SizeBytes, DurationMs: b.DurationMs,
 			Setting: b.Setting, RecordedOn: recorded, Jersey: b.Jersey, Moments: moments,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return in.keep(ctx, q, me.ID, "video", v.ID)
 	})
+	if v.ID != id || err != nil { // refused, or an earlier request already made it
+		if err := s.store.AbortUpload(context.WithoutCancel(ctx), key, uploadID); err != nil {
+			s.log.WarnContext(ctx, "an empty upload stays in storage", "key", key, "error", err)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -161,16 +183,23 @@ func (s *Server) getUpload(ctx context.Context, me db.User, in *ByID) (*Out[Uplo
 }
 
 func (s *Server) showUpload(ctx context.Context, v db.Video) (*Out[Upload], error) {
+	up := Upload{VideoID: v.ID, PartSize: partSize, ExpiresAt: time.Now().Add(uploadLinkLife), Missing: []UploadPart{}}
+	if v.Status != "uploading" {
+		return out(up), nil
+	}
 	key := jobs.OriginalKey(v.PlayerID, v.ID)
 	arrived, err := s.store.Parts(ctx, key, v.UploadID)
 	if err != nil {
+		// Storage may have joined the parts already, with the answer lost. Then only complete is left.
+		if joined, e := s.store.Exists(ctx, key); e == nil && joined {
+			return out(up), nil
+		}
 		return nil, err
 	}
 	have := map[int32]int64{}
 	for _, p := range arrived {
 		have[p.Number] = p.Size
 	}
-	up := Upload{VideoID: v.ID, PartSize: partSize, ExpiresAt: time.Now().Add(uploadLinkLife), Missing: []UploadPart{}}
 	for offset, number := int64(0), int32(1); offset < v.SizeBytes; offset, number = offset+partSize, number+1 {
 		size := min(partSize, v.SizeBytes-offset)
 		if have[number] == size {
@@ -215,16 +244,32 @@ func (s *Server) completeVideo(ctx context.Context, me db.User, in *ByID) (*Out[
 			return nil, err
 		}
 	}
+	gone := false
 	err = s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
-		n, err := q.SetVideoStatus(ctx, db.SetVideoStatusParams{ID: v.ID, FromStatus: "uploading", Status: "processing"})
-		if err != nil || n == 0 {
+		n, err := q.SetVideoStatus(ctx, db.SetVideoStatusParams{ID: v.ID, FromStatus: []string{"uploading"}, Status: "processing"})
+		if err != nil {
 			return err
 		}
-		_, err = s.jobs.InsertTx(ctx, tx, jobs.ProcessVideo{VideoID: v.ID}, nil)
-		return err
+		if n == 1 {
+			_, err = s.jobs.InsertTx(ctx, tx, jobs.ProcessVideo{PlayerID: v.PlayerID, VideoID: v.ID}, nil)
+			return err
+		}
+		// Either a second call at the same moment, or the clip was deleted while its
+		// parts were being joined, and then nothing else would erase the file.
+		if _, err := q.Video(ctx, v.ID); !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if _, err := s.jobs.InsertTx(ctx, tx, jobs.EraseFiles{Prefix: jobs.VideoPrefix(v.PlayerID, v.ID)}, nil); err != nil {
+			return err
+		}
+		gone = true
+		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if gone {
+		return nil, errNotFound
 	}
 	v.Status = "processing"
 	return out(showVideo(v)), nil
@@ -254,6 +299,10 @@ func (s *Server) watchVideo(ctx context.Context, me db.User, in *WatchRequest) (
 	}
 	url, err := s.store.Link(ctx, jobs.PlayableKey(v.PlayerID, v.ID, in.Quality), watchLinkLife)
 	if err != nil {
+		return nil, err
+	}
+	// No link without a record of who got it.
+	if err := s.q.InsertVideoLink(ctx, db.InsertVideoLinkParams{ViewerID: me.ID, VideoID: v.ID, PlayerID: v.PlayerID}); err != nil {
 		return nil, err
 	}
 	return out(WatchLink{url, time.Now().Add(watchLinkLife)}), nil

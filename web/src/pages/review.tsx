@@ -129,7 +129,7 @@ export function Queue() {
             what={t(`كارت ${p.first_name}`, `${p.first_name}'s card`)}
             yes={t('انشر الكارت', 'Publish the card')}
             no={t('رجّعه للتعديل', 'Send back for changes')}
-            send={(ok, why) => api.reviewPlayer(p.id, ok, why)}
+            send={(ok, why) => api.reviewPlayer(p, ok, why)}
           />
           {videos
             .filter((v) => v.player_id === p.id)

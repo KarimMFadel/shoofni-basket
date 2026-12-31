@@ -22,8 +22,10 @@ Iterable<Object?> enumOf(String type, String field) {
 
 /// Checks [value] against the parts of JSON Schema the spec uses.
 void check(Object? value, YamlMap raw, String where) {
-  // The spec can't say "or null" about a named type. The backend sends null there.
-  if (value == null && raw[r'$ref'] != null) return;
+  if (raw['anyOf'] is YamlList) { // A named type or null.
+    if (value != null) check(value, (raw['anyOf'] as YamlList).first as YamlMap, where);
+    return;
+  }
   final s = resolve(raw), types = s['type'] is YamlList ? s['type'] as YamlList : [s['type']];
   if (value == null) return expect(types, contains('null'), reason: where);
   switch (value) {

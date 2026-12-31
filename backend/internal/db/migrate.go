@@ -15,19 +15,34 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Migrate brings our tables and River's job tables up to date.
-func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+func ours(pool *pgxpool.Pool) (*goose.Provider, func() error, error) {
 	files, err := fs.Sub(migrations, "migrations")
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	conn := stdlib.OpenDBFromPool(pool)
-	defer conn.Close()
-	ours, err := goose.NewProvider(goose.DialectPostgres, conn, files)
+	p, err := goose.NewProvider(goose.DialectPostgres, conn, files)
+	return p, conn.Close, err
+}
+
+// Behind says whether Migrate has something left to do.
+func Behind(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	p, done, err := ours(pool)
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	return p.HasPending(ctx)
+}
+
+// Migrate brings our tables and River's job tables up to date.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	p, done, err := ours(pool)
 	if err != nil {
 		return err
 	}
-	if _, err := ours.Up(ctx); err != nil {
+	defer done()
+	if _, err := p.Up(ctx); err != nil {
 		return err
 	}
 	jobs, err := rivermigrate.New(riverpgxv5.New(pool), nil)

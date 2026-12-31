@@ -97,7 +97,7 @@ export function ReportInvitation() {
   return (
     <ReportForm
       abouts={abouts}
-      reasons={['money', 'changed_place', 'impersonation', 'behaviour', 'false_information', 'other']}
+      reasons={['money', 'changed_place', 'impersonation', 'behaviour', 'false_information', 'inappropriate_content', 'other']}
       target={{ invitation_id: i.id }}
       back={back}
       mayBlock={i.as === 'guardian'}
@@ -141,7 +141,7 @@ export function BlockFromInvitation() {
 /** From a player's card, for a coach who doubts it. */
 export function ReportCard() {
   const { id, player } = useParams(), back = `/needs/${id}/players/${player}`;
-  return <ReportForm abouts={['player_card']} reasons={['false_information', 'impersonation', 'other']} target={{ player_id: player }} back={back} />;
+  return <ReportForm abouts={['player_card']} reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']} target={{ player_id: player }} back={back} />;
 }
 
 export function MyReports() {

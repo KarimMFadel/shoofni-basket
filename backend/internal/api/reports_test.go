@@ -140,7 +140,7 @@ func TestReviewerDoesNotJudgeThemselves(t *testing.T) {
 	guardian.do("POST", "/reports", obj{"about": "coach", "reason": "behaviour", "invitation_id": i.ID}, 200, nil)
 	ctx := context.Background()
 	var id string
-	if err := w.pool.QueryRow(ctx, "UPDATE reports SET about_id = $1 RETURNING id::text", reviewer.me().ID).Scan(&id); err != nil {
+	if err := w.pool.QueryRow(ctx, "UPDATE reports SET about_id = $1, involved = ARRAY[$1::uuid] RETURNING id::text", reviewer.me().ID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	var reports []report
