@@ -715,7 +715,7 @@ func (q *Queries) TakeKey(ctx context.Context, arg TakeKeyParams) (int64, error)
 const tryCode = `-- name: TryCode :one
 UPDATE login_codes SET attempts = attempts + 1
 WHERE id = $1 AND phone = $2 AND purpose = $3
-  AND consumed_at IS NULL AND expires_at > now() AND attempts < 5
+  AND consumed_at IS NULL AND expires_at > now() AND attempts < 3
 RETURNING id, code_hash
 `
 

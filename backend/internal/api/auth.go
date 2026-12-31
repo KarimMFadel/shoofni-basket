@@ -113,6 +113,10 @@ const (
 	codesHereNow   = 3 // in 15 minutes
 	codesHereToday = 12
 	codesLately    = 15 // in 2 hours, from everywhere
+	// Past this many in a day, only codesSlowly in 2 hours: fewer paid messages and
+	// guesses, without shutting the owner out.
+	codesToday  = 40
+	codesSlowly = 2
 	// For signing up and approving, where the phone may belong to a stranger.
 	strangerCodesHereToday = 6
 	strangerCodesToday     = 10
@@ -176,7 +180,12 @@ func (s *Server) newCode(ctx context.Context, purpose, phone, language string) (
 		if err != nil {
 			return err
 		}
-		if recent.HereNow >= codesHereNow || recent.HereToday >= codesHereToday || recent.Lately >= codesLately ||
+		lately := int32(codesLately)
+		if recent.Today >= codesToday {
+			lately = codesSlowly
+			s.log.WarnContext(ctx, "one phone is asked for very many codes", "purpose", purpose)
+		}
+		if recent.HereNow >= codesHereNow || recent.HereToday >= codesHereToday || recent.Lately >= lately ||
 			stranger && (recent.HereToday >= strangerCodesHereToday || recent.Today >= strangerCodesToday) {
 			return errTooManyCodes
 		}

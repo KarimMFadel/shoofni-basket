@@ -637,6 +637,11 @@ func TestStrangerCannotUseUpMyCodes(t *testing.T) {
 	d.refused("POST", "/auth/code", obj{"phone": seed.Officer}, 429, "too_many_codes")
 	w.sql("UPDATE login_codes SET created_at = now() - interval '121 minutes' WHERE phone = $1", seed.Officer)
 	d.do("POST", "/auth/code", obj{"phone": seed.Officer}, 200, nil)
+	// After 40 in a day it goes slowly: two in two hours.
+	w.sql("INSERT INTO login_codes (phone, code_hash, expires_at, address, created_at) SELECT $1, '', now(), i::text, now() - interval '5 hours' FROM generate_series(1, 40) i", seed.Coach2)
+	d.do("POST", "/auth/code", obj{"phone": seed.Coach2}, 200, nil)
+	d.do("POST", "/auth/code", obj{"phone": seed.Coach2}, 200, nil)
+	d.refused("POST", "/auth/code", obj{"phone": seed.Coach2}, 429, "too_many_codes")
 }
 
 type slowSender struct{ sent chan string }

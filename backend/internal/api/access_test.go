@@ -115,7 +115,7 @@ func TestLoginLimits(t *testing.T) {
 	if code == wrong {
 		wrong.DevCode = "000001"
 	}
-	for range 5 {
+	for range 3 {
 		d.refused("POST", "/auth/login", login(wrong), 401, "wrong_code")
 	}
 	d.refused("POST", "/auth/login", login(code), 401, "wrong_code") // right, but out of tries

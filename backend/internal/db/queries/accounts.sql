@@ -22,7 +22,7 @@ INSERT INTO login_codes (phone, code_hash, expires_at, address, purpose) VALUES 
 -- Only the code of this request, so codes and guesses of somebody else don't get in the way.
 UPDATE login_codes SET attempts = attempts + 1
 WHERE id = @request_id AND phone = @phone AND purpose = @purpose
-  AND consumed_at IS NULL AND expires_at > now() AND attempts < 5
+  AND consumed_at IS NULL AND expires_at > now() AND attempts < 3
 RETURNING id, code_hash;
 
 -- name: ConsumeCode :execrows
