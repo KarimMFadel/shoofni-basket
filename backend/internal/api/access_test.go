@@ -1,0 +1,162 @@
+package api_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"scouting/internal/seed"
+)
+
+// Walks every operation in the API description, so a new one is covered the day it is added.
+func TestEveryOperationChecksWhoIsAsking(t *testing.T) {
+	w := newWorld(t)
+	coach := w.signIn(seed.Coach)
+	res, err := http.Get(w.url + "/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var doc struct {
+		Paths map[string]map[string]struct{ OperationID string }
+	}
+	if err := json.NewDecoder(res.Body).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	public := map[string]bool{"get-meta": true, "request-code": true, "login": true}
+	operations := 0
+	for path, methods := range doc.Paths {
+		path = strings.NewReplacer("/v1", "", "{id}", "00000000-0000-0000-0000-000000000000",
+			"{player_id}", "00000000-0000-0000-0000-000000000000", "{kind}", "show_profile").Replace(path)
+		for method, op := range methods {
+			operations++
+			if public[op.OperationID] {
+				continue
+			}
+			method = strings.ToUpper(method)
+			device{w: w}.refused(method, path, nil, 401, "signed_out")
+			device{w: w, token: "guess"}.refused(method, path, nil, 401, "signed_out")
+			if strings.HasPrefix(path, "/review/") {
+				coach.refused(method, path, nil, 403, "forbidden")
+			}
+		}
+	}
+	if operations < 35 {
+		t.Fatalf("only found %d operations", operations)
+	}
+}
+
+func TestStrangersSeeNothing(t *testing.T) {
+	w := newWorld(t)
+	guardian, stranger, coach, coach2 := w.signIn(seed.Guardian), w.signIn(seed.Guardian2), w.signIn(seed.Coach), w.signIn(seed.Coach2)
+	var mine []struct{ ID string }
+	guardian.do("GET", "/players", nil, 200, &mine)
+	at := "/players/" + mine[0].ID
+	for _, d := range []device{stranger, coach} {
+		d.refused("GET", at, nil, 404, "not_found")
+		d.refused("PUT", at, card(), 404, "not_found")
+		d.refused("DELETE", at, nil, 404, "not_found")
+		d.refused("POST", at+"/submit", nil, 404, "not_found")
+		d.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 1}, 404, "not_found")
+		d.refused("DELETE", at+"/consents/show_profile", nil, 404, "not_found")
+		d.refused("POST", at+"/videos", obj{"size_bytes": 10, "duration_ms": 1000, "setting": "match"}, 404, "not_found")
+	}
+	need := coach.need("center", nil)
+	coach2.refused("GET", "/needs/"+need+"/players", nil, 404, "not_found")
+	coach2.refused("POST", "/needs/"+need+"/close", nil, 404, "not_found")
+	stranger.refused("POST", "/needs", obj{"club_id": coach.me().Mandates[0].ClubID, "category": "boys", "position": "center",
+		"min_age": 14, "max_age": 17}, 403, "no_mandate")
+
+	// What a coach receives has no birth date, phone or guardian.
+	body := coach.do("GET", "/needs/"+need+"/players", nil, 200, nil)
+	for _, secret := range []string{"birth", "phone", "guardian", seed.Guardian2, "review_note"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("the coach's list contains %q", secret)
+		}
+	}
+	var c []obj
+	coach.do("GET", "/needs/"+need+"/players", nil, 200, &c)
+	if c[0]["age"] == nil || c[0]["position"] != "center" {
+		t.Fatalf("candidate: %v", c[0])
+	}
+}
+
+func TestLoginLimits(t *testing.T) {
+	w := newWorld(t)
+	d := device{w: w}
+	ask := func() (code string) {
+		var sent struct {
+			DevCode string `json:"dev_code"`
+		}
+		d.do("POST", "/auth/code", obj{"phone": seed.Coach}, 200, &sent)
+		return sent.DevCode
+	}
+	login := func(code string) obj { return obj{"phone": seed.Coach, "code": code, "client": "app"} }
+	code := ask()
+	wrong := "000000"
+	if code == wrong {
+		wrong = "000001"
+	}
+	for range 5 {
+		d.refused("POST", "/auth/login", login(wrong), 401, "wrong_code")
+	}
+	d.refused("POST", "/auth/login", login(code), 401, "wrong_code") // right, but out of tries
+
+	code = ask()
+	d.do("POST", "/auth/login", login(code), 200, nil)
+	d.refused("POST", "/auth/login", login(code), 401, "wrong_code") // one use only
+	ask()
+	d.refused("POST", "/auth/code", obj{"phone": seed.Coach}, 429, "too_many_codes")
+
+	// A phone with no account gets the same answers.
+	d.do("POST", "/auth/code", obj{"phone": "+201900009999"}, 200, nil)
+	d.refused("POST", "/auth/login", obj{"phone": "+201900009999", "code": "123456", "client": "app"}, 401, "wrong_code")
+}
+
+func TestWebsiteCookie(t *testing.T) {
+	w := newWorld(t)
+	var sent struct {
+		DevCode string `json:"dev_code"`
+	}
+	device{w: w}.do("POST", "/auth/code", obj{"phone": seed.Coach}, 200, &sent)
+	res, err := http.Post(w.url+"/v1/auth/login", "application/json",
+		strings.NewReader(`{"phone":"`+seed.Coach+`","code":"`+sent.DevCode+`","client":"web"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	if strings.Contains(string(body), `"token"`) {
+		t.Fatal("the website's token is readable by scripts")
+	}
+	cookie := res.Cookies()[0]
+	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("cookie: %v", cookie)
+	}
+	call := func(method, path, site, body string) int {
+		req, _ := http.NewRequest(method, w.url+"/v1"+path, strings.NewReader(body))
+		req.AddCookie(cookie)
+		req.Header.Set("Sec-Fetch-Site", site)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if got := call("GET", "/me", "same-origin", ""); got != 200 {
+		t.Fatalf("GET /me: %d", got)
+	}
+	if got := call("POST", "/auth/logout", "cross-site", `{"everywhere":true}`); got != 403 {
+		t.Fatalf("another site could act for the user: %d", got)
+	}
+	if got := call("POST", "/auth/logout", "same-origin", `{"everywhere":true}`); got != 204 {
+		t.Fatalf("logout: %d", got)
+	}
+	if got := call("GET", "/me", "same-origin", ""); got != 401 {
+		t.Fatalf("still signed in after logout: %d", got)
+	}
+}

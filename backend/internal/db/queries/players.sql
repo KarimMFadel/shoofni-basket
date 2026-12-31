@@ -1,0 +1,102 @@
+-- name: InsertPlayer :one
+INSERT INTO players (guardian_id, first_name, birth_date, category, position, second_position, height_cm,
+    height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days,
+    strengths, improving, stats, source)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+RETURNING *;
+
+-- name: UpdatePlayer :one
+-- An edited card goes back to the reviewer before coaches see it again.
+UPDATE players SET first_name = $3, birth_date = $4, category = $5, position = $6, second_position = $7,
+    height_cm = $8, height_measured_on = $9, dominant_hand = $10, experience = $11, registration = $12,
+    governorate = $13, travel = $14, training_days = $15, strengths = $16, improving = $17, stats = $18,
+    source = $19, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END, updated_at = now()
+WHERE id = $1 AND guardian_id = $2 RETURNING *;
+
+-- name: PlayersOfGuardian :many
+SELECT * FROM players WHERE guardian_id = $1 ORDER BY id;
+
+-- name: PlayerOfGuardian :one
+SELECT * FROM players WHERE id = $1 AND guardian_id = $2;
+
+-- name: LockPlayerOfGuardian :one
+SELECT * FROM players WHERE id = $1 AND guardian_id = $2 FOR UPDATE;
+
+-- name: LockPlayer :one
+SELECT * FROM players WHERE id = $1 FOR UPDATE;
+
+-- name: Player :one
+SELECT * FROM players WHERE id = $1;
+
+-- name: DeletePlayer :execrows
+DELETE FROM players WHERE id = $1 AND guardian_id = $2;
+
+-- name: SetPlayerStatus :execrows
+UPDATE players SET status = @status, review_note = @review_note, updated_at = now()
+WHERE id = @id AND status = ANY(@from_status::text[]);
+
+-- name: PlayersInReview :many
+SELECT * FROM players WHERE status = 'in_review' ORDER BY updated_at LIMIT 100;
+
+-- name: CurrentConsentTexts :many
+SELECT DISTINCT ON (kind) * FROM consent_texts ORDER BY kind, version DESC;
+
+-- name: GrantConsent :one
+INSERT INTO consents (player_id, kind, version, granted_by, expires_at)
+SELECT @player_id, t.kind, t.version, @granted_by, now() + make_interval(days => t.valid_days)
+FROM consent_texts t
+WHERE t.kind = @kind AND t.version = @version
+  AND t.version = (SELECT max(version) FROM consent_texts l WHERE l.kind = t.kind)
+RETURNING *;
+
+-- name: WithdrawConsent :execrows
+UPDATE consents SET withdrawn_at = now() WHERE player_id = $1 AND kind = $2 AND withdrawn_at IS NULL;
+
+-- name: ConsentsOfPlayer :many
+SELECT * FROM consents WHERE player_id = $1 ORDER BY id DESC;
+
+-- name: HasConsent :one
+SELECT EXISTS (SELECT 1 FROM consents WHERE player_id = $1 AND kind = $2 AND withdrawn_at IS NULL AND expires_at > now());
+
+-- name: InsertVideo :one
+INSERT INTO videos (id, player_id, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *;
+
+-- name: VideoUsage :one
+SELECT count(*)::int AS clips, coalesce(sum(duration_ms), 0)::int AS total_ms
+FROM videos WHERE player_id = @player_id AND id <> @except_id AND status NOT IN ('rejected', 'failed');
+
+-- name: VideosOfPlayer :many
+SELECT * FROM videos WHERE player_id = $1 ORDER BY id;
+
+-- name: ApprovedVideosOfPlayers :many
+SELECT * FROM videos WHERE player_id = ANY(@player_ids::uuid[]) AND status = 'approved' ORDER BY id;
+
+-- name: Video :one
+SELECT * FROM videos WHERE id = $1;
+
+-- name: VideoOfGuardian :one
+SELECT v.* FROM videos v JOIN players p ON p.id = v.player_id WHERE v.id = $1 AND p.guardian_id = $2;
+
+-- name: SetVideoStatus :execrows
+UPDATE videos SET status = @status, failure = @failure WHERE id = @id AND status = @from_status;
+
+-- name: FinishVideo :execrows
+UPDATE videos SET status = 'in_review', duration_ms = @duration_ms WHERE id = @id AND status = 'processing';
+
+-- name: DeleteVideo :execrows
+DELETE FROM videos WHERE id = $1;
+
+-- name: DeleteVideosOfPlayer :exec
+DELETE FROM videos WHERE player_id = $1;
+
+-- name: VideosInReview :many
+SELECT * FROM videos WHERE status = 'in_review' ORDER BY id LIMIT 100;
+
+-- name: AbandonedUploads :many
+SELECT * FROM videos WHERE status = 'uploading' AND created_at < now() - interval '24 hours' LIMIT 100;
+
+-- name: CoachMayWatch :one
+SELECT EXISTS (
+    SELECT 1 FROM videos v JOIN needs n ON n.coach_id = @coach_id
+    WHERE v.id = @video_id AND v.status = 'approved' AND need_shows_player(n.id, v.player_id));

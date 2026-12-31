@@ -1,0 +1,3036 @@
+components:
+  schemas:
+    AuditEntry:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        actor_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        at:
+          format: date-time
+          type: string
+        changed:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        entity:
+          type: string
+        state:
+          type: string
+      required:
+        - at
+        - actor_id
+        - entity
+        - action
+        - changed
+        - state
+      type: object
+    CancelRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CancelRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        reason:
+          maxLength: 300
+          type: string
+      type: object
+    Candidate:
+      additionalProperties: false
+      properties:
+        age:
+          format: int64
+          type: integer
+        category:
+          enum:
+            - boys
+            - girls
+          type: string
+        dominant_hand:
+          enum:
+            - right
+            - left
+            - both
+          type: string
+        experience:
+          description: Where they played, and in which seasons
+          maxLength: 500
+          type: string
+        first_name:
+          maxLength: 40
+          minLength: 1
+          type: string
+        governorate:
+          maxLength: 40
+          minLength: 1
+          type: string
+        height_cm:
+          description: null means not known
+          format: int32
+          maximum: 240
+          minimum: 100
+          type:
+            - integer
+            - "null"
+        height_measured_on:
+          format: date
+          type: string
+        id:
+          format: uuid
+          type: string
+        improving:
+          maxLength: 200
+          type: string
+        information_source:
+          enum:
+            - player
+            - former_coach
+            - match_video
+          type: string
+        may_ask_previous_club:
+          description: The guardian agreed that the coach asks about the player at their previous club
+          type: boolean
+        position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        registration:
+          description: As the player says it, not checked with the federation
+          enum:
+            - free
+            - registered
+            - unsure
+          type: string
+        response:
+          $ref: "#/components/schemas/Response"
+        second_position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        stats:
+          description: The number, its season and its source
+          maxLength: 500
+          type: string
+        strengths:
+          items:
+            maxLength: 100
+            type: string
+          maxItems: 2
+          type:
+            - array
+            - "null"
+        synthetic:
+          type: boolean
+        training_days:
+          items:
+            enum:
+              - sat
+              - sun
+              - mon
+              - tue
+              - wed
+              - thu
+              - fri
+            type: string
+          maxItems: 7
+          type:
+            - array
+            - "null"
+          uniqueItems: true
+        travel:
+          description: How far they can travel
+          maxLength: 200
+          type: string
+        videos:
+          items:
+            $ref: "#/components/schemas/Video"
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - age
+        - may_ask_previous_club
+        - synthetic
+        - videos
+        - response
+        - first_name
+        - category
+        - position
+        - height_cm
+        - experience
+        - registration
+        - governorate
+        - information_source
+      type: object
+    Club:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Club.json
+          format: uri
+          readOnly: true
+          type: string
+        governorate:
+          maxLength: 40
+          minLength: 1
+          type: string
+        id:
+          format: uuid
+          type: string
+        name:
+          maxLength: 80
+          minLength: 1
+          type: string
+        official_phone:
+          description: From an official source, not from the coach
+          maxLength: 20
+          minLength: 3
+          type: string
+      required:
+        - id
+        - name
+        - governorate
+        - official_phone
+      type: object
+    ClubDecisionRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ClubDecisionRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        approve:
+          type: boolean
+        reason:
+          maxLength: 300
+          type: string
+        revision:
+          description: The revision being answered
+          format: int32
+          type: integer
+      required:
+        - revision
+        - approve
+      type: object
+    ClubInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ClubInput.json
+          format: uri
+          readOnly: true
+          type: string
+        governorate:
+          maxLength: 40
+          minLength: 1
+          type: string
+        name:
+          maxLength: 80
+          minLength: 1
+          type: string
+        official_phone:
+          description: From an official source, not from the coach
+          maxLength: 20
+          minLength: 3
+          type: string
+      required:
+        - name
+        - governorate
+        - official_phone
+      type: object
+    CodeRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CodeRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        phone:
+          examples:
+            - "+201000000001"
+          pattern: ^\+[1-9][0-9]{7,14}$
+          type: string
+      required:
+        - phone
+      type: object
+    CodeSent:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CodeSent.json
+          format: uri
+          readOnly: true
+          type: string
+        dev_code:
+          description: Only in development, instead of a message
+          type: string
+        expires_in_seconds:
+          format: int64
+          type: integer
+      required:
+        - expires_in_seconds
+      type: object
+    Consent:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Consent.json
+          format: uri
+          readOnly: true
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        granted_at:
+          format: date-time
+          type: string
+        kind:
+          type: string
+        version:
+          format: int32
+          type: integer
+        withdrawn_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - kind
+        - version
+        - granted_at
+        - expires_at
+        - withdrawn_at
+      type: object
+    ConsentText:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        kind:
+          type: string
+        valid_days:
+          format: int32
+          type: integer
+        version:
+          format: int32
+          type: integer
+      required:
+        - kind
+        - version
+        - body
+        - valid_days
+      type: object
+    Created:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Created.json
+          format: uri
+          readOnly: true
+          type: string
+        id:
+          format: uuid
+          type: string
+      required:
+        - id
+      type: object
+    ErrorDetail:
+      additionalProperties: false
+      properties:
+        location:
+          description: Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
+          type: string
+        message:
+          description: Error message text
+          type: string
+        value:
+          description: The value at the given location
+      type: object
+    GrantRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GrantRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        kind:
+          enum:
+            - show_profile
+            - ask_previous_club
+          type: string
+        version:
+          description: The version of the text the guardian read
+          format: int32
+          type: integer
+      required:
+        - kind
+        - version
+      type: object
+    GuardianDecisionRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GuardianDecisionRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        accept:
+          type: boolean
+        reason:
+          maxLength: 300
+          type: string
+        revision:
+          description: The revision being answered
+          format: int32
+          type: integer
+        share_phone:
+          description: Let the club's officer see the guardian's phone
+          type: boolean
+      required:
+        - revision
+        - accept
+      type: object
+    Invitation:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Invitation.json
+          format: uri
+          readOnly: true
+          type: string
+        as:
+          description: Which side the signed-in person is on
+          enum:
+            - guardian
+            - coach
+            - officer
+          type: string
+        club:
+          $ref: "#/components/schemas/InvitationClub"
+        coach_name:
+          type: string
+        confirmed_by:
+          $ref: "#/components/schemas/Officer"
+        details:
+          $ref: "#/components/schemas/InvitationDetails"
+          description: null for the guardian while the club has not confirmed the latest change
+        end_reason:
+          type: string
+        guardian_phone:
+          description: Only for the club's officer, after a yes that agreed to share it
+          type:
+            - string
+            - "null"
+        id:
+          format: uuid
+          type: string
+        needs_release_check:
+          description: The player is, or may be, registered with another club
+          type: boolean
+        player:
+          $ref: "#/components/schemas/InvitedPlayer"
+        revision:
+          format: int32
+          type: integer
+        state:
+          enum:
+            - awaiting_club
+            - awaiting_guardian
+            - accepted
+            - club_declined
+            - guardian_declined
+            - cancelled
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - state
+        - revision
+        - as
+        - details
+        - end_reason
+        - club
+        - coach_name
+        - confirmed_by
+        - player
+        - guardian_phone
+        - updated_at
+        - needs_release_check
+      type: object
+    InvitationClub:
+      additionalProperties: false
+      properties:
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+        official_phone:
+          description: The guardian can call it to check the invitation
+          type: string
+      required:
+        - id
+        - name
+        - official_phone
+      type: object
+    InvitationDetails:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InvitationDetails.json
+          format: uri
+          readOnly: true
+          type: string
+        cost_note:
+          description: Any cost to the family, or that there is none
+          maxLength: 200
+          minLength: 1
+          type: string
+        handover:
+          description: Who receives the player and hands them back
+          maxLength: 200
+          minLength: 1
+          type: string
+        starts_at:
+          format: date-time
+          type: string
+        venue:
+          description: The exact place, gate included
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - starts_at
+        - venue
+        - handover
+        - cost_note
+      type: object
+    InviteRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InviteRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        cost_note:
+          description: Any cost to the family, or that there is none
+          maxLength: 200
+          minLength: 1
+          type: string
+        handover:
+          description: Who receives the player and hands them back
+          maxLength: 200
+          minLength: 1
+          type: string
+        need_id:
+          format: uuid
+          type: string
+        player_id:
+          format: uuid
+          type: string
+        starts_at:
+          format: date-time
+          type: string
+        venue:
+          description: The exact place, gate included
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - need_id
+        - player_id
+        - starts_at
+        - venue
+        - handover
+        - cost_note
+      type: object
+    InvitedPlayer:
+      additionalProperties: false
+      properties:
+        age:
+          format: int32
+          type: integer
+        first_name:
+          type: string
+        governorate:
+          type: string
+        height_cm:
+          format: int32
+          type:
+            - integer
+            - "null"
+        id:
+          format: uuid
+          type: string
+        position:
+          type: string
+        registration:
+          type: string
+      required:
+        - id
+        - first_name
+        - age
+        - position
+        - height_cm
+        - registration
+        - governorate
+      type: object
+    LoginRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LoginRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        client:
+          description: app gets a token to keep safely; web gets a cookie scripts can't read
+          enum:
+            - app
+            - web
+          type: string
+        code:
+          pattern: ^[0-9]{6}$
+          type: string
+        phone:
+          pattern: ^\+[1-9][0-9]{7,14}$
+          type: string
+      required:
+        - phone
+        - code
+        - client
+      type: object
+    LoginResultBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LoginResultBody.json
+          format: uri
+          readOnly: true
+          type: string
+        me:
+          $ref: "#/components/schemas/Me"
+        token:
+          description: Only for client=app
+          type: string
+      required:
+        - me
+      type: object
+    LogoutRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/LogoutRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        everywhere:
+          description: Also sign out every other device
+          type: boolean
+      required:
+        - everywhere
+      type: object
+    Mandate:
+      additionalProperties: false
+      properties:
+        active:
+          description: False until the person's identity is verified
+          type: boolean
+        club_id:
+          format: uuid
+          type: string
+        club_name:
+          type: string
+        id:
+          format: uuid
+          type: string
+        kind:
+          enum:
+            - coach
+            - officer
+          type: string
+        title:
+          type: string
+        valid_until:
+          format: date-time
+          type: string
+      required:
+        - id
+        - club_id
+        - club_name
+        - kind
+        - title
+        - valid_until
+        - active
+      type: object
+    MandateRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/MandateRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        club_id:
+          format: uuid
+          type: string
+        kind:
+          enum:
+            - coach
+            - officer
+          type: string
+        title:
+          maxLength: 80
+          minLength: 1
+          type: string
+        user_id:
+          format: uuid
+          type: string
+        valid_until:
+          format: date-time
+          type: string
+      required:
+        - user_id
+        - club_id
+        - kind
+        - title
+        - valid_until
+      type: object
+    Me:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Me.json
+          format: uri
+          readOnly: true
+          type: string
+        id:
+          format: uuid
+          type: string
+        is_reviewer:
+          type: boolean
+        mandates:
+          description: The clubs this person may act for now
+          items:
+            $ref: "#/components/schemas/Mandate"
+          type:
+            - array
+            - "null"
+        name:
+          type: string
+        phone:
+          type: string
+        verified:
+          description: A reviewer checked this person's identity
+          type: boolean
+      required:
+        - id
+        - name
+        - phone
+        - is_reviewer
+        - verified
+        - mandates
+      type: object
+    Meta:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Meta.json
+          format: uri
+          readOnly: true
+          type: string
+        max_clips:
+          format: int64
+          type: integer
+        max_player_seconds:
+          description: All clips of one player together
+          format: int64
+          type: integer
+        max_upload_bytes:
+          format: int64
+          type: integer
+        min_app_version:
+          description: An older app must ask the user to update
+          type: string
+      required:
+        - min_app_version
+        - max_clips
+        - max_player_seconds
+        - max_upload_bytes
+      type: object
+    Moment:
+      additionalProperties: false
+      properties:
+        at_ms:
+          format: int32
+          minimum: 0
+          type: integer
+        kind:
+          enum:
+            - with_ball
+            - without_ball
+            - skill
+            - shooting
+          type: string
+      required:
+        - kind
+        - at_ms
+      type: object
+    Need:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Need.json
+          format: uri
+          readOnly: true
+          type: string
+        category:
+          enum:
+            - boys
+            - girls
+          type: string
+        club_id:
+          format: uuid
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        max_age:
+          format: int32
+          maximum: 17
+          minimum: 6
+          type: integer
+        min_age:
+          format: int32
+          maximum: 17
+          minimum: 6
+          type: integer
+        min_height_cm:
+          description: Players whose height isn't known are still shown
+          format: int32
+          maximum: 240
+          minimum: 100
+          type: integer
+        note:
+          maxLength: 500
+          type: string
+        open:
+          type: boolean
+        position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        reply_by:
+          format: date-time
+          type: string
+      required:
+        - id
+        - reply_by
+        - open
+        - created_at
+        - club_id
+        - category
+        - position
+        - min_age
+        - max_age
+      type: object
+    NeedInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/NeedInput.json
+          format: uri
+          readOnly: true
+          type: string
+        category:
+          enum:
+            - boys
+            - girls
+          type: string
+        club_id:
+          format: uuid
+          type: string
+        max_age:
+          format: int32
+          maximum: 17
+          minimum: 6
+          type: integer
+        min_age:
+          format: int32
+          maximum: 17
+          minimum: 6
+          type: integer
+        min_height_cm:
+          description: Players whose height isn't known are still shown
+          format: int32
+          maximum: 240
+          minimum: 100
+          type: integer
+        note:
+          maxLength: 500
+          type: string
+        position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+      required:
+        - club_id
+        - category
+        - position
+        - min_age
+        - max_age
+      type: object
+    NewPersonRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/NewPersonRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        name:
+          maxLength: 80
+          minLength: 1
+          type: string
+        phone:
+          pattern: ^\+[1-9][0-9]{7,14}$
+          type: string
+      required:
+        - name
+        - phone
+      type: object
+    Notification:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        invitation_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        kind:
+          type: string
+        player_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        read:
+          type: boolean
+      required:
+        - id
+        - kind
+        - player_id
+        - invitation_id
+        - read
+        - created_at
+      type: object
+    Officer:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+      required:
+        - name
+        - title
+      type: object
+    Person:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Person.json
+          format: uri
+          readOnly: true
+          type: string
+        id:
+          format: uuid
+          type: string
+        is_reviewer:
+          type: boolean
+        name:
+          type: string
+        phone:
+          type: string
+        suspended:
+          type: boolean
+        verified:
+          type: boolean
+      required:
+        - id
+        - name
+        - phone
+        - is_reviewer
+        - verified
+        - suspended
+      type: object
+    Player:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Player.json
+          format: uri
+          readOnly: true
+          type: string
+        birth_date:
+          description: Coaches only ever see the age
+          format: date
+          type: string
+        category:
+          enum:
+            - boys
+            - girls
+          type: string
+        consents:
+          items:
+            $ref: "#/components/schemas/Consent"
+          type:
+            - array
+            - "null"
+        dominant_hand:
+          enum:
+            - right
+            - left
+            - both
+          type: string
+        experience:
+          description: Where they played, and in which seasons
+          maxLength: 500
+          type: string
+        first_name:
+          maxLength: 40
+          minLength: 1
+          type: string
+        governorate:
+          maxLength: 40
+          minLength: 1
+          type: string
+        height_cm:
+          description: null means not known
+          format: int32
+          maximum: 240
+          minimum: 100
+          type:
+            - integer
+            - "null"
+        height_measured_on:
+          format: date
+          type: string
+        id:
+          format: uuid
+          type: string
+        improving:
+          maxLength: 200
+          type: string
+        information_source:
+          enum:
+            - player
+            - former_coach
+            - match_video
+          type: string
+        position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        registration:
+          description: As the player says it, not checked with the federation
+          enum:
+            - free
+            - registered
+            - unsure
+          type: string
+        review_note:
+          type: string
+        second_position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        stats:
+          description: The number, its season and its source
+          maxLength: 500
+          type: string
+        status:
+          enum:
+            - draft
+            - in_review
+            - published
+            - rejected
+          type: string
+        strengths:
+          items:
+            maxLength: 100
+            type: string
+          maxItems: 2
+          type:
+            - array
+            - "null"
+        synthetic:
+          description: Made-up player. Always true for now
+          type: boolean
+        training_days:
+          items:
+            enum:
+              - sat
+              - sun
+              - mon
+              - tue
+              - wed
+              - thu
+              - fri
+            type: string
+          maxItems: 7
+          type:
+            - array
+            - "null"
+          uniqueItems: true
+        travel:
+          description: How far they can travel
+          maxLength: 200
+          type: string
+        videos:
+          items:
+            $ref: "#/components/schemas/Video"
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - status
+        - review_note
+        - synthetic
+        - consents
+        - videos
+        - birth_date
+        - first_name
+        - category
+        - position
+        - height_cm
+        - experience
+        - registration
+        - governorate
+        - information_source
+      type: object
+    PlayerInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/PlayerInput.json
+          format: uri
+          readOnly: true
+          type: string
+        birth_date:
+          description: Coaches only ever see the age
+          format: date
+          type: string
+        category:
+          enum:
+            - boys
+            - girls
+          type: string
+        dominant_hand:
+          enum:
+            - right
+            - left
+            - both
+          type: string
+        experience:
+          description: Where they played, and in which seasons
+          maxLength: 500
+          type: string
+        first_name:
+          maxLength: 40
+          minLength: 1
+          type: string
+        governorate:
+          maxLength: 40
+          minLength: 1
+          type: string
+        height_cm:
+          description: null means not known
+          format: int32
+          maximum: 240
+          minimum: 100
+          type:
+            - integer
+            - "null"
+        height_measured_on:
+          format: date
+          type: string
+        improving:
+          maxLength: 200
+          type: string
+        information_source:
+          enum:
+            - player
+            - former_coach
+            - match_video
+          type: string
+        position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        registration:
+          description: As the player says it, not checked with the federation
+          enum:
+            - free
+            - registered
+            - unsure
+          type: string
+        second_position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        stats:
+          description: The number, its season and its source
+          maxLength: 500
+          type: string
+        strengths:
+          items:
+            maxLength: 100
+            type: string
+          maxItems: 2
+          type:
+            - array
+            - "null"
+        training_days:
+          items:
+            enum:
+              - sat
+              - sun
+              - mon
+              - tue
+              - wed
+              - thu
+              - fri
+            type: string
+          maxItems: 7
+          type:
+            - array
+            - "null"
+          uniqueItems: true
+        travel:
+          description: How far they can travel
+          maxLength: 200
+          type: string
+      required:
+        - birth_date
+        - first_name
+        - category
+        - position
+        - height_cm
+        - experience
+        - registration
+        - governorate
+        - information_source
+      type: object
+    Problem:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Problem.json
+          format: uri
+          readOnly: true
+          type: string
+        code:
+          description: Stable name of the error, for choosing the text to show
+          examples:
+            - signed_out
+          type: string
+        detail:
+          description: A human-readable explanation specific to this occurrence of the problem.
+          examples:
+            - Property foo is required but is missing.
+          type: string
+        errors:
+          description: Optional list of individual error details
+          items:
+            $ref: "#/components/schemas/ErrorDetail"
+          type:
+            - array
+            - "null"
+        instance:
+          description: A URI reference that identifies the specific occurrence of the problem.
+          examples:
+            - https://example.com/error-log/abc123
+          format: uri
+          type: string
+        status:
+          description: HTTP status code
+          examples:
+            - 400
+          format: int64
+          type: integer
+        title:
+          description: A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
+          examples:
+            - Bad Request
+          type: string
+        type:
+          default: about:blank
+          description: A URI reference to human-readable documentation for the error.
+          examples:
+            - https://example.com/errors/example
+          format: uri
+          type: string
+      required:
+        - code
+      type: object
+    Response:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Response.json
+          format: uri
+          readOnly: true
+          type: string
+        decision:
+          description: See them in a trial, need to know something, keep for later, not suitable
+          enum:
+            - trial
+            - question
+            - save
+            - decline
+          type: string
+        note:
+          description: Only this coach reads it
+          maxLength: 500
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - updated_at
+        - decision
+      type: object
+    ResponseInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ResponseInput.json
+          format: uri
+          readOnly: true
+          type: string
+        decision:
+          description: See them in a trial, need to know something, keep for later, not suitable
+          enum:
+            - trial
+            - question
+            - save
+            - decline
+          type: string
+        note:
+          description: Only this coach reads it
+          maxLength: 500
+          type: string
+      required:
+        - decision
+      type: object
+    ReviewQueue:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ReviewQueue.json
+          format: uri
+          readOnly: true
+          type: string
+        players:
+          items:
+            $ref: "#/components/schemas/Player"
+          type:
+            - array
+            - "null"
+        videos:
+          items:
+            $ref: "#/components/schemas/VideoToReview"
+          type:
+            - array
+            - "null"
+      required:
+        - players
+        - videos
+      type: object
+    ReviewRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ReviewRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        approve:
+          type: boolean
+        reason:
+          description: Shown to the guardian. Needed for a no
+          maxLength: 300
+          type: string
+      required:
+        - approve
+      type: object
+    Upload:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Upload.json
+          format: uri
+          readOnly: true
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        missing:
+          description: PUT the bytes from offset, exactly size of them, to url. Empty when all parts arrived
+          items:
+            $ref: "#/components/schemas/UploadPart"
+          type:
+            - array
+            - "null"
+        part_size:
+          format: int64
+          type: integer
+        video_id:
+          format: uuid
+          type: string
+      required:
+        - video_id
+        - part_size
+        - expires_at
+        - missing
+      type: object
+    UploadPart:
+      additionalProperties: false
+      properties:
+        number:
+          format: int32
+          type: integer
+        offset:
+          format: int64
+          type: integer
+        size:
+          format: int64
+          type: integer
+        url:
+          type: string
+      required:
+        - number
+        - offset
+        - size
+        - url
+      type: object
+    Video:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Video.json
+          format: uri
+          readOnly: true
+          type: string
+        duration_ms:
+          format: int32
+          type: integer
+        failure:
+          description: too_long, unreadable, processing_error or the reviewer's reason
+          type: string
+        id:
+          format: uuid
+          type: string
+        jersey:
+          type: string
+        moments:
+          items:
+            $ref: "#/components/schemas/Moment"
+          type:
+            - array
+            - "null"
+        recorded_on:
+          type:
+            - string
+            - "null"
+        setting:
+          type: string
+        status:
+          enum:
+            - uploading
+            - processing
+            - in_review
+            - approved
+            - rejected
+            - failed
+          type: string
+      required:
+        - id
+        - status
+        - duration_ms
+        - setting
+        - recorded_on
+        - jersey
+        - moments
+      type: object
+    VideoInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/VideoInput.json
+          format: uri
+          readOnly: true
+          type: string
+        duration_ms:
+          description: As the phone reads it. The server measures it again
+          format: int32
+          minimum: 1
+          type: integer
+        jersey:
+          description: Shirt number and colour, so the coach finds the player
+          maxLength: 60
+          type: string
+        moments:
+          items:
+            $ref: "#/components/schemas/Moment"
+          maxItems: 20
+          type:
+            - array
+            - "null"
+        recorded_on:
+          format: date
+          type: string
+        setting:
+          enum:
+            - match
+            - training
+          type: string
+        size_bytes:
+          format: int64
+          minimum: 1
+          type: integer
+      required:
+        - size_bytes
+        - duration_ms
+        - setting
+      type: object
+    VideoToReview:
+      additionalProperties: false
+      properties:
+        duration_ms:
+          format: int32
+          type: integer
+        failure:
+          description: too_long, unreadable, processing_error or the reviewer's reason
+          type: string
+        id:
+          format: uuid
+          type: string
+        jersey:
+          type: string
+        moments:
+          items:
+            $ref: "#/components/schemas/Moment"
+          type:
+            - array
+            - "null"
+        player_id:
+          format: uuid
+          type: string
+        recorded_on:
+          type:
+            - string
+            - "null"
+        setting:
+          type: string
+        status:
+          enum:
+            - uploading
+            - processing
+            - in_review
+            - approved
+            - rejected
+            - failed
+          type: string
+      required:
+        - player_id
+        - id
+        - status
+        - duration_ms
+        - setting
+        - recorded_on
+        - jersey
+        - moments
+      type: object
+    WatchLink:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/WatchLink.json
+          format: uri
+          readOnly: true
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        url:
+          type: string
+      required:
+        - url
+        - expires_at
+      type: object
+  securitySchemes:
+    bearer:
+      description: The app sends the token from login.
+      scheme: bearer
+      type: http
+    cookie:
+      description: The website gets this at login.
+      in: cookie
+      name: session
+      type: apiKey
+info:
+  title: Basketball Scouting API
+  version: "1"
+openapi: 3.1.0
+paths:
+  /v1/auth/code:
+    post:
+      operationId: request-code
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodeSent"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Send a login code
+      tags:
+        - account
+  /v1/auth/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResultBody"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Sign in with a code
+      tags:
+        - account
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Sign out
+      tags:
+        - account
+  /v1/consent-texts:
+    get:
+      operationId: list-consent-texts
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/ConsentText"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: The current consent texts
+      tags:
+        - guardian
+  /v1/invitations:
+    get:
+      operationId: list-invitations
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Invitation"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Invitations I am part of
+      tags:
+        - invitation
+    post:
+      operationId: invite
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Coach: invite a player. Also records the answer as trial"
+      tags:
+        - invitation
+  /v1/invitations/{id}:
+    get:
+      operationId: get-invitation
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: One invitation
+      tags:
+        - invitation
+  /v1/invitations/{id}/cancel:
+    post:
+      operationId: cancel-invitation
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Any side: call it off"
+      tags:
+        - invitation
+  /v1/invitations/{id}/club-decision:
+    post:
+      operationId: club-decision
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClubDecisionRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Officer: confirm or decline for the club"
+      tags:
+        - invitation
+  /v1/invitations/{id}/details:
+    put:
+      operationId: change-invitation
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationDetails"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Coach: change the details. Every earlier yes is void"
+      tags:
+        - invitation
+  /v1/invitations/{id}/guardian-decision:
+    post:
+      operationId: guardian-decision
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuardianDecisionRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Guardian: accept or decline"
+      tags:
+        - invitation
+  /v1/me:
+    delete:
+      operationId: delete-me
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Erase the account, its players and their videos
+      tags:
+        - account
+    get:
+      operationId: get-me
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: The signed-in person and what they may do
+      tags:
+        - account
+  /v1/meta:
+    get:
+      operationId: get-meta
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meta"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: Limits and versions the clients need
+      tags:
+        - account
+  /v1/needs:
+    get:
+      operationId: list-my-needs
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Need"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: My needs
+      tags:
+        - coach
+    post:
+      operationId: create-need
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NeedInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Need"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Say which player the team needs
+      tags:
+        - coach
+  /v1/needs/{id}/close:
+    post:
+      operationId: close-need
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Stop looking. Its players are no longer shown
+      tags:
+        - coach
+  /v1/needs/{id}/players:
+    get:
+      operationId: list-candidates
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Candidate"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Players who fit the need, with my answers
+      tags:
+        - coach
+  /v1/needs/{id}/players/{player_id}/response:
+    put:
+      operationId: respond
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: player_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResponseInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Response"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Answer one player card
+      tags:
+        - coach
+  /v1/notifications:
+    get:
+      operationId: list-notifications
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Notification"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Latest notifications
+      tags:
+        - account
+  /v1/notifications/read:
+    post:
+      operationId: read-notifications
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Mark all as read
+      tags:
+        - account
+  /v1/players:
+    get:
+      operationId: list-my-players
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Player"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: My players
+      tags:
+        - guardian
+    post:
+      operationId: create-player
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Add a player card
+      tags:
+        - guardian
+  /v1/players/{id}:
+    delete:
+      operationId: delete-player
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Erase a player, their videos and invitations
+      tags:
+        - guardian
+    get:
+      operationId: get-player
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: One of my players
+      tags:
+        - guardian
+    put:
+      operationId: change-player
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Change a card. A published card goes back to review
+      tags:
+        - guardian
+  /v1/players/{id}/consents:
+    post:
+      operationId: grant-consent
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrantRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Consent"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Agree to one text
+      tags:
+        - guardian
+  /v1/players/{id}/consents/{kind}:
+    delete:
+      operationId: withdraw-consent
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: kind
+          required: true
+          schema:
+            enum:
+              - show_profile
+              - ask_previous_club
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Withdraw a consent. Withdrawing show_profile hides the card at once, cancels invitations and erases the videos
+      tags:
+        - guardian
+  /v1/players/{id}/submit:
+    post:
+      operationId: submit-player
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Send the card to the reviewer. Needs the show_profile consent
+      tags:
+        - guardian
+  /v1/players/{id}/videos:
+    post:
+      operationId: start-video
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Start uploading a clip straight to storage
+      tags:
+        - guardian
+  /v1/review/clubs:
+    get:
+      operationId: list-clubs
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Club"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Clubs
+      tags:
+        - review
+    post:
+      operationId: create-club
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClubInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Club"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Add a club
+      tags:
+        - review
+  /v1/review/history/{id}:
+    get:
+      operationId: get-history
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/AuditEntry"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Who changed one person, player, video or invitation, and when
+      tags:
+        - review
+  /v1/review/mandates:
+    post:
+      operationId: create-mandate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MandateRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Let someone act for a club until a date
+      tags:
+        - review
+  /v1/review/mandates/{id}/revoke:
+    post:
+      operationId: revoke-mandate
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: End a mandate now
+      tags:
+        - review
+  /v1/review/people:
+    get:
+      operationId: list-people
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Person"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Newest accounts
+      tags:
+        - review
+    post:
+      operationId: create-person
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPersonRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Person"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Add an account. The trial is by invitation, so nobody signs up alone
+      tags:
+        - review
+  /v1/review/people/{id}/suspend:
+    post:
+      operationId: suspend-person
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Stop an account on every device at once
+      tags:
+        - review
+  /v1/review/people/{id}/unsuspend:
+    post:
+      operationId: unsuspend-person
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Let the person sign in again
+      tags:
+        - review
+  /v1/review/people/{id}/verify:
+    post:
+      operationId: verify-person
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Record that the person's identity was checked
+      tags:
+        - review
+  /v1/review/players/{id}:
+    post:
+      operationId: review-player
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Publish a card or send it back
+      tags:
+        - review
+  /v1/review/queue:
+    get:
+      operationId: review-queue
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewQueue"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Cards and clips waiting for a decision
+      tags:
+        - review
+  /v1/review/videos/{id}:
+    post:
+      operationId: review-video
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Approve a clip or refuse it
+      tags:
+        - review
+  /v1/videos/{id}:
+    delete:
+      operationId: delete-video
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Erase a clip
+      tags:
+        - guardian
+  /v1/videos/{id}/complete:
+    post:
+      operationId: complete-video
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: All parts are uploaded; prepare the clip
+      tags:
+        - guardian
+  /v1/videos/{id}/link:
+    get:
+      operationId: watch-video
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - explode: false
+          in: query
+          name: quality
+          schema:
+            default: "480"
+            enum:
+              - "480"
+              - "720"
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchLink"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: A link that stops working after 5 minutes. For the guardian, the reviewer, and coaches with an open need that shows this player
+      tags:
+        - video
+  /v1/videos/{id}/upload:
+    get:
+      operationId: get-upload
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: The parts still missing, with fresh links
+      tags:
+        - guardian
