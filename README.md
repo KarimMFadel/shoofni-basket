@@ -54,6 +54,10 @@ officer, and checks every request against `backend/openapi.yaml`. With
 real clip to the running backend over a slow line, cuts the line, kills the app,
 and checks that the clip still arrives.
 
+`tool/upload_trial.dart` and `tool/shrink_trial.dart` do the same work on an
+Android phone or emulator. In a `flutter build apk --release` of the upload
+trial, allow plain http for the time of the trial.
+
 ## Run the website
 
 You need Node 22.22 or later, and the backend above running.

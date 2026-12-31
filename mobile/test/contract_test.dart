@@ -168,7 +168,8 @@ void main() {
     final operations = {
       for (final path in (spec['paths'] as YamlMap).entries)
         for (final op in (path.value as YamlMap).values)
-          if (!(path.key as String).startsWith('/v1/review')) (op as YamlMap)['operationId'] as String,
+          if (!RegExp('^/v1/(review|reports|blocks|.*passkeys?)').hasMatch(path.key as String)) // The website's, for now.
+            (op as YamlMap)['operationId'] as String,
     };
     // The two upload steps are called from the background, in uploads.dart.
     expect(seen, operations.difference({'get-upload', 'complete-video'}));
@@ -196,18 +197,19 @@ void main() {
       expect(map.keys.toSet(), enumOf(type, field).toSet(), reason: '$type.$field');
     }
     // Kinds of notifications and errors are only in the Go code.
-    final go = Directory('../backend/internal')
+    String read(String skip) => Directory('../backend/internal')
         .listSync(recursive: true)
         .whereType<File>()
-        .where((f) => f.path.endsWith('.go') && !f.path.endsWith('_test.go') && !f.path.contains('/db/'))
+        .where((f) => f.path.endsWith('.go') && !RegExp('(_test.go|/db/.*$skip)\$').hasMatch(f.path))
         .map((f) => f.readAsStringSync())
         .join('\n');
+    final go = read('');
     final sent = {
-      for (final m in RegExp(r'(?:Kind: |[Kk]ind := |kind = |[Nn]otify\w*\([^"\n]*)(?:"[a-z]+", )?"([a-z]+_[a-z_]+)"').allMatches(go)) m[1]!,
-    };
+      for (final m in RegExp(r'"((?:player|video|report|invitation)_[a-z_]+)"').allMatches(go)) m[1]!,
+    }..removeAll({'player_id', 'video_id', 'invitation_id', 'player_card', 'report_opened'}); // Not notifications.
     expect(labels.notices.keys.toSet(), sent);
-    final errors = {for (final m in RegExp(r'(?:conflict|invalid|fail)\((?:[\w.]+, )?"([a-z_]+)"').allMatches(go)) m[1]!}
-      ..removeAll({'internal', 'forbidden', 'wrong_side', 'not_uploading', 'parts_missing', 'bad_date', 'bad_age_range'});
+    final errors = {for (final m in RegExp(r'(?:conflict|invalid|fail)\((?:[\w.]+, )?"([a-z_]+)"').allMatches(read('|/(review|reports|passkeys).go'))) m[1]!}
+      ..removeAll({'internal', 'forbidden', 'wrong_side', 'not_uploading', 'parts_missing', 'bad_date', 'bad_age_range', 'second_step_needed'});
     for (final code in errors) {
       expect(labels.errorText(ApiError(409, code)), isNot(labels.errorText(const ApiError(500, 'internal'))), reason: code);
     }
