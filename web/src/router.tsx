@@ -30,12 +30,18 @@ function Root() {
   );
 }
 
+const secondStepFor = (path: string) => `/second-step?next=${encodeURIComponent(path)}`;
 const signInFor = (path: string) => `/login?next=${encodeURIComponent(path)}`;
 
 /** Everything behind the sign-in. The server checks every request by itself; this only leads the way. */
 function SignedIn() {
   const { me } = useSession(), { pathname } = useLocation();
   return me ? <Outlet /> : <Navigate to={signInFor(pathname)} replace />;
+}
+
+function Reviewers() {
+  const { me } = useSession(), { pathname } = useLocation();
+  return me?.is_reviewer && me.reviewer_step !== 'done' ? <Navigate to={secondStepFor(pathname)} replace /> : <Outlet />;
 }
 
 type Id = { id: string };
@@ -56,6 +62,10 @@ function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
         last = undefined;
         throw redirect(signInFor(new URL(url).pathname));
       }
+      if (error instanceof ApiError && error.code === 'second_step_needed') {
+        last = undefined;
+        throw redirect(secondStepFor(new URL(url).pathname));
+      }
       if (error instanceof Offline && last && (sameEverywhere || last.url === url) && url === location.href) {
         say(errorText(error));
         return last.data;
@@ -69,6 +79,8 @@ const guardian = () => import('./pages/guardian');
 const coach = () => import('./pages/coach');
 const review = () => import('./pages/review');
 const invitations = () => import('./pages/invitations');
+const reports = () => import('./pages/reports');
+const passkeys = () => import('./pages/passkeys');
 const account = () => import('./pages/account');
 
 const page = <M,>(from: () => Promise<M>, name: keyof M) => ({ Component: async () => (await from())[name] as React.ComponentType });
@@ -79,7 +91,7 @@ export const router = createBrowserRouter([
     loader: load(session, true),
     Component: Root,
     // The sign-in page must know if there is a session, not what was true before.
-    shouldRevalidate: ({ nextUrl, defaultShouldRevalidate }) => defaultShouldRevalidate || nextUrl.pathname === '/login',
+    shouldRevalidate: ({ nextUrl, defaultShouldRevalidate }) => defaultShouldRevalidate || ['/login', '/second-step'].includes(nextUrl.pathname),
     HydrateFallback: () => <div className="loading" />,
     ErrorBoundary: Problem,
     children: [
@@ -91,6 +103,17 @@ export const router = createBrowserRouter([
         children: [
           { path: 'account', lazy: page(account, 'Account') },
           { path: 'notices', loader: load(api.notices), lazy: page(account, 'Notices') },
+
+          { path: 'second-step', lazy: page(passkeys, 'SecondStep') },
+          { path: 'passkeys', loader: load(api.passkeys), lazy: page(passkeys, 'Passkeys') },
+          {
+            path: 'reports',
+            loader: load(async () => {
+              const [reports, blocks] = await Promise.all([api.reports(), api.blocks()]);
+              return { reports, blocks };
+            }),
+            lazy: page(reports, 'MyReports'),
+          },
 
           { path: 'players', loader: load(api.players), lazy: page(guardian, 'Players') },
           { path: 'players/new', lazy: page(guardian, 'NewPlayer') },
@@ -120,23 +143,33 @@ export const router = createBrowserRouter([
             lazy: page(coach, name),
           })),
 
+          { path: 'needs/:id/players/:player/report', lazy: page(reports, 'ReportCard') },
+
           { path: 'invitations', loader: load(api.invitations), lazy: page(invitations, 'Invitations') },
           { path: 'invitations/:id', loader: load(({ id }) => api.invitation(id)), lazy: page(invitations, 'InvitationPage') },
           { path: 'invitations/:id/change', loader: load(({ id }) => api.invitation(id)), lazy: page(invitations, 'ChangeInvitation') },
+          { path: 'invitations/:id/report', loader: load(({ id }) => api.invitation(id)), lazy: page(reports, 'ReportInvitation') },
+          { path: 'invitations/:id/block', loader: load(({ id }) => api.invitation(id)), lazy: page(reports, 'BlockFromInvitation') },
 
-          { path: 'review', loader: load(api.queue), lazy: page(review, 'Queue') },
-          { path: 'people', loader: load(api.people), lazy: page(review, 'People') },
-          { path: 'people/new', lazy: page(review, 'NewPerson') },
           {
-            path: 'people/:id',
-            loader: load(async () => ({ people: await api.people(), clubs: await api.clubs() })),
-            lazy: page(review, 'PersonPage'),
-          },
-          { path: 'clubs', loader: load(api.clubs), lazy: page(review, 'Clubs') },
-          {
-            path: 'history/:id',
-            loader: load(async ({ id }) => ({ entries: await api.history(id), people: await api.people() })),
-            lazy: page(review, 'History'),
+            Component: Reviewers,
+            children: [
+              { path: 'review', loader: load(api.queue), lazy: page(review, 'Queue') },
+              { path: 'review/reports', loader: load(api.reportsToReview), lazy: page(review, 'Reports') },
+              { path: 'people', loader: load(api.people), lazy: page(review, 'People') },
+              { path: 'people/new', lazy: page(review, 'NewPerson') },
+              {
+                path: 'people/:id',
+                loader: load(async () => ({ people: await api.people(), clubs: await api.clubs() })),
+                lazy: page(review, 'PersonPage'),
+              },
+              { path: 'clubs', loader: load(api.clubs), lazy: page(review, 'Clubs') },
+              {
+                path: 'history/:id',
+                loader: load(async ({ id }) => ({ entries: await api.history(id), people: await api.people() })),
+                lazy: page(review, 'History'),
+              },
+            ],
           },
         ],
       },

@@ -16,8 +16,8 @@ export function useRun() {
       await work();
     } catch (error) {
       say(errorText(error));
-      // The session ended: loading again finds out and leads to the sign-in page.
-      if (error instanceof ApiError && error.code === 'signed_out') await revalidate();
+      // The session ended, or the reviewer's second step did: loading again finds out and leads to the sign-in page.
+      if (error instanceof ApiError && ['signed_out', 'second_step_needed'].includes(error.code)) await revalidate();
     } finally {
       setBusy(false);
     }

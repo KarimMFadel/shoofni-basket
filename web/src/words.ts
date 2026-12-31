@@ -1,5 +1,6 @@
 /** Every word the server sends as a name, in Egyptian Arabic. The app has the same in labels.dart. */
-import { ApiError, Offline, type Decision, type Invitation, type Mandate, type Player } from './api';
+import { PasskeyProblem } from './passkey';
+import { ApiError, Offline, type Block, type ReportAbout, type ReportReason, type Decision, type Invitation, type Mandate, type Player } from './api';
 
 /** No name is chosen yet. This is a placeholder, and index.html repeats it. */
 export const siteName = 'منصة السلة';
@@ -69,7 +70,26 @@ export const invitationTones: Record<Invitation['state'], Tone> = {
 };
 export const consentTitles = { show_profile: 'عرض البطاقة والفيديو', ask_previous_club: 'السؤال عنه في ناديه السابق' } as const;
 export const mandateKinds: Record<Mandate['kind'], string> = { coach: 'مدرب', officer: 'إداري' };
+export const reportAbout: Record<ReportAbout, string> = {
+  coach: 'المدرب',
+  officer: 'إداري النادي',
+  guardian: 'ولي الأمر',
+  invitation: 'تفاصيل الدعوة',
+  player_card: 'بطاقة لاعب',
+};
+export const reportReasons: Record<ReportReason, string> = {
+  money: 'طلب فلوس',
+  changed_place: 'غيّر المكان بره المنصة',
+  impersonation: 'مش هو الشخص اللي بيقول عليه',
+  behaviour: 'تصرف مش مناسب',
+  false_information: 'كلام مش صح',
+  other: 'حاجة تانية',
+};
+export const blockWho: Record<Block['who'], string> = { coach: 'المدرب ده', club: 'النادي كله' };
+export const reportOutcomes = { acted: 'اتاخد إجراء', no_action: 'من غير إجراء' } as const;
 export const notices: Words = {
+  report_opened: 'بلاغ جديد محتاج مراجعة',
+  report_closed: 'المراجع خلّص مراجعة بلاغك',
   player_published: 'المراجع وافق على البطاقة، وبقت ظاهرة للمدربين',
   player_sent_back: 'المراجع رجّع البطاقة ومحتاجة تعديل',
   video_approved: 'المراجع وافق على الفيديو',
@@ -114,17 +134,35 @@ const errors: Words = {
   own_account: 'ما ينفعش توقف حسابك إنت.',
   reason_needed: 'اكتب السبب عشان ولي الأمر يعرف يصلّحه.',
   not_in_review: 'حد راجعها قبلك، أو ولي الأمر غيّرها.',
+  second_step_needed: 'استخدم مفتاح الدخول الأول.',
+  enrol_code_needed: 'الكود غلط أو وقته خلص. اطلب كود جديد من المسؤول عن السيرفر.',
+  passkey_failed: 'المفتاح ما نفعش. جرّب تاني.',
+  no_passkey: 'مفيش مفتاح دخول على الحساب ده.',
+  last_passkey: 'ده آخر مفتاح. ضيف واحد تاني قبل ما تمسحه.',
+  nobody_to_report: 'لسه مفيش إداري رد على الدعوة دي.',
+  own_side: 'ما ينفعش تبلّغ عن نفسك.',
+  too_many_reports: 'عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.',
+  already_closed: 'البلاغ ده اتقفل قبل كده.',
+  own_report: 'البلاغ ده عنك، ولازم مراجع تاني يشوفه.',
+  not_published: 'البطاقة دي مش ظاهرة أصلًا.',
   bad_mandate_end: 'التفويض لازم ينتهي خلال سنة.',
 };
 
 export function errorText(error: unknown): string {
   if (error instanceof Offline) return 'مفيش اتصال بالسيرفر. اتأكد من النت وجرّب تاني.';
+  if (error instanceof PasskeyProblem)
+    return {
+      unsupported: 'المتصفح ده قديم على مفتاح الدخول. حدّثه، أو جرّب من متصفح تاني.',
+      stopped: 'ما كملتش. جرّب تاني، واتأكد إن الجهاز عليه قفل شاشة.',
+      already_here: 'الجهاز ده عليه مفتاح لحسابك قبل كده.',
+    }[error.kind];
   if (error instanceof ApiError) return errors[error.code] ?? 'حصلت مشكلة عندنا. جرّب تاني بعد شوية.';
   return 'حصلت مشكلة. جرّب تاني.';
 }
 
+// Also the reason after a block, so it must not guess at one.
 export const endReasonText = (reason: string) =>
-  reason === 'no_longer_allowed' ? 'الموافقة أو تفويض المدرب ما بقاش ساري' : reason;
+  reason === 'no_longer_allowed' ? 'الدعوة ما بقتش متاحة' : reason;
 
 export const videoFailureText = (failure: string) =>
   ({
@@ -137,6 +175,7 @@ export const videoFailureText = (failure: string) =>
 export const auditWords: Words = {
   insert: 'اتضاف', update: 'اتغيّر', delete: 'اتمسح',
   users: 'الحساب', mandates: 'التفويض', players: 'البطاقة', consents: 'الموافقة', videos: 'الفيديو',
+  passkeys: 'مفتاح الدخول', reports: 'بلاغ', blocks: 'حظر', closed_at: 'القفل', outcome: 'النتيجة', outcome_note: 'ملاحظة القفل',
   needs: 'الاحتياج', responses: 'رد المدرب', invitations: 'الدعوة',
   name: 'الاسم', phone: 'الموبايل', verified_at: 'مراجعة الهوية', suspended_at: 'الوقف', is_reviewer: 'صفة المراجع',
   status: 'الحالة', state: 'الحالة', review_note: 'ملاحظة المراجع', first_name: 'الاسم الأول', birth_date: 'تاريخ الميلاد',

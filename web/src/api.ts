@@ -31,8 +31,8 @@ export class ApiError extends Error {
 /** The server could not be reached. */
 export class Offline extends Error {}
 
-async function call<M extends Method, P extends PathsWith<M>>(method: M, path: P, ...[options]: Args<paths[P][M]>) {
-  const { path: ids, query, body } = (options ?? {}) as { path?: object; query?: Record<string, string>; body?: unknown };
+async function call<M extends Method, P extends PathsWith<M>>(method: M, path: P, ...options: Args<paths[P][M]>) {
+  const [{ path: ids, query, body } = {}] = options as [{ path?: object; query?: Record<string, string>; body?: unknown }?];
   let url: string = path;
   for (const [name, value] of Object.entries(ids ?? {})) url = url.replace(`{${name}}`, encodeURIComponent(String(value)));
   if (query) url += `?${new URLSearchParams(query)}`;
@@ -91,6 +91,19 @@ export type AuditEntry = Schemas['AuditEntry'];
 export type Person = Schemas['Person'];
 export type VideoToReview = Schemas['VideoToReview'];
 
+export type Passkey = Schemas['Passkey'];
+export type ReportInput = Omit<Schemas['ReportInput'], '$schema'>;
+export type ReportAbout = ReportInput['about'];
+export type ReportReason = ReportInput['reason'];
+/** The spec leaves these as plain text in answers, but they are what ReportInput allows. */
+type Typed<T> = Omit<T, 'about' | 'reason'> & { about: ReportAbout; reason: ReportReason };
+export type MyReport = Typed<Schemas['MyReport']>;
+export type Report = Omit<Typed<Schemas['Report']>, 'reported' | 'invitation'> & {
+  reported: Person | null;
+  invitation: (Omit<Schemas['ReportedInvitation'], 'state'> & Pick<Invitation, 'state'>) | null;
+};
+export type Block = Schemas['Block'];
+
 const all = async <T>(list: Promise<T[] | null | void>) => (await list) ?? [];
 const invitation = async (answer: Promise<Schemas['Invitation']>) => (await answer) as Invitation;
 
@@ -104,6 +117,19 @@ export const api = {
   deleteMe: () => call('delete', '/v1/me'),
   notices: () => all(call('get', '/v1/notifications')),
   readNotices: () => call('post', '/v1/notifications/read'),
+
+  passkeys: () => all(call('get', '/v1/passkeys')),
+  enrolOptions: async (code?: string) => (await call('post', '/v1/passkeys/enrol/options', { body: { code } })).publicKey,
+  enrolPasskey: (name: string, credential: Record<string, unknown>) => call('post', '/v1/passkeys/enrol', { body: { name, credential } }),
+  verifyOptions: async () => (await call('post', '/v1/passkeys/verify/options')).publicKey,
+  verifyPasskey: (credential: Record<string, unknown>) => call('post', '/v1/passkeys/verify', { body: { credential } }),
+  deletePasskey: (id: string) => call('delete', '/v1/passkeys/{id}', { path: { id } }),
+
+  reports: async () => (await all(call('get', '/v1/reports'))) as MyReport[],
+  report: (body: ReportInput) => call('post', '/v1/reports', { body }),
+  blocks: () => all(call('get', '/v1/blocks')),
+  block: (invitation_id: string, who: Block['who']) => call('post', '/v1/blocks', { body: { invitation_id, who } }),
+  unblock: (id: string) => call('delete', '/v1/blocks/{id}', { path: { id } }),
 
   players: () => all(call('get', '/v1/players')),
   player: (id: string) => call('get', '/v1/players/{id}', { path: { id } }),
@@ -148,13 +174,19 @@ export const api = {
     invitation(call('post', '/v1/invitations/{id}/cancel', { path: { id }, body: { reason } })),
 
   queue: async () => {
-    const { players, videos } = await call('get', '/v1/review/queue');
-    return { players: players ?? [], videos: videos ?? [] };
+    const { players, videos, open_reports } = await call('get', '/v1/review/queue');
+    return { players: players ?? [], videos: videos ?? [], open_reports };
   },
   reviewPlayer: (id: string, approve: boolean, reason = '') =>
     call('post', '/v1/review/players/{id}', { path: { id }, body: { approve, reason } }),
   reviewVideo: (id: string, approve: boolean, reason = '') =>
     call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
+  reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],
+  closeReport: (id: string, outcome: 'acted' | 'no_action', note: string) =>
+    call('post', '/v1/review/reports/{id}/close', { path: { id }, body: { outcome, note } }),
+  callOff: (invitation: string, reason: string) =>
+    call('post', '/v1/review/invitations/{id}/cancel', { path: { id: invitation }, body: { reason } }),
+  hidePlayer: (id: string, reason: string) => call('post', '/v1/review/players/{id}/hide', { path: { id }, body: { reason } }),
   people: () => all(call('get', '/v1/review/people')),
   createPerson: (name: string, phone: string) => call('post', '/v1/review/people', { body: { name, phone } }),
   verifyPerson: (id: string) => call('post', '/v1/review/people/{id}/verify', { path: { id } }),

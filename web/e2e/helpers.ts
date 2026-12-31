@@ -9,8 +9,9 @@ export const reviewer = '01900000001', coach = '01900000002', officer = '0190000
 const shots = process.env.SHOTS;
 
 /** One person on their own phone, signed in through the page. */
-export async function signIn(browser: Browser, phone: string, path = '/'): Promise<Page> {
+export async function signIn(browser: Browser, phone: string, path = '/', prepare?: (page: Page) => Promise<unknown>): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
+  await prepare?.(page);
   page.on('pageerror', (e) => { throw e; });
   page.on('console', (m) => {
     // The browser reports every refused request; the tests look at what the person sees.
@@ -26,6 +27,27 @@ export async function signIn(browser: Browser, phone: string, path = '/'): Promi
   await expect(page).not.toHaveURL(/login/);
   return page;
 }
+
+/** A phone with a fingerprint reader. Gives the way to read its passkeys, to put them on another phone. */
+export async function fingerprint(page: Page, passkeys: object[] = []) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true },
+  });
+  for (const credential of passkeys) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential: credential as never });
+  return {
+    passkeys: async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials,
+    refuse: (refuse: boolean) => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: !refuse }),
+  };
+}
+
+/** What whoever runs the server does for a reviewer who lost their passkey. */
+export const enrolCode = (phone: string) =>
+  execFileSync('../backend/tmp/e2e', ['enrol', `+2${phone}`], {
+    env: { ...process.env, APP_ENV: 'dev', DATABASE_URL: (process.env.DATABASE_URL ?? 'postgres://scouting:dev@localhost:5433/scouting').replace(/[^/]*$/, 'scouting_e2e') },
+    encoding: 'utf8',
+  }).trim().split(' ').at(-1)!;
 
 /** Looks at one screen as a reader with a screen reader or a small phone would. */
 export async function look(page: Page, name: string) {

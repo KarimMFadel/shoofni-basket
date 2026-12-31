@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLoaderData, useRevalidator, useSearchParams } from 'react-router';
 import { api, type Notice } from '../api';
-import { ar, dayAndTime, phoneToWire, shortDate } from '../format';
+import { ar, dayAndTime, phoneToWire, safeNext, shortDate } from '../format';
 import { uploads } from '../uploads';
 import { sure } from '../ui/ask';
 import { Page, sectionsOf, useSession } from '../ui/page';
@@ -38,9 +38,7 @@ export function Login() {
   const [sentTo, setSentTo] = useState<string>(), [devCode, setDevCode] = useState<string>();
   const [problem, setProblem] = useState('');
 
-  const next = query.get('next') ?? '';
-  // Only addresses of this site, so a link can't send anyone elsewhere after signing in.
-  if (me) return <Navigate to={/^\/(?![/\\])/.test(next) ? next : '/'} replace />;
+  if (me) return <Navigate to={safeNext(query.get('next'))} replace />;
 
   async function send() {
     const wire = phoneToWire(phone);
@@ -113,6 +111,8 @@ export function Account() {
           />
         </Box>
       ))}
+      <Go to="/reports">بلاغاتي والحظر</Go>
+      {me.reviewer_step === 'done' && <Go to="/passkeys">مفاتيح الدخول</Go>}
       <Act does={() => leave(() => api.logout(false))}>خروج</Act>
       <Act does={() => leave(() => api.logout(true))}>خروج من كل الأجهزة</Act>
       <Act
@@ -141,7 +141,7 @@ export function Notices() {
     <Page title="الإشعارات" back="/">
       {!list.length && <Empty title="مفيش إشعارات لسه" />}
       {list.map((n) => {
-        const to = n.invitation_id ? `/invitations/${n.invitation_id}` : n.player_id && `/players/${n.player_id}`;
+        const to = n.kind === 'report_opened' ? '/review/reports' : n.kind === 'report_closed' ? '/reports' : n.invitation_id ? `/invitations/${n.invitation_id}` : n.player_id && `/players/${n.player_id}`;
         const inside = (
           <>
             <p>

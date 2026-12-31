@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router';
-import { api, consentOf, type AuditEntry, type Club, type MandateInput, type Person, type Player, type VideoToReview } from '../api';
+import { api, ApiError, consentOf, type AuditEntry, type Club, type MandateInput, type Person, type Player, type Report, type VideoToReview } from '../api';
 import { addMonths, ageOn, ar, dayAndTime, height, phoneToWire, shortDate, wireDate, wireDay, years } from '../format';
-import { askText, sure } from '../ui/ask';
+import { askText, say, sure } from '../ui/ask';
 import { NotFound, Page, useSession } from '../ui/page';
 import { Act, Box, CardFacts, Empty, Facts, Field, Form, Go, Phone, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
-import { auditWords, categories, consentTitles, governorates, mandateKinds } from '../words';
+import { auditWords, categories, consentTitles, governorates, invitationStates, mandateKinds, reportAbout, reportOutcomes, reportReasons, type Words } from '../words';
 
 /** Yes and no under one card or clip. A no always says why, because the guardian has to fix it. */
 function Decide({ what, yes, no, send }: { what: string; yes: string; no: string; send: (approve: boolean, reason?: string) => Promise<unknown> }) {
@@ -46,10 +46,11 @@ const Clip = ({ v, of }: { v: VideoToReview; of: string }) => (
 
 /** Cards and clips waiting for a decision. A card's own clips are inside it. */
 export function Queue() {
-  const { players, videos } = useLoaderData<{ players: Player[]; videos: VideoToReview[] }>();
+  const { players, videos, open_reports } = useLoaderData<{ players: Player[]; videos: VideoToReview[]; open_reports: number }>();
   const alone = videos.filter((v) => !players.some((p) => p.id === v.player_id));
   return (
     <Page title="المراجعة">
+      <Go to="/review/reports" look={open_reports ? 'bad' : ''}>{open_reports ? `بلاغات مفتوحة: ${ar(open_reports)}` : 'البلاغات'}</Go>
       {!players.length && !videos.length && (
         <Empty title="مفيش حاجة مستنية">
           <p>أي بطاقة أو فيديو جديد هيظهر هنا.</p>
@@ -81,6 +82,107 @@ export function Queue() {
           <Clip v={v} of={v.first_name} />
         </Box>
       ))}
+    </Page>
+  );
+}
+
+const Who = ({ of: p, name }: { of: Person | null; name?: string }) =>
+  // An erased account has no page any more.
+  p?.id && p.name ? (
+    <>
+      <Link to={`/people/${p.id}`}>{p.name}</Link> <Phone>{ar(p.phone)}</Phone>
+      {p.suspended && <> <Tag tone="bad">موقوف</Tag></>}
+    </>
+  ) : (
+    name
+  );
+
+/** Reports, open ones first. The reviewer acts on the account, the card or the invitation, then closes the report. */
+export function Reports() {
+  const list = useLoaderData<Report[]>(), { revalidate } = useRevalidator();
+  /** What the reviewer writes here is read by the people concerned, who must not learn of the report. */
+  async function act(title: string, yes: string, done: string, work: (reason: string) => Promise<unknown>, already: Words = {}) {
+    const reason = await askText({
+      title, yes, bad: true,
+      body: 'السبب هيظهر لأصحاب الشأن، فما تكتبش إن فيه بلاغ ولا مين بلّغ.',
+      text: { hint: 'السبب', needed: true },
+    });
+    if (!reason) return;
+    try {
+      await work(reason);
+      say(done);
+    } catch (error) {
+      if (!(error instanceof ApiError && already[error.code])) throw error;
+      say(already[error.code]!);
+    }
+    await revalidate();
+  }
+  async function close(r: Report, outcome: 'acted' | 'no_action') {
+    const note = await askText({ title: `تقفل البلاغ ${reportOutcomes[outcome]}؟`, yes: 'اقفل البلاغ', text: { hint: 'عملت إيه وليه. المراجعين بس اللي بيقروه', needed: true, max: 1000 } });
+    if (!note) return;
+    try {
+      await api.closeReport(r.id, outcome, note);
+    } finally {
+      await revalidate();
+    }
+  }
+  return (
+    <Page title="البلاغات" back="/review">
+      {!list.length && <Empty title="مفيش بلاغات" />}
+      {list.map((r) => {
+        const i = r.invitation, open = r.status === 'open', { invitation_id, player_id } = r;
+        return (
+          <Box key={r.id} title={reportReasons[r.reason]} end={<Tag tone={open ? 'wait' : 'quiet'}>{open ? 'مفتوح' : 'اتقفل'}</Tag>}>
+            {r.note && <p>«{r.note}»</p>}
+            <Facts
+              of={[
+                ['عن', reportAbout[r.about]],
+                ['مين', r.about !== 'invitation' && <Who of={r.reported} name={r.reported_name} />],
+                ['اللي بلّغ', <Who of={r.reporter} />],
+                ['وصل', dayAndTime(r.created_at)],
+                ['اتقفل', r.closed_at && `${dayAndTime(r.closed_at)}، ${r.outcome ? reportOutcomes[r.outcome] : ''}`],
+                ['ملاحظة القفل', r.outcome_note],
+              ]}
+            />
+            {i && (
+              <>
+                <h3>الدعوة وقت البلاغ</h3>
+                <Facts
+                  of={[
+                    ['الحالة', invitationStates[i.state]],
+                    ['النادي', i.club_name],
+                    ['المدرب', i.coach_name],
+                    ['الإداري', i.officer_name],
+                    ['الميعاد', dayAndTime(i.starts_at)],
+                    ['المكان', i.venue],
+                    ['الاستلام', i.handover],
+                    ['التكلفة', i.cost_note],
+                  ]}
+                />
+              </>
+            )}
+            {open && (
+              <>
+                {r.reported?.id && <p className="quiet">عشان توقف حساب أو تسحب تفويض، افتح صفحة الشخص.</p>}
+                {invitation_id && (
+                  <Act look="bad" does={() => act('تلغي الدعوة دي؟', 'الغي الدعوة', 'الدعوة اتلغت.', (reason) => api.callOff(invitation_id, reason), { invitation_changed: 'الدعوة دي خلصت أو اتلغت قبل كده.' })}>
+                    الغي الدعوة
+                  </Act>
+                )}
+                {player_id && (
+                  <Act look="bad" does={() => act('تخفي بطاقة اللاعب؟', 'اخفي البطاقة', 'البطاقة اتخفت عن المدربين.', (reason) => api.hidePlayer(player_id, reason))}>
+                    اخفي بطاقة اللاعب
+                  </Act>
+                )}
+                <div className="pair">
+                  <Act look="main" does={() => close(r, 'acted')}>اتصرفت، اقفله</Act>
+                  <Act does={() => close(r, 'no_action')}>مش محتاج إجراء</Act>
+                </div>
+              </>
+            )}
+          </Box>
+        );
+      })}
     </Page>
   );
 }

@@ -67,3 +67,6 @@ export function phoneToWire(typed: string) {
   if (/^01[0-9]{9}$/.test(p)) p = `+2${p}`;
   return /^\+[1-9][0-9]{7,14}$/.test(p) ? p : undefined;
 }
+
+/** Only addresses of this site, so a link can't send anyone elsewhere after signing in. */
+export const safeNext = (next: string | null) => (next && /^\/(?![/\\])/.test(next) ? next : '/');

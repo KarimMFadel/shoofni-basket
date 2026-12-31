@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { answer, clip, coach, look, officer, reviewer, signIn } from './helpers';
+import { answer, clip, coach, enrolCode, fingerprint, look, officer, reviewer, signIn } from './helpers';
 
 // One player from an empty account to a confirmed trial, and back out again.
 // Every person keeps their own browser open the whole time, as in real life.
@@ -7,7 +7,8 @@ test.describe.configure({ mode: 'serial' });
 
 const mother = '01900000077';
 let review: Page, guardian: Page, coaching: Page, club: Page;
-let players: string, invitation: string;
+let players: string, candidate: string, invitation: string;
+let reader: Awaited<ReturnType<typeof fingerprint>>;
 
 test('a visitor sees no player and is led to the sign-in', async ({ page }) => {
   await page.goto('/');
@@ -23,7 +24,11 @@ test('a visitor sees no player and is led to the sign-in', async ({ page }) => {
 });
 
 test('the reviewer adds a guardian', async ({ browser }) => {
-  review = await signIn(browser, reviewer);
+  review = await signIn(browser, reviewer, '/', async (page) => (reader = await fingerprint(page)));
+  await expect(review.getByRole('heading', { name: 'مفتاح الدخول' })).toBeVisible();
+  await look(review, '23-first-passkey');
+  await review.getByLabel('اسم الجهاز').fill('موبايل المراجع');
+  await review.getByRole('button', { name: 'اعمل مفتاح دخول' }).click();
   await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
   await review.getByRole('link', { name: 'الحسابات' }).click();
   await look(review, '03-people');
@@ -150,6 +155,7 @@ test('the coach finds the player and invites them', async ({ browser }) => {
   await coaching.getByRole('button', { name: 'محتاج معلومة' }).click();
   await answer(coaching, 'احفظ', 'عايز أشوف دفاعه');
   await expect(coaching.getByText('ملاحظتك: عايز أشوف دفاعه')).toBeVisible();
+  candidate = coaching.url();
   await coaching.getByRole('button', { name: 'أشوفه في تمرينة' }).click();
   await coaching.getByRole('button', { name: 'ابعت الدعوة للنادي' }).click();
   await expect(coaching.getByText('اختار اليوم والساعة')).toBeVisible();
@@ -210,6 +216,148 @@ test('a yes to details that changed meanwhile does not count', async () => {
   await expect(club.getByRole('link', { name: /كلّم ولي الأمر/ })).toHaveAttribute('href', 'tel:+201900000077');
   await coaching.reload();
   await expect(coaching.getByRole('link', { name: /كلّم ولي الأمر/ })).toHaveCount(0);
+});
+
+test('the guardian reports the coach and blocks them, and the coach only sees a cancelled invitation', async () => {
+  await guardian.getByRole('link', { name: 'بلّغ عن مشكلة' }).click();
+  await guardian.getByRole('button', { name: 'ابعت البلاغ' }).click();
+  await expect(guardian.getByText('اختار البلاغ عن إيه')).toBeVisible();
+  await guardian.getByLabel('المدرب', { exact: true }).check();
+  await guardian.getByLabel('طلب فلوس').check();
+  await guardian.getByLabel(/إيه اللي حصل/).fill('طلب ٥٠٠ جنيه قبل التمرينة');
+  await guardian.getByLabel('المدرب ده').check();
+  await look(guardian, '24-report');
+  await guardian.getByRole('button', { name: 'ابعت البلاغ' }).click();
+  await expect(guardian.getByRole('heading', { name: 'البلاغ وصل' })).toBeVisible();
+  await look(guardian, '25-report-sent');
+
+  await coaching.goto(invitation);
+  await expect(coaching.getByText('اتلغت', { exact: true })).toBeVisible();
+  const seen = await coaching.locator('main').innerText();
+  expect(seen).not.toMatch(/محظور|حظر|بلاغ/);
+  await look(coaching, '26-coach-after-block');
+  await coaching.goto(candidate);
+  await expect(coaching.getByRole('heading', { name: 'الصفحة مش موجودة' })).toBeVisible();
+
+  // Taking the block off brings the card back.
+  await guardian.getByRole('link', { name: 'بلاغاتي والحظر' }).click();
+  await expect(guardian.getByText('عند المراجع')).toBeVisible();
+  await look(guardian, '27-my-reports');
+  await guardian.getByRole('button', { name: /^شيل الحظر/ }).click();
+  await answer(guardian, 'شيل الحظر');
+  await expect(guardian.getByRole('button', { name: /^شيل الحظر/ })).toHaveCount(0);
+
+  // The whole club, without a report.
+  await guardian.goto(invitation);
+  await guardian.getByRole('link', { name: 'احظر المدرب أو النادي' }).click();
+  await guardian.getByLabel(/وكل مدربينه/).check();
+  await look(guardian, '31-block');
+  await guardian.getByRole('button', { name: 'احظر', exact: true }).click();
+  await expect(guardian.getByRole('heading', { name: 'اتعمل الحظر' })).toBeVisible();
+  await coaching.goto(candidate);
+  await expect(coaching.getByRole('heading', { name: 'الصفحة مش موجودة' })).toBeVisible();
+  await guardian.getByRole('link', { name: 'بلاغاتي والحظر' }).click();
+  await guardian.getByRole('button', { name: /^شيل الحظر/ }).click();
+  await answer(guardian, 'شيل الحظر');
+  await expect(guardian.getByRole('button', { name: /^شيل الحظر/ })).toHaveCount(0);
+
+  await coaching.goto(candidate);
+  await coaching.getByRole('link', { name: 'بلّغ عن البطاقة' }).click();
+  await coaching.getByLabel('كلام مش صح').check();
+  await coaching.getByRole('button', { name: 'ابعت البلاغ' }).click();
+  await expect(coaching.getByRole('heading', { name: 'البلاغ وصل' })).toBeVisible();
+});
+
+test('the reviewer signs in on another phone with the passkey and handles the reports', async ({ browser }) => {
+  const passkeys = await reader.passkeys();
+  const other = await signIn(browser, reviewer, '/review/reports', async (page) => (reader = await fingerprint(page, passkeys)));
+  await expect(other.getByRole('heading', { name: 'خطوة كمان' })).toBeVisible();
+  await look(other, '28-second-step');
+  await reader.refuse(true);
+  await other.getByRole('button', { name: 'ادخل بمفتاح الدخول' }).click();
+  await expect(other.getByText(/ما كملتش|المفتاح ما نفعش/)).toBeVisible();
+  await reader.refuse(false);
+  await other.getByRole('button', { name: 'ادخل بمفتاح الدخول' }).click();
+  await expect(other.getByRole('heading', { name: 'البلاغات' })).toBeVisible();
+
+  await review.goto('/review');
+  await review.getByRole('link', { name: 'بلاغات مفتوحة: ٢' }).click();
+  await look(review, '29-reports');
+  const money = review.locator('section.box', { hasText: 'طلب ٥٠٠ جنيه' }), card = review.locator('section.box', { hasText: 'كلام مش صح' });
+  await expect(money.getByText('الملعب المكشوف، بوابة ٥')).toBeVisible();
+  await money.getByRole('button', { name: 'الغي الدعوة' }).click();
+  await answer(review, 'الغي الدعوة', 'مشكلة في الترتيب');
+  await expect(review.getByText('خلصت أو اتلغت قبل كده')).toBeVisible();
+  await money.getByRole('button', { name: 'اتصرفت، اقفله' }).click();
+  await answer(review, 'اقفل البلاغ', 'كلّمت النادي');
+  await expect(money.getByText('كلّمت النادي')).toBeVisible();
+
+  await card.getByRole('button', { name: 'اخفي بطاقة اللاعب' }).click();
+  await answer(review, 'اخفي البطاقة', 'راجع الطول واكتبه تاني');
+  await expect(review.getByText('البطاقة اتخفت')).toBeVisible();
+  await card.getByRole('button', { name: 'مش محتاج إجراء' }).click();
+  await answer(review, 'اقفل البلاغ', 'الطول محتاج قياس');
+  await expect(review.getByText('مفتوح', { exact: true })).toHaveCount(0);
+
+  await guardian.goto('/notices');
+  await guardian.getByRole('link', { name: /المراجع خلّص مراجعة بلاغك/ }).click();
+  await expect(guardian.getByText('اتقفل')).toBeVisible();
+  await guardian.goto(players);
+  await expect(guardian.getByText('المراجع كتب: راجع الطول')).toBeVisible();
+  await guardian.getByRole('button', { name: 'ابعت البطاقة للمراجعة' }).click();
+  await expect(guardian.getByRole('button', { name: 'ابعت البطاقة للمراجعة' })).toBeHidden();
+  await review.goto('/review');
+  await review.getByRole('button', { name: 'انشر البطاقة' }).click();
+  await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
+});
+
+test('the last passkey stays, and a phone holds only one', async () => {
+  await review.goto('/passkeys');
+  await expect(review.getByRole('button', { name: 'امسح مفتاح موبايل المراجع' })).toBeDisabled();
+  await look(review, '30-passkeys');
+  // The same phone can't hold a second one for this account.
+  await review.getByLabel('اسم الجهاز').fill('نفس الموبايل');
+  await review.getByRole('button', { name: 'اعمل مفتاح دخول' }).click();
+  await expect(review.getByText('الجهاز ده عليه مفتاح')).toBeVisible();
+  await review.goto('/review');
+});
+
+test('a reviewer who lost the passkey needs a code from the server', async ({ browser }) => {
+  const other = await signIn(browser, reviewer, '/review', (page) => fingerprint(page));
+  await other.getByRole('button', { name: 'المفتاح ضاع مني' }).click();
+  await other.getByLabel('اسم الجهاز').fill('موبايل جديد');
+  await other.getByLabel('كود التفعيل').fill('WRONG-CODE');
+  await other.getByRole('button', { name: 'اعمل مفتاح دخول' }).click();
+  await expect(other.getByText('الكود غلط أو وقته خلص')).toBeVisible();
+  await look(other, '32-lost-passkey');
+  await other.getByLabel('كود التفعيل').fill(enrolCode(reviewer));
+  await other.getByRole('button', { name: 'اعمل مفتاح دخول' }).click();
+  await expect(other.getByRole('heading', { name: 'المراجعة' })).toBeVisible();
+  await other.goto('/passkeys');
+  await other.getByRole('button', { name: 'امسح مفتاح موبايل جديد' }).click();
+  await answer(other, 'امسح المفتاح');
+  await expect(other.getByRole('button', { name: 'امسح مفتاح موبايل جديد' })).toHaveCount(0);
+
+  // Removing a passkey signs out the other devices.
+  await review.goto('/review');
+  await expect(review).toHaveURL(/login/);
+  review = other;
+  await review.goto('/review');
+});
+
+test('a second invitation goes the same way', async () => {
+  await coaching.goto(`${candidate}/invite`);
+  await coaching.getByLabel('اليوم والساعة').fill(inDays(4));
+  await coaching.getByLabel('المكان بالتفصيل').fill('الصالة المغطاة، بوابة ٢');
+  await coaching.getByLabel('مين يستلم اللاعب ويسلّمه').fill('إداري السلة عند البوابة');
+  await coaching.getByRole('button', { name: 'ابعت الدعوة للنادي' }).click();
+  await expect(coaching.getByRole('button', { name: 'أشوفه في تمرينة' })).toBeVisible();
+  await club.goto('/invitations');
+  await club.getByRole('link', { name: /مستنية تأكيد النادي/ }).click();
+  await club.getByRole('button', { name: 'أكد الدعوة عن النادي' }).click();
+  await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
+  await guardian.goto(new URL(club.url()).pathname);
+  await expect(guardian.getByRole('button', { name: 'موافق إن نور يروح' })).toBeVisible();
 });
 
 test('taking the mandate away stops the coach at once', async () => {

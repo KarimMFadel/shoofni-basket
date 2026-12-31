@@ -229,6 +229,7 @@ export function CandidatePage() {
       <Box title="البطاقة">
         <CardFacts of={c} more={[['ناديه السابق', c.may_ask_previous_club ? 'ولي الأمر موافق إنك تسأل عنه' : 'ولي الأمر لسه ما وافقش إنك تسأل عنه']]} />
       </Box>
+      <Go to={`${here}/report`} look="text bad">بلّغ عن البطاقة</Go>
       {c.synthetic && <p className="quiet">لاعب وهمي للتجربة، مش شخص حقيقي.</p>}
     </Page>
   );

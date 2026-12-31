@@ -171,6 +171,8 @@ export function InvitationPage() {
           الغي الدعوة
         </Act>
       )}
+      <Go to={`/invitations/${i.id}/report`} look="text bad">بلّغ عن مشكلة</Go>
+      {guardian && <Go to={`/invitations/${i.id}/block`} look="text bad">احظر المدرب أو النادي</Go>}
     </Page>
   );
 }
