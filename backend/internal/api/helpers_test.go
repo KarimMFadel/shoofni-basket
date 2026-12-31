@@ -79,6 +79,7 @@ type world struct {
 	url   string
 	pool  *pgxpool.Pool
 	store *storage.S3
+	key   *securityKey // the seeded reviewer's
 }
 
 type noSender struct{}
@@ -141,14 +142,14 @@ func newWorld(t *testing.T) *world {
 	}
 	t.Cleanup(func() { _ = work.StopAndCancel(ctx) })
 	handler, err := api.New(api.Config{
-		Dev: true, MinAppVersion: "0.1.0", MaxClips: 3, MaxPlayerSeconds: 10, MaxUploadBytes: 50 << 20, ReplyHours: 72,
+		Dev: true, MinAppVersion: "0.1.0", MaxClips: 3, MaxPlayerSeconds: 10, MaxUploadBytes: 50 << 20, ReplyHours: 72, WebOrigins: []string{webOrigin},
 	}, pool, store, work, noSender{}, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	return &world{t, srv.URL, pool, store}
+	return &world{t, srv.URL, pool, store, newSecurityKey()}
 }
 
 // device is one signed-in phone.
@@ -158,6 +159,15 @@ type device struct {
 }
 
 func (w *world) signIn(phone string) device {
+	w.t.Helper()
+	d := w.signInWithCodeOnly(phone)
+	if phone == seed.Reviewer {
+		w.key.pass(d)
+	}
+	return d
+}
+
+func (w *world) signInWithCodeOnly(phone string) device {
 	w.t.Helper()
 	var sent struct {
 		DevCode string `json:"dev_code"`

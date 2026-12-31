@@ -16,7 +16,8 @@
   same transaction as the change.
 - Call `jobs.RecheckInvitations` after anything that takes a right away.
 - After changing SQL or the API: `make generate`, then `make test`. Commit `openapi.yaml`.
-- Until the first deployment, change `00001_init.sql` directly. After it, add new migrations.
+- Never edit a migration that is saved in the shared copy: people already run it. Add a new one.
+- Test the reviewer with `actsAsReviewer`, never `me.IsReviewer`: before the passkey they are an ordinary account.
 
 ## Mobile
 

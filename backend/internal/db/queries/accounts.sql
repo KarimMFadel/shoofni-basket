@@ -27,7 +27,7 @@ UPDATE login_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL
 INSERT INTO sessions (token_hash, user_id, client, expires_at) VALUES ($1, $2, $3, $4);
 
 -- name: SessionUser :one
-SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT sqlc.embed(u), (s.passkey_at IS NOT NULL)::bool AS second_step FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL;
 
 -- name: DeleteSession :exec
@@ -99,3 +99,6 @@ UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL;
 
 -- name: AuditFor :many
 SELECT * FROM audit_log WHERE entity_id = $1 ORDER BY id DESC LIMIT 200;
+
+-- name: LockUser :exec
+SELECT 1 FROM users WHERE id = $1 FOR UPDATE;

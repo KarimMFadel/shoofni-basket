@@ -63,14 +63,15 @@ UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = @r
 WHERE id = @id AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted');
 
 -- name: InvitationsToCancel :many
--- Upcoming invitations that lost what they stand on: the coach's mandate or the family's consent.
+-- Upcoming invitations that lost what they stand on: the coach's mandate or the family's
+-- consent, or whose coach or club the family has blocked.
 SELECT i.* FROM invitations i
 WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.starts_at > now()
   AND (NOT has_mandate(i.coach_id, i.club_id, 'coach')
     OR NOT EXISTS (SELECT 1 FROM consents c WHERE c.player_id = i.player_id AND c.kind = 'show_profile'
                    AND c.withdrawn_at IS NULL AND c.expires_at > now())
     OR EXISTS (SELECT 1 FROM players p JOIN users g ON g.id = p.guardian_id
-               WHERE p.id = i.player_id AND g.suspended_at IS NOT NULL))
+               WHERE p.id = i.player_id AND (g.suspended_at IS NOT NULL OR is_blocked(g.id, i.coach_id, i.club_id))))
 FOR UPDATE OF i;
 
 -- name: InvitationsToReconfirm :many

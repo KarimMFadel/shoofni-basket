@@ -92,6 +92,16 @@ With `SHOTS=folder` it also saves pictures of the screens.
   it answers. The guardian sees the new place only after the club confirms it.
 - Withdrawing the consent hides the card, cancels invitations and erases the videos.
 - A video opens only through a link that lasts 5 minutes.
+- A reviewer needs a passkey (fingerprint, face or security key) after the phone
+  code. Until then the account opens no review page. In development the first
+  passkey needs nothing more. Otherwise, and after losing a passkey, run
+  `scouting enrol +20...` on the server for a one-hour code.
+- A guardian, a coach or a club officer can report a person, a card or an
+  invitation. The person reported is never told. A report keeps the invitation's
+  details without the player. If the reporter erases their account, an open
+  report's note stays until the reviewer closes it, then goes too.
+- A guardian can block a coach or a whole club. The coach stops seeing the players,
+  and open invitations are cancelled without saying why.
 - The history records who changed what, never the values, so it holds no copy of
   a child's data.
 
@@ -105,7 +115,7 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `REPLY_HOURS` | 72 | How long a coach has to answer |
 | `MIN_APP_VERSION` | 0.1.0 | Older apps must update |
 | `WEB_DIR` | empty | The website's built folder. The server serves it beside the API |
-| `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | Sites whose pages may upload clips, in development |
+| `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The website's addresses, all on one host. Passkeys belong to that host, and in development its pages may upload clips |
 | `DATABASE_URL`, `S3_*` | see `Makefile` | Database and video store. Any S3-compatible service |
 
 Browsers upload clips straight to the video store. In development the server sets
@@ -118,9 +128,7 @@ The mobile app has no iPhone version, no reviewer screens (they are on the
 website) and no push notifications.
 
 The website has a plain stand-in look until the design is chosen, and a
-placeholder name. It was tried in Chrome only, not on an iPhone or in Safari. The
-Docker image does not include it yet, and the server sends its files uncompressed.
+placeholder name. It was tried in Chrome only, not on an iPhone or in Safari.
 
-SMS or WhatsApp codes, push notifications, reports and blocking, a second sign-in
-step for the reviewer, coach reminders, backups, and limits per network address.
+SMS or WhatsApp codes, push notifications, coach reminders, backups, and limits per network address.
 The consent texts are drafts for the lawyer to replace.

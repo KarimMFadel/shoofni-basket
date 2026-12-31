@@ -14,8 +14,9 @@ import (
 )
 
 type ReviewQueue struct {
-	Players []Player        `json:"players"`
-	Videos  []VideoToReview `json:"videos"`
+	Players     []Player        `json:"players"`
+	Videos      []VideoToReview `json:"videos"`
+	OpenReports int32           `json:"open_reports"`
 }
 
 type VideoToReview struct {
@@ -89,6 +90,8 @@ type AuditEntry struct {
 func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "review-queue", "GET", "/review/queue", "Cards and clips waiting for a decision", s.reviewQueue)
 	handle(s, reviewer, "review", "review-player", "POST", "/review/players/{id}", "Publish a card or send it back", s.reviewPlayer)
+	handle(s, reviewer, "review", "hide-player", "POST", "/review/players/{id}/hide", "Take a published card down. The guardian can fix it and submit again", s.hidePlayer)
+	handle(s, reviewer, "review", "review-cancel-invitation", "POST", "/review/invitations/{id}/cancel", "Call an invitation off. Everyone in it is told", s.reviewCancel)
 	handle(s, reviewer, "review", "review-video", "POST", "/review/videos/{id}", "Approve a clip or refuse it", s.reviewVideo)
 	handle(s, reviewer, "review", "list-people", "GET", "/review/people", "Newest accounts",
 		s.listPeople)
@@ -107,7 +110,7 @@ func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "get-history", "GET", "/review/history/{id}", "Who changed one person, player, video or invitation, and when", s.history)
 }
 
-func (s *Server) reviewQueue(ctx context.Context, _ db.User, _ *Empty) (*Out[ReviewQueue], error) {
+func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[ReviewQueue], error) {
 	rows, err := s.q.PlayersInReview(ctx)
 	if err != nil {
 		return nil, err
@@ -119,6 +122,9 @@ func (s *Server) reviewQueue(ctx context.Context, _ db.User, _ *Empty) (*Out[Rev
 			return nil, err
 		}
 		queue.Players = append(queue.Players, p.Body)
+	}
+	if queue.OpenReports, err = s.q.CountOpenReportsFor(ctx, me.ID); err != nil {
+		return nil, err
 	}
 	videos, err := s.q.VideosInReview(ctx)
 	queue.Videos = each(videos, func(r db.VideosInReviewRow) VideoToReview {
@@ -153,6 +159,47 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewRequest
 			return errNotWaiting
 		}
 		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: kind, PlayerID: &p.ID})
+	})
+}
+
+type ReasonRequest struct {
+	ByID
+	Body struct {
+		Reason string `json:"reason" minLength:"1" maxLength:"300" doc:"Shown to the people concerned, so don't mention a report"`
+	}
+}
+
+func (s *Server) hidePlayer(ctx context.Context, me db.User, in *ReasonRequest) (*Empty, error) {
+	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		p, err := q.LockPlayer(ctx, in.ID)
+		if err != nil {
+			return err
+		}
+		n, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: p.ID, Status: "rejected", ReviewNote: in.Body.Reason, FromStatus: []string{"published"}})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return conflict("not_published", "this card is not published")
+		}
+		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: "player_sent_back", PlayerID: &p.ID})
+	})
+}
+
+func (s *Server) reviewCancel(ctx context.Context, me db.User, in *ReasonRequest) (*Empty, error) {
+	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		i, err := q.LockInvitation(ctx, in.ID)
+		if err != nil {
+			return err
+		}
+		n, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: i.ID, Reason: in.Body.Reason})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errInvitationMoved
+		}
+		return jobs.NotifyAll(ctx, q, i, "invitation_cancelled", me.ID)
 	})
 }
 
@@ -194,6 +241,11 @@ func (s *Server) listPeople(ctx context.Context, _ db.User, _ *Empty) (*Out[[]Pe
 	if err != nil {
 		return nil, err
 	}
+	people, err := s.showPeople(ctx, rows)
+	return out(people), err
+}
+
+func (s *Server) showPeople(ctx context.Context, rows []db.User) ([]Person, error) {
 	mandates, err := s.q.MandatesOf(ctx, each(rows, func(u db.User) uuid.UUID { return u.ID }))
 	if err != nil {
 		return nil, err
@@ -207,7 +259,7 @@ func (s *Server) listPeople(ctx context.Context, _ db.User, _ *Empty) (*Out[[]Pe
 		p := &people[at[m.UserID]]
 		p.Mandates = append(p.Mandates, showMandate(m))
 	}
-	return out(people), nil
+	return people, nil
 }
 
 func showPerson(u db.User) Person {

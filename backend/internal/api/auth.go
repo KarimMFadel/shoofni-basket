@@ -58,8 +58,10 @@ type Me struct {
 	Name       string    `json:"name"`
 	Phone      string    `json:"phone"`
 	IsReviewer bool      `json:"is_reviewer"`
-	Verified   bool      `json:"verified" doc:"A reviewer checked this person's identity"`
-	Mandates   []Mandate `json:"mandates" doc:"The clubs this person may act for now"`
+	// Left out for everyone else, so older apps see the same answer as before.
+	ReviewerStep string    `json:"reviewer_step,omitempty" enum:"enrol,verify,done" doc:"Only for reviewers: what is left before the review pages open"`
+	Verified     bool      `json:"verified" doc:"A reviewer checked this person's identity"`
+	Mandates     []Mandate `json:"mandates" doc:"The clubs this person may act for now"`
 }
 
 type Mandate struct {
@@ -220,7 +222,7 @@ func (s *Server) logout(ctx context.Context, me db.User, in *LogoutRequest) (*Se
 	if in.Body.Everywhere {
 		return res, s.q.DeleteUserSessions(ctx, me.ID)
 	}
-	return res, s.q.DeleteSession(ctx, ctx.Value(tokenKey{}).([]byte))
+	return res, s.q.DeleteSession(ctx, myToken(ctx))
 }
 
 func (s *Server) showMe(ctx context.Context, u db.User) (Me, error) {
@@ -231,6 +233,11 @@ func (s *Server) showMe(ctx context.Context, u db.User) (Me, error) {
 	m := Me{ID: u.ID, Name: u.Name, IsReviewer: u.IsReviewer, Verified: u.VerifiedAt != nil, Mandates: each(rows, showMandate)}
 	if u.Phone != nil {
 		m.Phone = *u.Phone
+	}
+	if u.IsReviewer {
+		if m.ReviewerStep, err = s.reviewerStep(ctx, u); err != nil {
+			return Me{}, err
+		}
 	}
 	return m, nil
 }
@@ -256,8 +263,12 @@ func (s *Server) deleteMe(ctx context.Context, me db.User, _ *Empty) (*Empty, er
 		if err := q.RevokeUserMandates(ctx, me.ID); err != nil {
 			return err
 		}
-		if err := q.EraseUser(ctx, me.ID); err != nil {
-			return err
+		for _, forget := range []func(context.Context, uuid.UUID) error{
+			q.DeletePasskeysOf, q.DeletePasskeyCode, q.DeleteBlocksOf, q.ForgetReportNotes, q.EraseUser,
+		} {
+			if err := forget(ctx, me.ID); err != nil {
+				return err
+			}
 		}
 		return jobs.RecheckInvitations(ctx, q)
 	})

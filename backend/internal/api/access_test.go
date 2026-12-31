@@ -13,7 +13,7 @@ import (
 // Walks every operation in the API description, so a new one is covered the day it is added.
 func TestEveryOperationChecksWhoIsAsking(t *testing.T) {
 	w := newWorld(t)
-	coach := w.signIn(seed.Coach)
+	coach, reviewer := w.signIn(seed.Coach), w.signInWithCodeOnly(seed.Reviewer)
 	res, err := http.Get(w.url + "/openapi.json")
 	if err != nil {
 		t.Fatal(err)
@@ -38,8 +38,11 @@ func TestEveryOperationChecksWhoIsAsking(t *testing.T) {
 			method = strings.ToUpper(method)
 			device{w: w}.refused(method, path, nil, 401, "signed_out")
 			device{w: w, token: "guess"}.refused(method, path, nil, 401, "signed_out")
-			if strings.HasPrefix(path, "/review/") {
+			if strings.HasPrefix(path, "/review/") || strings.HasPrefix(path, "/passkeys") {
 				coach.refused(method, path, nil, 403, "forbidden")
+			}
+			if strings.HasPrefix(path, "/review/") || path == "/passkeys" {
+				reviewer.refused(method, path, nil, 403, "second_step_needed")
 			}
 		}
 	}

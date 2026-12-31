@@ -21,6 +21,14 @@ type AuditLog struct {
 	State    string
 }
 
+type Block struct {
+	ID         uuid.UUID
+	GuardianID uuid.UUID
+	CoachID    *uuid.UUID
+	ClubID     *uuid.UUID
+	CreatedAt  time.Time
+}
+
 type Club struct {
 	ID            uuid.UUID
 	Name          string
@@ -115,6 +123,29 @@ type Notification struct {
 	CreatedAt    time.Time
 }
 
+type Passkey struct {
+	ID           uuid.UUID
+	UserID       uuid.UUID
+	Name         string
+	CredentialID []byte
+	Credential   []byte
+	CreatedAt    time.Time
+	LastUsedAt   time.Time
+}
+
+type PasskeyChallenge struct {
+	TokenHash []byte
+	Kind      string
+	Data      []byte
+	ExpiresAt time.Time
+}
+
+type PasskeyCode struct {
+	UserID    uuid.UUID
+	CodeHash  []byte
+	ExpiresAt time.Time
+}
+
 type Player struct {
 	ID               uuid.UUID
 	GuardianID       uuid.UUID
@@ -142,6 +173,24 @@ type Player struct {
 	UpdatedAt        time.Time
 }
 
+type Report struct {
+	ID           uuid.UUID
+	ReporterID   uuid.UUID
+	About        string
+	AboutID      *uuid.UUID
+	AboutName    string
+	Reason       string
+	Note         string
+	PlayerID     *uuid.UUID
+	InvitationID *uuid.UUID
+	Invitation   []byte
+	CreatedAt    time.Time
+	ClosedAt     *time.Time
+	ClosedBy     *uuid.UUID
+	Outcome      *string
+	OutcomeNote  string
+}
+
 type Response struct {
 	NeedID    uuid.UUID
 	PlayerID  uuid.UUID
@@ -157,6 +206,7 @@ type Session struct {
 	Client    string
 	CreatedAt time.Time
 	ExpiresAt time.Time
+	PasskeyAt *time.Time
 }
 
 type User struct {

@@ -1,4 +1,4 @@
-// Command scouting runs the backend: scouting serve | migrate | seed | openapi
+// Command scouting runs the backend: scouting serve | migrate | seed | openapi | enrol PHONE
 package main
 
 import (
@@ -73,6 +73,16 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 			return errors.New("seed adds made-up people, so it only runs with APP_ENV=dev")
 		}
 		return seed.Run(ctx, pool, os.Stdout)
+	case "enrol":
+		if len(os.Args) != 3 {
+			return errors.New("usage: scouting enrol +201234567890")
+		}
+		code, err := api.NewPasskeyCode(ctx, pool, os.Args[2])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Code for adding a passkey, good for one hour: %s\n", code)
+		return nil
 	case "serve":
 		return serve(ctx, log, cfg, pool)
 	}
@@ -88,11 +98,12 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 		return errors.New("S3_ENDPOINT must be a full address, such as http://localhost:8333")
 	}
 	cfg.WebDir, cfg.VideoOrigin = os.Getenv("WEB_DIR"), public.Scheme+"://"+public.Host
+	cfg.WebOrigins = strings.Split(env("WEB_ORIGINS", "http://localhost:8080,http://localhost:5173"), ",")
 	store := storage.New(storage.Config{
 		Endpoint: os.Getenv("S3_ENDPOINT"), PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"), Region: env("S3_REGION", "auto"),
 		Bucket: env("S3_BUCKET", "videos"), AccessKey: os.Getenv("S3_ACCESS_KEY"), SecretKey: os.Getenv("S3_SECRET_KEY"),
 	})
-	if err := store.EnsureBucket(ctx, strings.Split(env("WEB_ORIGINS", "http://localhost:8080,http://localhost:5173"), ",")...); err != nil {
+	if err := store.EnsureBucket(ctx, cfg.WebOrigins...); err != nil {
 		return fmt.Errorf("storage: %w", err)
 	}
 	work, err := jobs.New(jobs.Deps{Pool: pool, Store: store, Log: log, MaxPlayerTime: time.Duration(cfg.MaxPlayerSeconds) * time.Second})

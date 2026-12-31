@@ -263,7 +263,7 @@ func (s *Server) mayWatch(ctx context.Context, me db.User, v db.Video) error {
 	if v.Status != "in_review" && v.Status != "approved" {
 		return errNotFound
 	}
-	if me.IsReviewer {
+	if actsAsReviewer(ctx, me) {
 		return nil
 	}
 	_, err := s.q.VideoOfGuardian(ctx, db.VideoOfGuardianParams{ID: v.ID, GuardianID: me.ID})

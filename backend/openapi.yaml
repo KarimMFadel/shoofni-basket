@@ -31,6 +31,58 @@ components:
         - changed
         - state
       type: object
+    Block:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Block.json
+          format: uri
+          readOnly: true
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+        who:
+          enum:
+            - coach
+            - club
+          type: string
+      required:
+        - id
+        - who
+        - name
+        - created_at
+      type: object
+    BlockRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/BlockRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        invitation_id:
+          format: uuid
+          type: string
+        who:
+          description: club covers all its coaches
+          enum:
+            - coach
+            - club
+          type: string
+      required:
+        - invitation_id
+        - who
+      type: object
     CancelRequestBody:
       additionalProperties: false
       properties:
@@ -180,6 +232,28 @@ components:
         - registration
         - governorate
         - information_source
+      type: object
+    CloseReportRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CloseReportRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        note:
+          description: Only reviewers read it
+          maxLength: 1000
+          type: string
+        outcome:
+          enum:
+            - acted
+            - no_action
+          type: string
+      required:
+        - outcome
       type: object
     Club:
       additionalProperties: false
@@ -368,6 +442,44 @@ components:
           type: string
       required:
         - id
+      type: object
+    EnrolOptionsRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/EnrolOptionsRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        code:
+          description: "From the server command: scouting enrol PHONE"
+          maxLength: 40
+          type: string
+      type: object
+    EnrolRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/EnrolRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        credential:
+          additionalProperties: {}
+          description: The browser's answer, with binary fields in base64url
+          type: object
+        name:
+          description: To tell passkeys apart, such as the device's name
+          maxLength: 60
+          minLength: 1
+          type: string
+      required:
+        - name
+        - credential
       type: object
     ErrorDetail:
       additionalProperties: false
@@ -779,6 +891,13 @@ components:
           type: string
         phone:
           type: string
+        reviewer_step:
+          description: "Only for reviewers: what is left before the review pages open"
+          enum:
+            - enrol
+            - verify
+            - done
+          type: string
         verified:
           description: A reviewer checked this person's identity
           type: boolean
@@ -836,6 +955,41 @@ components:
       required:
         - kind
         - at_ms
+      type: object
+    MyReport:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/MyReport.json
+          format: uri
+          readOnly: true
+          type: string
+        about:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        note:
+          type: string
+        reason:
+          type: string
+        status:
+          enum:
+            - open
+            - closed
+          type: string
+      required:
+        - id
+        - about
+        - reason
+        - note
+        - status
+        - created_at
       type: object
     Need:
       additionalProperties: false
@@ -1018,6 +1172,50 @@ components:
       required:
         - name
         - title
+      type: object
+    Passkey:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Passkey.json
+          format: uri
+          readOnly: true
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        last_used_at:
+          format: date-time
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+        - created_at
+        - last_used_at
+      type: object
+    PasskeyOptions:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/PasskeyOptions.json
+          format: uri
+          readOnly: true
+          type: string
+        publicKey:
+          additionalProperties: {}
+          description: For navigator.credentials. Binary fields are base64url
+          type: object
+      required:
+        - publicKey
       type: object
     Person:
       additionalProperties: false
@@ -1391,6 +1589,183 @@ components:
       required:
         - code
       type: object
+    ReasonRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ReasonRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        reason:
+          description: Shown to the people concerned, so don't mention a report
+          maxLength: 300
+          minLength: 1
+          type: string
+      required:
+        - reason
+      type: object
+    Report:
+      additionalProperties: false
+      properties:
+        about:
+          type: string
+        closed_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        invitation:
+          $ref: "#/components/schemas/ReportedInvitation"
+          description: As it was when reported
+        invitation_id:
+          description: null once the invitation was erased
+          format: uuid
+          type:
+            - string
+            - "null"
+        note:
+          type: string
+        outcome:
+          enum:
+            - acted
+            - no_action
+          type:
+            - string
+            - "null"
+        outcome_note:
+          type: string
+        player_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        reason:
+          type: string
+        reported:
+          $ref: "#/components/schemas/Person"
+          description: null when the report is about the invitation itself
+        reported_name:
+          description: As it was when reported
+          type: string
+        reporter:
+          $ref: "#/components/schemas/Person"
+        status:
+          enum:
+            - open
+            - closed
+          type: string
+      required:
+        - reporter
+        - reported
+        - reported_name
+        - player_id
+        - invitation_id
+        - invitation
+        - outcome
+        - outcome_note
+        - closed_at
+        - id
+        - about
+        - reason
+        - note
+        - status
+        - created_at
+      type: object
+    ReportInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ReportInput.json
+          format: uri
+          readOnly: true
+          type: string
+        about:
+          description: player_card goes with player_id, the rest with invitation_id. invitation is for a problem with the details
+          enum:
+            - coach
+            - officer
+            - guardian
+            - player_card
+            - invitation
+          type: string
+        block:
+          description: "Only for the guardian: block at the same time"
+          enum:
+            - coach
+            - club
+          type: string
+        invitation_id:
+          format: uuid
+          type: string
+        note:
+          maxLength: 1000
+          type: string
+        player_id:
+          format: uuid
+          type: string
+        reason:
+          enum:
+            - money
+            - changed_place
+            - impersonation
+            - behaviour
+            - false_information
+            - other
+          type: string
+      required:
+        - about
+        - reason
+      type: object
+    ReportedInvitation:
+      additionalProperties: false
+      properties:
+        club_name:
+          type: string
+        coach_name:
+          type: string
+        cost_note:
+          description: Any cost to the family, or that there is none
+          maxLength: 200
+          minLength: 1
+          type: string
+        handover:
+          description: Who receives the player and hands them back
+          maxLength: 200
+          minLength: 1
+          type: string
+        officer_name:
+          type: string
+        starts_at:
+          format: date-time
+          type: string
+        state:
+          type: string
+        venue:
+          description: The exact place, gate included
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - state
+        - club_name
+        - coach_name
+        - officer_name
+        - starts_at
+        - venue
+        - handover
+        - cost_note
+      type: object
     Response:
       additionalProperties: false
       properties:
@@ -1455,6 +1830,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        open_reports:
+          format: int32
+          type: integer
         players:
           items:
             $ref: "#/components/schemas/Player"
@@ -1470,6 +1848,7 @@ components:
       required:
         - players
         - videos
+        - open_reports
       type: object
     ReviewRequestBody:
       additionalProperties: false
@@ -1541,6 +1920,23 @@ components:
         - offset
         - size
         - url
+      type: object
+    VerifyRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/VerifyRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        credential:
+          additionalProperties: {}
+          description: The browser's answer, with binary fields in base64url
+          type: object
+      required:
+        - credential
       type: object
     Video:
       additionalProperties: false
@@ -1808,6 +2204,84 @@ paths:
       summary: Sign out
       tags:
         - account
+  /v1/blocks:
+    get:
+      operationId: list-blocks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Block"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Who I blocked
+      tags:
+        - report
+    post:
+      operationId: create-block
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlockRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Block"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Guardian: shut out a coach or a club. They stop seeing my players, and open invitations are cancelled without saying why"
+      tags:
+        - report
+  /v1/blocks/{id}:
+    delete:
+      operationId: delete-block
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Unblock. Cancelled invitations stay cancelled
+      tags:
+        - report
   /v1/consent-texts:
     get:
       operationId: list-consent-texts
@@ -2310,6 +2784,159 @@ paths:
       summary: Mark all as read
       tags:
         - account
+  /v1/passkeys:
+    get:
+      operationId: list-passkeys
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Passkey"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: My passkeys
+      tags:
+        - passkey
+  /v1/passkeys/enrol:
+    post:
+      operationId: enrol
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnrolRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Passkey"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Add the passkey. This device then passes the second step
+      tags:
+        - passkey
+  /v1/passkeys/enrol/options:
+    post:
+      operationId: enrol-options
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnrolOptionsRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyOptions"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Start adding a passkey. Needs a passed second step, or a code from the server
+      tags:
+        - passkey
+  /v1/passkeys/verify:
+    post:
+      operationId: verify
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Finish the second step
+      tags:
+        - passkey
+  /v1/passkeys/verify/options:
+    post:
+      operationId: verify-options
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyOptions"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Start the second step
+      tags:
+        - passkey
+  /v1/passkeys/{id}:
+    delete:
+      operationId: delete-passkey
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Remove a passkey and sign out my other devices
+      tags:
+        - passkey
   /v1/players:
     get:
       operationId: list-my-players
@@ -2578,6 +3205,59 @@ paths:
       summary: Start uploading a clip straight to storage
       tags:
         - guardian
+  /v1/reports:
+    get:
+      operationId: list-my-reports
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/MyReport"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Reports I sent
+      tags:
+        - report
+    post:
+      operationId: create-report
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyReport"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Tell the reviewer about a person, a card or an invitation
+      tags:
+        - report
   /v1/review/clubs:
     get:
       operationId: list-clubs
@@ -2662,6 +3342,37 @@ paths:
         - bearer: []
         - cookie: []
       summary: Who changed one person, player, video or invitation, and when
+      tags:
+        - review
+  /v1/review/invitations/{id}/cancel:
+    post:
+      operationId: review-cancel-invitation
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Call an invitation off. Everyone in it is told
       tags:
         - review
   /v1/review/mandates:
@@ -2876,6 +3587,37 @@ paths:
       summary: Publish a card or send it back
       tags:
         - review
+  /v1/review/players/{id}/hide:
+    post:
+      operationId: hide-player
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Take a published card down. The guardian can fix it and submit again
+      tags:
+        - review
   /v1/review/queue:
     get:
       operationId: review-queue
@@ -2896,6 +3638,63 @@ paths:
         - bearer: []
         - cookie: []
       summary: Cards and clips waiting for a decision
+      tags:
+        - review
+  /v1/review/reports:
+    get:
+      operationId: list-reports
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Report"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Reports, open ones first. One about me is left out
+      tags:
+        - review
+  /v1/review/reports/{id}/close:
+    post:
+      operationId: close-report
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseReportRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Record what was decided
       tags:
         - review
   /v1/review/videos/{id}:

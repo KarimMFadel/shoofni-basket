@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -28,8 +29,9 @@ type Config struct {
 	MaxUploadBytes   int64
 	ReplyHours       int // how long a coach has to answer a need's players
 	MinAppVersion    string
-	WebDir           string // the built website; empty serves only the API
-	VideoOrigin      string // where browsers reach the video store
+	WebDir           string   // the built website; empty serves only the API
+	VideoOrigin      string   // where browsers reach the video store
+	WebOrigins       []string // the website's addresses, on one host. Passkeys belong to that host
 }
 
 // CodeSender delivers a login code. SMS or WhatsApp goes behind this.
@@ -46,6 +48,7 @@ type Server struct {
 	sender CodeSender
 	log    *slog.Logger
 	api    huma.API
+	keys   *webauthn.WebAuthn
 	mux    http.Handler
 }
 
@@ -63,6 +66,12 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 		cfg: cfg, pool: pool, q: db.New(pool), store: store, jobs: jobs, sender: sender, log: log,
 		api: humago.New(mux, hc),
 	}
+	if len(cfg.WebOrigins) > 0 {
+		var err error
+		if s.keys, err = passkeyRules(cfg.WebOrigins); err != nil {
+			return nil, err
+		}
+	}
 	s.api.UseMiddleware(s.authorize)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := pool.Ping(r.Context()); err != nil {
@@ -75,6 +84,8 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 	s.coachRoutes()
 	s.invitationRoutes()
 	s.reviewRoutes()
+	s.passkeyRoutes()
+	s.reportRoutes()
 
 	// The website signs in with a cookie, so block changes sent from other sites.
 	s.mux = http.NewCrossOriginProtection().Handler(secureHeaders(mux))
@@ -109,7 +120,8 @@ type access int
 const (
 	public access = iota + 1
 	signedIn
-	reviewer
+	reviewer          // an account marked as reviewer that passed the second step
+	reviewerFirstStep // the same account before it, to set up and use passkeys
 )
 
 type Out[T any] struct{ Body T }
@@ -152,6 +164,13 @@ func handle[I, O any](s *Server, who access, tag, id, method, path, summary stri
 
 type userKey struct{}
 type tokenKey struct{}
+type secondStepKey struct{}
+
+// actsAsReviewer is false until the second step, so test this and not me.IsReviewer.
+func actsAsReviewer(ctx context.Context, me db.User) bool {
+	passed, _ := ctx.Value(secondStepKey{}).(bool)
+	return me.IsReviewer && passed
+}
 
 const sessionCookie = "session"
 
@@ -172,7 +191,8 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		}
 	}
 	hash := sha256.Sum256([]byte(token))
-	me, err := s.q.SessionUser(ctx.Context(), hash[:])
+	session, err := s.q.SessionUser(ctx.Context(), hash[:])
+	me := session.User
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		s.deny(ctx, fail(http.StatusUnauthorized, "signed_out", "sign in again"))
@@ -181,11 +201,15 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		s.log.ErrorContext(ctx.Context(), "session lookup failed", "error", err)
 		s.deny(ctx, fail(http.StatusInternalServerError, "internal", "something went wrong"))
 		return
-	case who == reviewer && !me.IsReviewer:
+	case (who == reviewer || who == reviewerFirstStep) && !me.IsReviewer:
 		s.deny(ctx, fail(http.StatusForbidden, "forbidden", "not allowed"))
 		return
+	case who == reviewer && !session.SecondStep:
+		s.deny(ctx, fail(http.StatusForbidden, "second_step_needed", "use your passkey first"))
+		return
 	}
-	next(huma.WithValue(huma.WithValue(ctx, userKey{}, me), tokenKey{}, hash[:]))
+	ctx = huma.WithValue(huma.WithValue(ctx, userKey{}, me), tokenKey{}, hash[:])
+	next(huma.WithValue(ctx, secondStepKey{}, session.SecondStep))
 }
 
 func (s *Server) deny(ctx huma.Context, p *Problem) {

@@ -373,6 +373,15 @@ func (q *Queries) LockPhone(ctx context.Context, phone string) error {
 	return err
 }
 
+const lockUser = `-- name: LockUser :exec
+SELECT 1 FROM users WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUser, id)
+	return err
+}
+
 const mandatesOf = `-- name: MandatesOf :many
 SELECT m.id, m.user_id, m.club_id, m.kind, m.title, m.valid_until, m.revoked_at, m.created_at, c.name AS club_name, has_mandate(m.user_id, m.club_id, m.kind)::bool AS active
 FROM mandates m JOIN clubs c ON c.id = m.club_id
@@ -480,22 +489,28 @@ func (q *Queries) RevokeUserMandates(ctx context.Context, userID uuid.UUID) erro
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, (s.passkey_at IS NOT NULL)::bool AS second_step FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL
 `
 
-func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (User, error) {
+type SessionUserRow struct {
+	User       User
+	SecondStep bool
+}
+
+func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (SessionUserRow, error) {
 	row := q.db.QueryRow(ctx, sessionUser, tokenHash)
-	var i User
+	var i SessionUserRow
 	err := row.Scan(
-		&i.ID,
-		&i.Phone,
-		&i.Name,
-		&i.IsReviewer,
-		&i.VerifiedAt,
-		&i.SuspendedAt,
-		&i.ErasedAt,
-		&i.CreatedAt,
+		&i.User.ID,
+		&i.User.Phone,
+		&i.User.Name,
+		&i.User.IsReviewer,
+		&i.User.VerifiedAt,
+		&i.User.SuspendedAt,
+		&i.User.ErasedAt,
+		&i.User.CreatedAt,
+		&i.SecondStep,
 	)
 	return i, err
 }

@@ -1,0 +1,307 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+
+	"scouting/internal/db"
+	"scouting/internal/jobs"
+)
+
+// People never learn that they were reported, or by whom. They don't have each
+// other's ids either, so a report names a side of an invitation, or a card.
+
+type ReportInput struct {
+	About        string     `json:"about" enum:"coach,officer,guardian,player_card,invitation" doc:"player_card goes with player_id, the rest with invitation_id. invitation is for a problem with the details"`
+	Reason       string     `json:"reason" enum:"money,changed_place,impersonation,behaviour,false_information,other"`
+	Note         string     `json:"note,omitempty" maxLength:"1000"`
+	InvitationID *uuid.UUID `json:"invitation_id,omitempty"`
+	PlayerID     *uuid.UUID `json:"player_id,omitempty"`
+	Block        string     `json:"block,omitempty" enum:"coach,club" doc:"Only for the guardian: block at the same time"`
+}
+
+type MyReport struct {
+	ID        uuid.UUID `json:"id"`
+	About     string    `json:"about"`
+	Reason    string    `json:"reason"`
+	Note      string    `json:"note"`
+	Status    string    `json:"status" enum:"open,closed"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type NewReportRequest struct{ Body ReportInput }
+
+type BlockRequest struct {
+	Body struct {
+		InvitationID uuid.UUID `json:"invitation_id"`
+		Who          string    `json:"who" enum:"coach,club" doc:"club covers all its coaches"`
+	}
+}
+
+type Block struct {
+	ID        uuid.UUID `json:"id"`
+	Who       string    `json:"who" enum:"coach,club"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Report is what the reviewer sees.
+type Report struct {
+	MyReport
+	Reporter     Person              `json:"reporter"`
+	Reported     *Person             `json:"reported" doc:"null when the report is about the invitation itself"`
+	ReportedName string              `json:"reported_name" doc:"As it was when reported"`
+	PlayerID     *uuid.UUID          `json:"player_id"`
+	InvitationID *uuid.UUID          `json:"invitation_id" doc:"null once the invitation was erased"`
+	Invitation   *ReportedInvitation `json:"invitation" doc:"As it was when reported"`
+	Outcome      *string             `json:"outcome" enum:"acted,no_action"`
+	OutcomeNote  string              `json:"outcome_note"`
+	ClosedAt     *time.Time          `json:"closed_at"`
+}
+
+// ReportedInvitation says nothing about the player, so it may outlive an erasure.
+type ReportedInvitation struct {
+	State string `json:"state"`
+	InvitationDetails
+	ClubName    string `json:"club_name"`
+	CoachName   string `json:"coach_name"`
+	OfficerName string `json:"officer_name"`
+}
+
+type CloseReportRequest struct {
+	ByID
+	Body struct {
+		Outcome string `json:"outcome" enum:"acted,no_action"`
+		Note    string `json:"note,omitempty" maxLength:"1000" doc:"Only reviewers read it"`
+	}
+}
+
+const maxOpenReports = 10
+
+func (s *Server) reportRoutes() {
+	handle(s, signedIn, "report", "create-report", "POST", "/reports", "Tell the reviewer about a person, a card or an invitation", s.createReport)
+	handle(s, signedIn, "report", "list-my-reports", "GET", "/reports", "Reports I sent",
+		func(ctx context.Context, me db.User, _ *Empty) (*Out[[]MyReport], error) {
+			rows, err := s.q.ReportsBy(ctx, me.ID)
+			return out(each(rows, showMyReport)), err
+		})
+	handle(s, signedIn, "report", "create-block", "POST", "/blocks",
+		"Guardian: shut out a coach or a club. They stop seeing my players, and open invitations are cancelled without saying why", s.createBlock)
+	handle(s, signedIn, "report", "list-blocks", "GET", "/blocks", "Who I blocked",
+		func(ctx context.Context, me db.User, _ *Empty) (*Out[[]Block], error) {
+			rows, err := s.q.BlocksOf(ctx, me.ID)
+			return out(each(rows, showBlock)), err
+		})
+	handle(s, signedIn, "report", "delete-block", "DELETE", "/blocks/{id}", "Unblock. Cancelled invitations stay cancelled",
+		func(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
+			return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+				return found(q.DeleteBlock(ctx, db.DeleteBlockParams{ID: in.ID, GuardianID: me.ID}))
+			})
+		})
+	handle(s, reviewer, "review", "list-reports", "GET", "/review/reports", "Reports, open ones first. One about me is left out", s.listReports)
+	handle(s, reviewer, "review", "close-report", "POST", "/review/reports/{id}/close", "Record what was decided", s.closeReport)
+}
+
+func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequest) (*Out[MyReport], error) {
+	b := in.Body
+	if (b.About == "player_card") != (b.PlayerID != nil) || (b.About == "player_card") == (b.InvitationID != nil) {
+		return nil, invalid("wrong_target", "player_card goes with player_id, the rest with invitation_id")
+	}
+	var report db.Report
+	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		if err := q.LockUser(ctx, me.ID); err != nil { // keeps the count below right
+			return err
+		}
+		open, err := q.CountOpenReportsBy(ctx, me.ID)
+		if err != nil {
+			return err
+		}
+		if open >= maxOpenReports {
+			return fail(http.StatusTooManyRequests, "too_many_reports", "the reviewer has to answer your earlier reports first")
+		}
+		row := db.InsertReportParams{ReporterID: me.ID, About: b.About, Reason: b.Reason, Note: b.Note, InvitationID: b.InvitationID}
+		if b.About == "player_card" {
+			err = reportCard(ctx, q, me, *b.PlayerID, &row)
+		} else {
+			err = s.reportInvitation(ctx, q, me, b, &row)
+		}
+		if err != nil {
+			return err
+		}
+		if report, err = q.InsertReport(ctx, row); err != nil {
+			return err
+		}
+		return q.NotifyReviewers(ctx, db.NotifyReviewersParams{Kind: "report_opened", ExceptID: report.AboutID})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out(showMyReport(report)), nil
+}
+
+func reportCard(ctx context.Context, q *db.Queries, me db.User, player uuid.UUID, row *db.InsertReportParams) error {
+	seen, err := q.CoachSeesPlayer(ctx, db.CoachSeesPlayerParams{CoachID: me.ID, PlayerID: player})
+	if err != nil {
+		return err
+	}
+	if !seen {
+		return errNotFound
+	}
+	p, err := q.Player(ctx, player)
+	row.PlayerID, row.AboutID = &p.ID, &p.GuardianID
+	return err
+}
+
+func (s *Server) reportInvitation(ctx context.Context, q *db.Queries, me db.User, b ReportInput, row *db.InsertReportParams) error {
+	r, err := s.findInvitation(ctx, q, me, *b.InvitationID)
+	if err != nil {
+		return err
+	}
+	i := r.Invitation
+	row.PlayerID = &i.PlayerID
+	switch b.About {
+	case "coach":
+		row.AboutID = &i.CoachID
+	case "guardian":
+		row.AboutID = &r.GuardianID
+	case "officer":
+		if i.ClubDecidedBy == nil {
+			return invalid("nobody_to_report", "no officer has answered this invitation")
+		}
+		row.AboutID = i.ClubDecidedBy
+	}
+	if row.AboutID != nil && *row.AboutID == me.ID {
+		return invalid("own_side", "this is you")
+	}
+	if row.Invitation, err = json.Marshal(ReportedInvitation{
+		i.State, InvitationDetails{i.StartsAt, i.Venue, i.Handover, i.CostNote}, r.ClubName, r.CoachName, r.OfficerName,
+	}); err != nil {
+		return err
+	}
+	if b.Block == "" {
+		return nil
+	}
+	_, err = block(ctx, q, me, r, b.Block)
+	return err
+}
+
+func block(ctx context.Context, q *db.Queries, me db.User, r db.InvitationsForRow, who string) (db.Block, error) {
+	if !r.AsGuardian {
+		return db.Block{}, fail(http.StatusForbidden, "wrong_side", "only the guardian can block")
+	}
+	row := db.SaveBlockParams{GuardianID: me.ID}
+	if who == "club" {
+		row.ClubID = &r.Invitation.ClubID
+	} else {
+		row.CoachID = &r.Invitation.CoachID
+	}
+	b, err := q.SaveBlock(ctx, row)
+	if err != nil {
+		return b, err
+	}
+	return b, jobs.RecheckInvitations(ctx, q)
+}
+
+func (s *Server) createBlock(ctx context.Context, me db.User, in *BlockRequest) (*Out[Block], error) {
+	var result Block
+	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		r, err := s.findInvitation(ctx, q, me, in.Body.InvitationID)
+		if err != nil {
+			return err
+		}
+		b, err := block(ctx, q, me, r, in.Body.Who)
+		result = Block{b.ID, in.Body.Who, r.CoachName, b.CreatedAt}
+		if in.Body.Who == "club" {
+			result.Name = r.ClubName
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out(result), nil
+}
+
+func showBlock(b db.BlocksOfRow) Block {
+	who := "coach"
+	if b.ClubID != nil {
+		who = "club"
+	}
+	return Block{b.ID, who, b.Name, b.CreatedAt}
+}
+
+func showMyReport(r db.Report) MyReport {
+	status := "open"
+	if r.ClosedAt != nil {
+		status = "closed"
+	}
+	return MyReport{r.ID, r.About, r.Reason, r.Note, status, r.CreatedAt}
+}
+
+func (s *Server) listReports(ctx context.Context, me db.User, _ *Empty) (*Out[[]Report], error) {
+	rows, err := s.q.ReportsForReviewer(ctx, me.ID)
+	if err != nil {
+		return nil, err
+	}
+	var ids []uuid.UUID
+	for _, r := range rows {
+		ids = append(ids, r.ReporterID)
+		if r.AboutID != nil {
+			ids = append(ids, *r.AboutID)
+		}
+	}
+	users, err := s.q.UsersByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	people, err := s.showPeople(ctx, users)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[uuid.UUID]Person{}
+	for _, p := range people {
+		byID[p.ID] = p
+	}
+	reports := make([]Report, len(rows))
+	for i, r := range rows {
+		v := Report{
+			MyReport: showMyReport(r), Reporter: byID[r.ReporterID], ReportedName: r.AboutName, PlayerID: r.PlayerID, InvitationID: r.InvitationID,
+			Outcome: r.Outcome, OutcomeNote: r.OutcomeNote, ClosedAt: r.ClosedAt,
+		}
+		if r.AboutID != nil {
+			p := byID[*r.AboutID]
+			v.Reported = &p
+		}
+		if r.Invitation != nil {
+			if err := json.Unmarshal(r.Invitation, &v.Invitation); err != nil {
+				return nil, err
+			}
+		}
+		reports[i] = v
+	}
+	return out(reports), nil
+}
+
+func (s *Server) closeReport(ctx context.Context, me db.User, in *CloseReportRequest) (*Empty, error) {
+	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		r, err := q.LockReport(ctx, in.ID)
+		if err != nil {
+			return err
+		}
+		if r.AboutID != nil && *r.AboutID == me.ID {
+			return fail(http.StatusForbidden, "own_report", "another reviewer has to handle this one")
+		}
+		if r.ClosedAt != nil {
+			return conflict("already_closed", "this report is already closed")
+		}
+		if err := q.CloseReport(ctx, db.CloseReportParams{ID: r.ID, ReviewerID: me.ID, Outcome: in.Body.Outcome, OutcomeNote: in.Body.Note}); err != nil {
+			return err
+		}
+		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: r.ReporterID, Kind: "report_closed"})
+	})
+}
