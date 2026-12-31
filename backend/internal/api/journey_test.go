@@ -250,8 +250,8 @@ func TestEditedCardGoesBackToReview(t *testing.T) {
 func TestOnlyUnder18(t *testing.T) {
 	w := newWorld(t)
 	guardian := w.signIn(seed.Guardian)
-	guardian.refused("POST", "/players", with(card(), "birth_date", time.Now().AddDate(-18, 0, 0).Format(time.DateOnly)), 422, "age_not_accepted")
-	guardian.do("POST", "/players", with(card(), "birth_date", time.Now().AddDate(-18, 0, 1).Format(time.DateOnly)), 200, nil)
+	guardian.refused("POST", "/players", with(card(), "birth_date", bornToday(18).Format(time.DateOnly)), 422, "age_not_accepted")
+	guardian.do("POST", "/players", with(card(), "birth_date", bornToday(18).AddDate(0, 0, 1).Format(time.DateOnly)), 200, nil)
 	guardian.do("POST", "/players", with(card(), "height_cm", nil), 200, nil) // not known is an answer
 	noHeight := card()
 	delete(noHeight, "height_cm")
@@ -290,5 +290,32 @@ func TestDeletedAccountLeavesNothingPersonal(t *testing.T) {
 	coach.do("GET", "/notifications", nil, 200, &notes)
 	if len(notes) == 0 || notes[0].Kind != "invitation_cancelled" {
 		t.Fatalf("the coach was not told: %+v", notes)
+	}
+}
+
+// Between midnight in Egypt and midnight UTC, the two dates differ.
+func TestBirthdayCountsFromMidnightInEgypt(t *testing.T) {
+	w := newWorld(t)
+	guardian, coach, reviewer := w.signIn(seed.Guardian), w.signIn(seed.Coach), w.signIn(seed.Reviewer)
+	var p struct{ ID string }
+	guardian.do("POST", "/players", with(card(), "birth_date", bornToday(16).Format(time.DateOnly)), 200, &p)
+	guardian.do("POST", "/players/"+p.ID+"/consents", obj{"kind": "show_profile", "version": 1}, 200, nil)
+	guardian.do("POST", "/players/"+p.ID+"/submit", nil, 204, nil)
+	reviewer.do("POST", "/review/players/"+p.ID, obj{"approve": true}, 204, nil)
+
+	need := coach.need("center", obj{"min_age": 16, "max_age": 16})
+	age := 0
+	for _, c := range coach.candidates(need) {
+		if c.ID == p.ID {
+			age = c.Age
+		}
+	}
+	if age != 16 {
+		t.Fatalf("the coach sees age %d on the 16th birthday (0 means not shown)", age)
+	}
+	var i struct{ Player struct{ Age int } }
+	coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", p.ID), 200, &i)
+	if i.Player.Age != 16 {
+		t.Fatalf("the invitation says %d", i.Player.Age)
 	}
 }

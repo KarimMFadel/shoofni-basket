@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"time"
+	_ "time/tzdata" // the small server image has no time zones
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -100,7 +101,17 @@ func (s *Server) playerRoutes() {
 		"Withdraw a consent. Withdrawing show_profile hides the card at once, cancels invitations and erases the videos", s.withdrawConsent)
 }
 
-func ageOn(birth, day time.Time) int {
+var egypt = func() *time.Location {
+	place, err := time.LoadLocation("Africa/Cairo")
+	if err != nil {
+		panic(err) // time/tzdata is built in, so this can't happen
+	}
+	return place
+}()
+
+// ageToday counts by the date in Egypt, like need_shows_player in the database.
+func ageToday(birth time.Time) int {
+	day := time.Now().In(egypt)
 	age := day.Year() - birth.Year()
 	if day.Month() < birth.Month() || day.Month() == birth.Month() && day.Day() < birth.Day() {
 		age--
@@ -118,7 +129,7 @@ func checkPlayer(in PlayerInput) (d playerDates, err error) {
 		return d, err
 	}
 	// The first trial is for under 18s. The lowest age is still open.
-	if age := ageOn(d.birth, time.Now()); age < 6 || age > 17 {
+	if age := ageToday(d.birth); age < 6 || age > 17 {
 		return d, invalid("age_not_accepted", "players must be 6 to 17 years old")
 	}
 	d.measured, err = parseOptionalDate(in.HeightMeasuredOn)

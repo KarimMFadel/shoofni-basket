@@ -157,7 +157,7 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 	}
 	videos, err := s.q.VideosInReview(ctx)
 	queue.Videos = each(videos, func(r db.VideosInReviewRow) VideoToReview {
-		return VideoToReview{r.Video.PlayerID, r.FirstName, ageOn(r.BirthDate, time.Now()), showVideo(r.Video)}
+		return VideoToReview{r.Video.PlayerID, r.FirstName, ageToday(r.BirthDate), showVideo(r.Video)}
 	})
 	return out(queue), err
 }

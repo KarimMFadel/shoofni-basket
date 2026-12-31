@@ -255,7 +255,7 @@ func (q *Queries) InsertNeed(ctx context.Context, arg InsertNeedParams) (Need, e
 
 const invitationsFor = `-- name: InvitationsFor :many
 SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, p.first_name, p.guardian_id, p.position, p.height_cm, p.registration, p.governorate,
-    date_part('year', age(p.birth_date))::int AS player_age,
+    date_part('year', age((now() AT TIME ZONE 'Africa/Cairo')::date, p.birth_date))::int AS player_age,
     c.name AS club_name, c.official_phone, coach.name AS coach_name,
     coalesce(o.name, '')::text AS officer_name,
     coalesce((SELECT m.title FROM mandates m WHERE m.user_id = i.club_decided_by AND m.club_id = i.club_id AND m.kind = 'officer'

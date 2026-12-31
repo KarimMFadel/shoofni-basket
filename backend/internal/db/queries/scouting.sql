@@ -89,7 +89,7 @@ FOR UPDATE OF i;
 -- Officers only see invitations of clubs they can act for right now, and
 -- guardians only see what the club has confirmed.
 SELECT sqlc.embed(i), p.first_name, p.guardian_id, p.position, p.height_cm, p.registration, p.governorate,
-    date_part('year', age(p.birth_date))::int AS player_age,
+    date_part('year', age((now() AT TIME ZONE 'Africa/Cairo')::date, p.birth_date))::int AS player_age,
     c.name AS club_name, c.official_phone, coach.name AS coach_name,
     coalesce(o.name, '')::text AS officer_name,
     coalesce((SELECT m.title FROM mandates m WHERE m.user_id = i.club_decided_by AND m.club_id = i.club_id AND m.kind = 'officer'

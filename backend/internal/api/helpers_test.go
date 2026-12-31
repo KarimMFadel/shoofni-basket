@@ -299,6 +299,15 @@ func with(a obj, k string, v any) obj {
 	return b
 }
 
+// bornToday turns this many years old today, by the date in Egypt.
+func bornToday(years int) time.Time {
+	cairo, err := time.LoadLocation("Africa/Cairo")
+	if err != nil {
+		panic(err)
+	}
+	return time.Now().In(cairo).AddDate(-years, 0, 0)
+}
+
 // card is a valid new player.
 func card() obj {
 	return obj{

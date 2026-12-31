@@ -140,7 +140,7 @@ func (s *Server) listCandidates(ctx context.Context, me db.User, in *ByID) (*Out
 	}
 	return out(each(rows, func(r db.PlayersForNeedRow) Candidate {
 		c := Candidate{
-			ID: r.Player.ID, Age: ageOn(r.Player.BirthDate, time.Now()), PlayerCard: showCard(r.Player),
+			ID: r.Player.ID, Age: ageToday(r.Player.BirthDate), PlayerCard: showCard(r.Player),
 			MayAskPreviousClub: r.MayAskPreviousClub, Synthetic: r.Player.Synthetic, Videos: byPlayer[r.Player.ID],
 		}
 		if c.Videos == nil {
