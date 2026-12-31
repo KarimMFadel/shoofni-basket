@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">كشاف السلة</string>
+    <!-- Used by background_downloader in its notifications. -->
+    <string name="bg_downloader_cancel">إلغاء</string>
+    <string name="bg_downloader_pause">وقّف</string>
+    <string name="bg_downloader_resume">كمّل</string>
+    <string name="bg_downloader_notification_channel_name">رفع الفيديو</string>
+    <string name="bg_downloader_notification_channel_description">بيبيّن الفيديو وصل لفين وهو بيترفع</string>
+</resources>

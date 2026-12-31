@@ -1,7 +1,7 @@
 # Basketball scouting
 
-One repository for the whole product. `backend/` is here now. The Flutter app
-(`mobile/`) comes next, then the website (`web/`).
+One repository for the whole product: `backend/` (Go) and `mobile/` (Flutter).
+The website (`web/`) comes next.
 
 **Made-up players only.** The database refuses anything else, on purpose, until
 the legal questions are answered. The server also refuses to start outside
@@ -23,6 +23,27 @@ the answer contains it), then send it to `POST /v1/auth/login`.
 
 `make test` runs the tests against a real PostgreSQL and a real S3-compatible
 store. `make generate` is needed after changing SQL or the API.
+
+## Run the mobile app
+
+You need Flutter 3.50 and the Android SDK.
+
+```
+cd mobile
+flutter run                                              # made-up data inside the app, no server
+flutter run --dart-define=API_URL=http://10.0.2.2:8080   # the backend above, from an emulator
+flutter build apk --release                              # an APK to try, on made-up data
+```
+
+A real phone reaches the backend by the computer's address, and debug builds
+only allow plain http. Videos go straight to the store, so set
+`S3_PUBLIC_ENDPOINT` to an address the phone can reach as well.
+
+`flutter test` runs the journeys of the guardian, the coach and the club
+officer, and checks every request against `backend/openapi.yaml`. With
+`SHOTS=folder` it also saves pictures of the screens. `tool/trial.sh` sends a
+real clip to the running backend over a slow line, cuts the line, kills the app,
+and checks that the clip still arrives.
 
 ## What works
 
@@ -57,6 +78,9 @@ store. `make generate` is needed after changing SQL or the API.
 | `DATABASE_URL`, `S3_*` | see `Makefile` | Database and video store. Any S3-compatible service |
 
 ## Not built yet
+
+The mobile app has no iPhone version, no reviewer screens (they belong to the
+website) and no push notifications.
 
 SMS or WhatsApp codes, push notifications, reports and blocking, a second sign-in
 step for the reviewer, coach reminders, backups, and limits per network address.

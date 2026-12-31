@@ -17,3 +17,20 @@
 - Call `jobs.RecheckInvitations` after anything that takes a right away.
 - After changing SQL or the API: `make generate`, then `make test`. Commit `openapi.yaml`.
 - Until the first deployment, change `00001_init.sql` directly. After it, add new migrations.
+
+## Mobile
+
+- The interface is Egyptian Arabic, right to left, with Arabic digits (`ar()`).
+  All words for values and errors of the API are in `lib/data/labels.dart`.
+- `lib/data/api.dart` is written by hand, not generated: generated clients fail
+  on fields and values they don't know, which would break installed apps each
+  time the backend grows. `test/contract_test.dart` compares it with
+  `backend/openapi.yaml`. Run it after changing either side.
+- Limits (clips, seconds, file size) come from `/v1/meta`. Never write them in the app.
+- Uploads: the server knows which parts arrived, and the phone keeps no record
+  besides the file itself. `lib/data/uploads.dart` runs without the screen, also
+  after Android closes the app, so nothing there may use the session or widgets.
+  Run `tool/trial.sh` after changing it.
+- `lib/data/demo.dart` stands in for the backend when `API_URL` is not set. New
+  operations go there too, with made-up people only.
+- `android/app/trial.keystore` signs trial builds. A store needs a real key that is not in git.

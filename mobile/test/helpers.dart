@@ -1,0 +1,145 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart' show OffsetLayer;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:scouting/data/api.dart';
+import 'package:scouting/data/demo.dart';
+import 'package:scouting/data/media.dart';
+import 'package:scouting/data/session.dart';
+import 'package:scouting/main.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
+
+/// Real letters in test pictures instead of grey boxes.
+Future<void> loadFonts() async {
+  final families = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+  for (final f in families.cast<Map<String, dynamic>>()) {
+    final loader = FontLoader(f['family'] as String);
+    for (final font in (f['fonts'] as List).cast<Map<String, dynamic>>()) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
+}
+
+/// Stands in for the phone's video player: a 12 second clip that shows one picture.
+class FakePlayer extends VideoPlayerPlatform {
+  ui.Image? picture;
+  final sought = <Duration>[];
+
+  @override
+  Future<void> init() async {}
+  @override
+  Future<int?> createWithOptions(VideoCreationOptions options) async => 1;
+  @override
+  Stream<VideoEvent> videoEventsFor(int id) => Stream.value(VideoEvent(
+      eventType: VideoEventType.initialized, duration: const Duration(seconds: 12), size: const Size(640, 360)));
+  @override
+  Future<void> dispose(int id) async {}
+  @override
+  Future<void> play(int id) async {}
+  @override
+  Future<void> pause(int id) async {}
+  @override
+  Future<void> setLooping(int id, bool looping) async {}
+  @override
+  Future<void> setVolume(int id, double volume) async {}
+  @override
+  Future<void> setPlaybackSpeed(int id, double speed) async {}
+  @override
+  Future<void> seekTo(int id, Duration position) async => sought.add(position);
+  @override
+  Future<Duration> getPosition(int id) async => sought.lastOrNull ?? Duration.zero;
+  @override
+  Widget buildViewWithOptions(VideoViewOptions options) =>
+      picture == null ? const SizedBox.expand() : RawImage(image: picture, fit: BoxFit.cover);
+}
+
+class FakeMedia extends Media {
+  const FakeMedia(this.file);
+  final File file;
+  @override
+  Future<File?> pick({required bool camera, required Duration limit}) async => file;
+  @override
+  Future<File?> lost() async => null;
+  @override
+  Future<File> shrink(File source, Duration from, Duration to, void Function(double) progress) async => source;
+}
+
+late FakePlayer player;
+
+/// Opens the app on made-up data, on a small phone.
+Future<Session> openApp(WidgetTester t, {Size size = const Size(360, 740)}) async {
+  t.view.physicalSize = size * 2;
+  t.view.devicePixelRatio = 2;
+  addTearDown(t.view.reset);
+  player = FakePlayer();
+  VideoPlayerPlatform.instance = player;
+  await t.runAsync(() async {
+    await initializeDateFormatting('ar_EG');
+    await loadFonts();
+    final codec = await ui.instantiateImageCodec(await File('test/clip_frame.png').readAsBytes());
+    player.picture = (await codec.getNextFrame()).image;
+  });
+  final backend = DemoBackend(pause: Duration.zero, reviewAfter: const Duration(seconds: 6));
+  final session = Session(
+      api: Api(backend, Uri.parse('https://demo.invalid')),
+      uploads: DemoUploads(backend, tick: const Duration(milliseconds: 20)),
+      media: FakeMedia(File('assets/demo_clip.mp4')),
+      demo: true);
+  await t.pumpWidget(ScoutingApp(session));
+  unawaited(session.start());
+  await t.pumpAndSettle();
+  return session;
+}
+
+extension Hands on WidgetTester {
+  Future<void> choose(String text, {int at = 0}) async {
+    final found = find.text(text).hitTestable();
+    if (found.evaluate().isEmpty) {
+      if (find.text(text, skipOffstage: false).evaluate().isEmpty && find.byType(Dialog).evaluate().isNotEmpty) {
+        fail('no "$text" among ${[for (final w in widgetList<Text>(find.byType(Text))) w.data]}');
+      }
+      await scrollUntilVisible(at == 0 ? find.text(text) : find.text(text).at(at), 150, scrollable: find.byType(Scrollable).hitTestable().first);
+      await ensureVisible(find.text(text).at(at));
+      await pumpAndSettle();
+    }
+    await tap(find.text(text).hitTestable().at(at));
+    await pumpAndSettle();
+  }
+
+  Future<void> write(String label, String value) async {
+    final field = find.widgetWithText(TextField, label);
+    if (field.hitTestable().evaluate().isEmpty) {
+      await scrollUntilVisible(field, 150, scrollable: find.byType(Scrollable).hitTestable().first);
+      await ensureVisible(field);
+      await pumpAndSettle();
+    }
+    await enterText(field, value);
+    await pumpAndSettle();
+  }
+
+  Future<void> goBack() async {
+    await tap(find.byType(BackButton).hitTestable());
+    await pumpAndSettle();
+  }
+}
+
+/// Set SHOTS=folder to keep pictures of the screens.
+final _shots = Platform.environment['SHOTS'];
+
+Future<void> shot(WidgetTester t, String name) async {
+  expect(t.takeException(), isNull);
+  if (_shots == null) return;
+  final layer = t.binding.renderViews.first.debugLayer! as OffsetLayer;
+  await t.runAsync(() async {
+    final image = await layer.toImage(Offset.zero & t.view.physicalSize);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    await File('$_shots/$name.png').create(recursive: true).then((f) => f.writeAsBytes(bytes!.buffer.asUint8List()));
+  });
+}

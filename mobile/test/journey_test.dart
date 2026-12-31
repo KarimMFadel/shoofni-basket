@@ -1,0 +1,192 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:scouting/screens/watch.dart';
+import 'package:scouting/ui/court.dart';
+
+import 'helpers.dart';
+
+void main() {
+  testWidgets('a guardian adds a player, agrees, and sends a clip and the card', (t) async {
+    await openApp(t);
+    await shot(t, '01-sign-in');
+    await t.choose('ولي أمر');
+    expect(find.text('مازن'), findsOneWidget);
+    await shot(t, '02-players');
+
+    await t.choose('ضيف لاعب');
+    await t.choose('احفظ البطاقة');
+    expect(find.text('اختار المركز على الملعب'), findsWidgets);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    await t.write('الاسم الأول', 'نور');
+    await t.choose('تاريخ الميلاد');
+    await t.choose('٢٠١٢');
+    await t.choose('حسنًا');
+    await t.choose('بنين');
+    final wing = find.descendant(of: find.byType(CourtPicker), matching: find.text('جناح'));
+    await t.scrollUntilVisible(wing, 100, scrollable: find.byType(Scrollable).first);
+    await t.ensureVisible(wing);
+    await t.pumpAndSettle();
+    await t.tap(wing);
+    await t.pumpAndSettle();
+    await shot(t, '03-form');
+    await t.write('الطول بالسنتي', '١٨١');
+    await t.write('لعب فين وفي أنهي مواسم', 'أكاديمية موسم واحد');
+    await t.choose('حر');
+    await t.scrollUntilVisible(find.text('المحافظة'), 200, scrollable: find.byType(Scrollable).first);
+    await t.pumpAndSettle();
+    await t.choose('المحافظة');
+    await t.choose('إسكندرية');
+    await t.choose('احفظ البطاقة');
+    expect(find.text('لسه ما اتبعتتش'), findsOneWidget);
+
+    // Without the yes, neither the clip nor the card can go.
+    await t.choose('ضيف فيديو');
+    expect(find.text('قريت وموافق'), findsOneWidget);
+    await shot(t, '04-consent');
+    await t.choose('قريت وموافق');
+    await shot(t, '05-choose-clip');
+    await t.choose('اختار من الموبايل');
+    await t.tap(find.widgetWithText(ActionChip, 'تسديد'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'تسديد ٠:٠٠'), findsOneWidget);
+    await t.choose('ماتش');
+    await t.write('رقم القميص ولونه', '٧ أزرق');
+    await t.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+    await t.pumpAndSettle();
+    await shot(t, '06-cut-clip');
+    await t.tap(find.textContaining('ارفع ٠:١٢'));
+    // Reading the file is real work, so real time has to pass as well.
+    for (var i = 0; i < 5; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.textContaining('بنرفع'), findsOneWidget);
+    await shot(t, '07-uploading');
+    await t.pump(const Duration(seconds: 5));
+    await t.pump(const Duration(seconds: 10));
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(find.text('ظاهر للمدربين'), findsOneWidget);
+    await t.choose('ابعت البطاقة للمراجعة');
+    expect(find.text('عند المراجع'), findsWidgets);
+    await shot(t, '08-player');
+    await t.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('coach, club and guardian agree on a trial, and a change starts again', (t) async {
+    await openApp(t);
+    await t.choose('مدرب');
+    await t.choose('احتياج جديد');
+    await t.choose('صانع ألعاب');
+    await shot(t, '09-need');
+    await t.choose('بنين');
+    await t.choose('شوف اللاعيبة المناسبين');
+    expect(find.text('سيف'), findsOneWidget);
+    expect(find.text('ياسين'), findsNothing); // Another position.
+    await shot(t, '10-candidates');
+    await t.choose('مازن');
+    await shot(t, '11-candidate');
+    await t.choose('تسديد ٠:٠٥');
+    expect(player.sought.last, const Duration(milliseconds: 5200));
+    await t.choose('محتاج معلومة');
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'احفظ')).onPressed, isNull);
+    await t.enterText(find.byType(TextField), 'عايز أشوف دفاعه');
+    await t.pump();
+    await t.choose('احفظ');
+    await t.choose('أشوفه في تمرينة');
+    await t.choose('اختار اليوم والساعة');
+    await t.choose('حسنًا');
+    await t.choose('حسنًا');
+    await t.write('المكان بالتفصيل', 'الصالة المغطاة، بوابة ٢');
+    await t.write('مين يستلم اللاعب ويسلّمه', 'إداري السلة');
+    await shot(t, '12-invite');
+    await t.choose('ابعت الدعوة للنادي');
+    await t.goBack();
+    expect(find.textContaining('رديت عليهم'), findsOneWidget);
+    await t.goBack();
+
+    Future<void> become(String who) async {
+      await t.choose('حسابي');
+      await t.choose('خروج');
+      await t.choose(who);
+    }
+
+    await become('ولي أمر');
+    await t.choose('الدعوات');
+    expect(find.text('مازن'), findsNothing); // The club hasn't confirmed it.
+    await become('إداري النادي');
+    await t.choose('مازن');
+    await shot(t, '13-club');
+    await t.choose('أكد الدعوة عن النادي');
+    expect(find.text('مستنية ولي الأمر'), findsOneWidget);
+    await t.goBack();
+    await become('ولي أمر');
+    await t.choose('الدعوات');
+    await shot(t, '14-invitations');
+    await t.choose('مازن');
+    await shot(t, '15-guardian-invitation');
+    await t.choose('موافق إن مازن يروح');
+    expect(find.text('مؤكدة'), findsOneWidget);
+    await t.goBack();
+
+    await become('مدرب');
+    await t.choose('الدعوات');
+    await t.choose('مازن');
+    await t.choose('غيّر الميعاد أو المكان');
+    await t.write('المكان بالتفصيل', 'ملعب تاني');
+    await t.choose('ابعت التغيير للنادي');
+    expect(find.text('مستنية تأكيد النادي'), findsOneWidget);
+    await t.goBack();
+    await become('ولي أمر');
+    await t.choose('الدعوات');
+    await t.choose('مازن');
+    expect(find.textContaining('ملعب تاني'), findsNothing);
+    expect(find.textContaining('ما تروحش'), findsWidgets);
+    await shot(t, '16-changed');
+    await t.goBack();
+    await t.tap(find.byTooltip('الإشعارات'));
+    await t.pumpAndSettle();
+    await shot(t, '17-notices');
+    await t.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('withdrawing the consent erases the clips and the invitation', (t) async {
+    await openApp(t);
+    await t.choose('ولي أمر');
+    await t.choose('ياسين');
+    expect(find.byType(Watch), findsNothing);
+    await t.scrollUntilVisible(find.text('اسحب'), 200, scrollable: find.byType(Scrollable).first);
+    await t.pumpAndSettle();
+    await t.choose('اسحب');
+    await t.choose('اسحب الموافقة');
+    await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await t.pumpAndSettle();
+    expect(find.text('لسه ما اتبعتتش'), findsOneWidget);
+    expect(find.textContaining('أحسن فيديو من ماتش'), findsOneWidget);
+    await t.goBack();
+    await t.choose('الدعوات');
+    expect(find.text('اتلغت'), findsOneWidget);
+  });
+
+  testWidgets('every screen holds with large text', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await openApp(t);
+    await t.choose('مدرب');
+    await t.tap(find.textContaining('جناح، من').first);
+    await t.pumpAndSettle();
+    await t.choose('ياسين');
+    await shot(t, '18-large-text');
+    await t.goBack();
+    await t.goBack();
+    await t.choose('الدعوات');
+    await t.choose('ياسين');
+    await t.goBack();
+    await t.choose('حسابي');
+    await t.choose('خروج');
+    await t.choose('ولي أمر');
+    await t.choose('ضيف لاعب');
+    await shot(t, '19-large-form');
+  });
+}

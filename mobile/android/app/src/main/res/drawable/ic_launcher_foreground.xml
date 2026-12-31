@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Half a court with the ball on it, the same mark the app draws on every player card. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M43,0 H65 V44 H43 Z" android:fillColor="#0F2A5F"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3"/>
+    <path android:pathData="M24,0 V30 A30,30 0 0 0 84,30 V0"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3"/>
+    <path android:pathData="M54,60 m-13,0 a13,13 0 1 1 26,0 a13,13 0 1 1 -26,0" android:fillColor="#D9500B"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3"/>
+</vector>

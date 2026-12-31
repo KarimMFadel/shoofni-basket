@@ -1,0 +1,41 @@
+name: scouting
+description: Basketball scouting for guardians, coaches and club officers.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  http: ^1.7.0
+  background_downloader: ^9.8.1
+  light_compressor_v2: ^1.15.0
+  image_picker: ^1.2.4
+  video_player: ^2.14.1
+  flutter_secure_storage: ^11.2.0
+  path_provider: ^2.1.7
+  url_launcher: ^6.3.3
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+  yaml: ^3.1.4
+  video_player_platform_interface: ^6.9.0
+
+flutter:
+  uses-material-design: true
+  assets: [assets/demo_clip.mp4]
+  fonts:
+    - family: PlexArabic
+      fonts:
+        - asset: assets/fonts/PlexArabic-Regular.ttf
+        - { asset: assets/fonts/PlexArabic-SemiBold.ttf, weight: 600 }
+    - family: Alexandria
+      fonts: [{ asset: assets/fonts/Alexandria.ttf }]

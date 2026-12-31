@@ -1,0 +1,349 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data/api.dart';
+import '../data/labels.dart';
+import '../data/session.dart';
+import 'theme.dart';
+
+/// Gives every screen the session, without passing it by hand.
+class SessionScope extends InheritedNotifier<Session> {
+  const SessionScope({required Session session, required super.child, super.key}) : super(notifier: session);
+
+  /// Rebuilds the caller when the session changes.
+  static Session of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SessionScope>()!.notifier!;
+}
+
+extension Reach on BuildContext {
+  /// For use in callbacks: doesn't subscribe.
+  Session get session => getInheritedWidgetOfExactType<SessionScope>()!.notifier!;
+  Api get api => session.api;
+  TextTheme get text => Theme.of(this).textTheme;
+
+  Future<T?> open<T>(Widget screen) => Navigator.of(this).push<T>(MaterialPageRoute(builder: (_) => screen));
+
+  void say(String message) => ScaffoldMessenger.of(this)
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Loads [T], shows a wait or a problem with a way out, and reloads on pull.
+class Loader<T> extends StatefulWidget {
+  const Loader({required this.load, required this.builder, super.key});
+  final Future<T> Function(Api api) load;
+  final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;
+
+  @override
+  State<Loader<T>> createState() => _LoaderState<T>();
+}
+
+class _LoaderState<T> extends State<Loader<T>> {
+  T? _data;
+  Object? _error;
+  int _turn = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final turn = ++_turn;
+    try {
+      final data = await widget.load(context.api);
+      if (mounted && turn == _turn) {
+        setState(() {
+          _data = data;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (!mounted || turn != _turn) return;
+      setState(() => _error = e);
+      if (_data != null) context.say(errorText(e)); // Keep showing what we have.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = _data;
+    if (data != null) return RefreshIndicator(onRefresh: _load, child: widget.builder(context, data, _load));
+    if (_error != null) {
+      return Empty(
+        title: errorText(_error!),
+        action: OutlinedButton(
+            onPressed: () {
+              setState(() => _error = null);
+              _load();
+            },
+            child: const Text('جرّب تاني')),
+      );
+    }
+    return const Center(child: CircularProgressIndicator());
+  }
+}
+
+class Empty extends StatelessWidget {
+  const Empty({required this.title, this.body, this.action, super.key});
+  final String title;
+  final String? body;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+            Text(title, style: context.text.titleMedium, textAlign: TextAlign.center),
+            if (body != null) Text(body!, style: context.text.bodyMedium, textAlign: TextAlign.center),
+            ?action,
+          ]),
+        ),
+      );
+}
+
+/// A button that waits for its work, can't be pressed twice, and says what went wrong.
+class ActionButton extends StatefulWidget {
+  const ActionButton(this.label, this.onPressed, {this.main = true, this.color, super.key});
+  final String label;
+  final Future<void> Function()? onPressed;
+  final bool main;
+  final Color? color;
+
+  @override
+  State<ActionButton> createState() => _ActionButtonState();
+}
+
+class _ActionButtonState extends State<ActionButton> {
+  bool _busy = false;
+
+  Future<void> _press() async {
+    setState(() => _busy = true);
+    try {
+      await widget.onPressed!();
+    } catch (e) {
+      if (mounted) context.say(errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final press = _busy || widget.onPressed == null ? null : _press;
+    final child = _busy
+        ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+        : Text(widget.label, textAlign: TextAlign.center);
+    return widget.main
+        ? FilledButton(onPressed: press, style: FilledButton.styleFrom(backgroundColor: widget.color), child: child)
+        : OutlinedButton(onPressed: press, style: OutlinedButton.styleFrom(foregroundColor: widget.color), child: child);
+  }
+}
+
+enum Tone { quiet, good, wait, bad }
+
+class Tag extends StatelessWidget {
+  const Tag(this.text, {this.tone = Tone.quiet, super.key});
+  final String text;
+  final Tone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (front, back) = switch (tone) {
+      Tone.quiet => (Court.deep, Court.paint),
+      Tone.good => (Court.good, Court.goodBack),
+      Tone.wait => (Court.wait, Court.waitBack),
+      Tone.bad => (Court.bad, Court.badBack),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+      decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(7)),
+      child: Text(text, style: TextStyle(fontSize: 13, height: 1.6, color: front, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+Tone invitationTone(String state) => switch (state) {
+      'accepted' => Tone.good,
+      'awaiting_club' || 'awaiting_guardian' => Tone.wait,
+      _ => Tone.bad,
+    };
+Tone playerTone(String status) => switch (status) {
+      'published' => Tone.good,
+      'in_review' => Tone.wait,
+      'rejected' => Tone.bad,
+      _ => Tone.quiet,
+    };
+
+/// A white box with an optional heading.
+class Box extends StatelessWidget {
+  const Box({this.title, this.trailing, this.onTap, required this.children, super.key});
+  final String? title;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+              if (title != null)
+                Row(children: [Expanded(child: Text(title!, style: context.text.titleMedium)), ?trailing]),
+              ...children,
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Name on the right, value on the left. Skips values nobody filled in.
+class Fact extends StatelessWidget {
+  const Fact(this.name, this.value, {super.key});
+  final String name;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) => value == null || value!.isEmpty
+      ? const SizedBox.shrink()
+      : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 116, child: Text(name, style: context.text.bodyMedium!.copyWith(color: Court.quiet))),
+          Expanded(child: Text(value!, style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600))),
+        ]);
+}
+
+class Screen extends StatelessWidget {
+  const Screen({required this.children, this.bottom, super.key});
+  final List<Widget> children;
+
+  /// Stays in reach while the page scrolls.
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Expanded(
+          child: ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            itemCount: children.length,
+            itemBuilder: (_, i) => children[i],
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+          ),
+        ),
+        if (bottom != null)
+          Material(
+            color: Colors.white,
+            shape: const Border(top: BorderSide(color: Court.line)),
+            child: SafeArea(
+              top: false,
+              child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: SizedBox(width: double.infinity, child: bottom)),
+            ),
+          ),
+      ]);
+}
+
+/// Asks before something that can't be taken back.
+Future<bool> sure(BuildContext context, {required String title, required String body, required String yes}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title, style: context.text.titleLarge),
+        content: Text(body, style: context.text.bodyLarge),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(backgroundColor: Court.bad),
+              child: Text(yes)),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Asks for a few words. Returns null when the person goes back.
+Future<String?> askText(BuildContext context,
+        {required String title, required String hint, required String yes, String start = '', bool needed = false, int max = 300}) =>
+    showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _TextSheet(title: title, hint: hint, yes: yes, start: start, needed: needed, max: max),
+    );
+
+class _TextSheet extends StatefulWidget {
+  const _TextSheet({required this.title, required this.hint, required this.yes, required this.start, required this.needed, required this.max});
+  final String title, hint, yes, start;
+  final bool needed;
+  final int max;
+
+  @override
+  State<_TextSheet> createState() => _TextSheetState();
+}
+
+class _TextSheetState extends State<_TextSheet> {
+  late final _text = TextEditingController(text: widget.start);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+            Text(widget.title, style: context.text.titleLarge),
+            TextField(
+                controller: _text,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: widget.max,
+                decoration: InputDecoration(hintText: widget.hint)),
+            ListenableBuilder(
+              listenable: _text,
+              builder: (context, _) => FilledButton(
+                  onPressed: widget.needed && _text.text.trim().isEmpty ? null : () => Navigator.pop(context, _text.text.trim()),
+                  child: Text(widget.yes)),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Choices that fit on the screen, one of which can be picked.
+class Pick extends StatelessWidget {
+  const Pick({required this.label, required this.options, required this.value, required this.onChanged, this.optional = false, super.key});
+  final String label;
+  final Map<String, String> options;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+  final bool optional;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+        Text(optional ? '$label (اختياري)' : label, style: context.text.titleSmall),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final MapEntry(:key, value: text) in options.entries)
+            ChoiceChip(
+              label: Text(text),
+              selected: value == key,
+              onSelected: (on) => onChanged(on ? key : (optional ? null : key)),
+            ),
+        ]),
+      ]);
+}
+
+Future<void> call(BuildContext context, String phone) async {
+  if (!await launchUrl(Uri(scheme: 'tel', path: phone)) && context.mounted) context.say('اتصل على ${ar(phone)}');
+}
+
+/// Phone numbers read from left to right inside Arabic text.
+String ltr(String text) => '\u2066$text\u2069';
