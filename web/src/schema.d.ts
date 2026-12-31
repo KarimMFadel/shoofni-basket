@@ -788,7 +788,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take a published card down and cancel its invitations. The guardian can fix it and submit again */
+        /** Take down a card that is published or back in review, and cancel its invitations. The guardian can fix it and submit again */
         post: operations["hide-player"];
         delete?: never;
         options?: never;
@@ -1389,9 +1389,9 @@ export interface components {
             phone: string;
             /**
              * Format: uuid
-             * @description From the answer to /auth/code. Always send it
+             * @description From the answer to /auth/code
              */
-            request_id?: string;
+            request_id: string;
         };
         LoginResultBody: {
             /**

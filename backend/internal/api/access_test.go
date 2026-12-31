@@ -90,18 +90,15 @@ func TestStrangersSeeNothing(t *testing.T) {
 func TestLoginLimits(t *testing.T) {
 	w := newWorld(t)
 	d := device{w: w}
-	ask := func() (code string) {
-		var sent struct {
-			DevCode string `json:"dev_code"`
-		}
+	ask := func() (sent loginCode) {
 		d.do("POST", "/auth/code", obj{"phone": seed.Coach}, 200, &sent)
-		return sent.DevCode
+		return sent
 	}
-	login := func(code string) obj { return obj{"phone": seed.Coach, "code": code, "client": "app"} }
+	login := func(c loginCode) obj { return c.login(seed.Coach) }
 	code := ask()
-	wrong := "000000"
+	wrong := loginCode{"000000", code.RequestID}
 	if code == wrong {
-		wrong = "000001"
+		wrong.DevCode = "000001"
 	}
 	for range 5 {
 		d.refused("POST", "/auth/login", login(wrong), 401, "wrong_code")
@@ -116,7 +113,7 @@ func TestLoginLimits(t *testing.T) {
 
 	// A phone with no account gets the same answers.
 	d.do("POST", "/auth/code", obj{"phone": "+201900009999"}, 200, nil)
-	d.refused("POST", "/auth/login", obj{"phone": "+201900009999", "code": "123456", "client": "app"}, 401, "wrong_code")
+	d.refused("POST", "/auth/login", loginCode{"123456", code.RequestID}.login("+201900009999"), 401, "wrong_code")
 }
 
 func TestOneAddressCannotAskForManyCodes(t *testing.T) {
@@ -141,12 +138,10 @@ func TestOneAddressCannotAskForManyCodes(t *testing.T) {
 
 func TestWebsiteCookie(t *testing.T) {
 	w := newWorld(t)
-	var sent struct {
-		DevCode string `json:"dev_code"`
-	}
+	var sent loginCode
 	device{w: w}.do("POST", "/auth/code", obj{"phone": seed.Coach}, 200, &sent)
 	res, err := http.Post(w.url+"/v1/auth/login", "application/json",
-		strings.NewReader(`{"phone":"`+seed.Coach+`","code":"`+sent.DevCode+`","client":"web"}`))
+		strings.NewReader(`{"phone":"`+seed.Coach+`","code":"`+sent.DevCode+`","request_id":"`+sent.RequestID+`","client":"web"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

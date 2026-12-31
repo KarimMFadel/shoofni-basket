@@ -28,10 +28,16 @@ type ProcessVideo struct {
 
 func (ProcessVideo) Kind() string { return "process_video" }
 
-const videoTimeLimit = 15 * time.Minute
+// limits are how long each step of one clip may take. Only running out of the
+// encoding time counts against the clip.
+type limits struct{ transfer, encode time.Duration }
+
+var usualLimits = limits{transfer: 3 * time.Minute, encode: 10 * time.Minute}
+
+const videoTimeLimit = 20 * time.Minute // a download, the encoding and two uploads, with room
 
 // Trouble that is ours, such as storage being down, is tried again for about
-// three weeks. A clip that FFmpeg can't finish gets clipTries.
+// three weeks. A clip that FFmpeg can't finish gets clipTries, counted apart.
 const clipTries = 5
 
 func (ProcessVideo) InsertOpts() river.InsertOpts {
@@ -86,15 +92,55 @@ func (w *processVideo) Work(ctx context.Context, job *river.Job[ProcessVideo]) e
 	if ctx.Err() == context.Canceled {
 		return river.JobSnooze(0) // the server is stopping; this try doesn't count
 	}
-	tries := job.MaxAttempts
-	if _, ok := errors.AsType[ffmpegFailed](err); ok || ctx.Err() == context.DeadlineExceeded {
-		tries = clipTries
+	last := job.Attempt >= job.MaxAttempts
+	if _, ok := errors.AsType[ffmpegFailed](err); ok {
+		failures, e := db.New(w.Pool).CountFFmpegFailure(ctx, v.ID)
+		if e != nil {
+			return errors.Join(err, e)
+		}
+		last = last || failures >= clipTries
 	}
-	if job.Attempt < tries {
+	if !last {
 		return err
 	}
 	w.Log.Error("video could not be processed", "video", v.ID, "error", err)
 	return w.fail(ctx, v, "processing_error")
+}
+
+// transfer gives one step with storage its own time.
+func (w *processVideo) transfer(ctx context.Context, step func(ctx context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, w.times().transfer)
+	defer cancel()
+	return step(ctx)
+}
+
+func (w *processVideo) times() limits {
+	if w.limits != nil {
+		return *w.limits
+	}
+	return usualLimits
+}
+
+// encode checks the original and makes the copies. It returns their length.
+func (w *processVideo) encode(ctx context.Context, v db.Video, dir, source string) (time.Duration, error) {
+	short, cancel := context.WithTimeout(ctx, w.times().encode)
+	defer cancel()
+	length, err := measure(short, source)
+	if err == nil {
+		err = w.fits(short, db.New(w.Pool), v, length)
+	}
+	if err == nil {
+		// The file can lie about its length. So FFmpeg stops a little past the limit,
+		// and what counts is the length of the finished copy.
+		err = prepare(short, dir, source, w.MaxPlayerTime+3*time.Second)
+	}
+	if err == nil {
+		length, err = measure(short, filepath.Join(dir, "720.mp4"))
+	}
+	if err != nil && short.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+		err = ffmpegFailed{fmt.Errorf("too slow: %w", err)}
+	}
+	return length, err
 }
 
 func (w *processVideo) process(ctx context.Context, v db.Video) error {
@@ -104,29 +150,22 @@ func (w *processVideo) process(ctx context.Context, v db.Video) error {
 	}
 	defer os.RemoveAll(dir)
 	source := filepath.Join(dir, "original")
-	if err := w.Store.Download(ctx, OriginalKey(v.PlayerID, v.ID), source); err != nil {
+	if err := w.transfer(ctx, func(ctx context.Context) error {
+		return w.Store.Download(ctx, OriginalKey(v.PlayerID, v.ID), source)
+	}); err != nil {
 		return err
 	}
-	length, err := measure(ctx, source)
+	length, err := w.encode(ctx, v, dir, source)
 	if err != nil {
 		return err
 	}
 	if err := w.fits(ctx, db.New(w.Pool), v, length); err != nil {
 		return err
 	}
-	// The file can lie about its length. So FFmpeg stops a little past the limit,
-	// and what counts is the length of the finished copy.
-	if err := prepare(ctx, dir, source, w.MaxPlayerTime+3*time.Second); err != nil {
-		return err
-	}
-	if length, err = measure(ctx, filepath.Join(dir, "720.mp4")); err != nil {
-		return err
-	}
-	if err := w.fits(ctx, db.New(w.Pool), v, length); err != nil {
-		return err
-	}
 	for _, height := range []string{"720", "480"} {
-		if err := w.Store.Upload(ctx, PlayableKey(v.PlayerID, v.ID, height), filepath.Join(dir, height+".mp4"), "video/mp4"); err != nil {
+		if err := w.transfer(ctx, func(ctx context.Context) error {
+			return w.Store.Upload(ctx, PlayableKey(v.PlayerID, v.ID, height), filepath.Join(dir, height+".mp4"), "video/mp4")
+		}); err != nil {
 			return err
 		}
 	}
@@ -181,6 +220,8 @@ func (w *processVideo) fail(ctx context.Context, v db.Video, reason string) erro
 			if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: "video_failed", PlayerID: &p.ID}); err != nil {
 				return err
 			}
+		} else if _, err := q.Video(ctx, v.ID); !errors.Is(err, pgx.ErrNoRows) {
+			return err // another try finished it, and its files must stay
 		}
 		_, err = river.ClientFromContext[pgx.Tx](ctx).InsertTx(ctx, tx, EraseFiles{Prefix: VideoPrefix(v.PlayerID, v.ID)}, nil)
 		return err
@@ -198,7 +239,11 @@ func measure(ctx context.Context, path string) (time.Duration, error) {
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
-	if _, bad := errors.AsType[*exec.ExitError](err); bad {
+	if bad, ran := errors.AsType[*exec.ExitError](err); ran {
+		// Killed for lack of memory, or together with the server, says nothing about the clip.
+		if _, e := os.Stat(path); !bad.Exited() || e != nil {
+			return 0, ffmpegFailed{errors.Join(fmt.Errorf("ffprobe: %w", err), e)}
+		}
 		return 0, rejected("unreadable")
 	}
 	if err != nil {

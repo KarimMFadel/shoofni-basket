@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -116,6 +117,12 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	} else if behind {
 		return errors.New("the database is older than this program: run `scouting migrate` first")
 	}
+	// Before touching the work folder: another server that is still running uses it.
+	port, err := net.Listen("tcp", env("LISTEN", ":8080"))
+	if err != nil {
+		return err
+	}
+	defer port.Close()
 	workDir := env("WORK_DIR", filepath.Join(os.TempDir(), "scouting-clips"))
 	if err := jobs.EmptyWorkDir(workDir); err != nil {
 		return err
@@ -150,12 +157,12 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 		return err
 	}
 	srv := &http.Server{
-		Addr: env("LISTEN", ":8080"), Handler: server,
+		Handler:           server,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute,
 	}
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
-	log.Info("listening", "address", srv.Addr)
+	go func() { failed <- srv.Serve(port) }()
+	log.Info("listening", "address", port.Addr().String())
 	select {
 	case err = <-failed:
 	case <-ctx.Done():

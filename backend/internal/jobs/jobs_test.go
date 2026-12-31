@@ -45,6 +45,11 @@ type world struct {
 func newWorld(t *testing.T, seconds string) *world {
 	t.Helper()
 	t.Parallel()
+	return newWorldAlone(t, seconds)
+}
+
+func newWorldAlone(t *testing.T, seconds string) *world {
+	t.Helper()
 	ctx := context.Background()
 	check := func(err error) {
 		t.Helper()
@@ -155,11 +160,15 @@ func (w *world) nothingOnDisk() {
 	}
 }
 
-func TestLastTryRunsOutOfTime(t *testing.T) {
+func TestEncodingThatNeverFinishes(t *testing.T) {
 	w := newWorld(t, "20")
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	if err := w.work(ctx, clipTries); err != nil {
+	w.limits = &limits{transfer: time.Minute, encode: 300 * time.Millisecond}
+	for attempt := 1; attempt < clipTries; attempt++ {
+		if err := w.work(context.Background(), attempt); err == nil {
+			t.Fatalf("gave up at try %d", attempt)
+		}
+	}
+	if err := w.work(context.Background(), clipTries); err != nil {
 		t.Fatalf("the clip was not given up: %v", err)
 	}
 	if s := w.status(); s != "failed" {
@@ -169,6 +178,66 @@ func TestLastTryRunsOutOfTime(t *testing.T) {
 		t.Errorf("erasures: %v", e)
 	}
 	w.nothingOnDisk()
+}
+
+func TestStorageThatHangsIsNotTheClipsFault(t *testing.T) {
+	w := newWorld(t, "1")
+	w.limits = &limits{transfer: 200 * time.Millisecond, encode: time.Minute}
+	w.broken = func(r *http.Request) bool { <-r.Context().Done(); return true }
+	for attempt := 1; attempt <= clipTries+2; attempt++ {
+		if err := w.work(context.Background(), attempt); err == nil {
+			t.Fatalf("gave up at try %d", attempt)
+		}
+	}
+	// Nor is the whole job running out of time.
+	w.limits = nil
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := w.work(ctx, clipTries); err == nil {
+		t.Fatal("gave up")
+	}
+	if s := w.status(); s != "processing" || len(w.erasures()) != 0 {
+		t.Fatalf("the family's clip is lost: %s", s)
+	}
+}
+
+// killed puts a program that a signal kills in place of the real one.
+func killed(t *testing.T, program string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, program), []byte("#!/bin/sh\nkill -KILL $$\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := os.Getenv("PATH")
+	if err := os.Setenv("PATH", dir+":"+old); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Setenv("PATH", old) })
+}
+
+// Not parallel with the others, because it changes PATH.
+func TestKilledProgramsAreCountedApart(t *testing.T) {
+	for _, program := range []string{"ffmpeg", "ffprobe"} {
+		t.Run(program, func(t *testing.T) {
+			w := newWorldAlone(t, "1")
+			w.broken = func(*http.Request) bool { return true }
+			for attempt := 1; attempt <= 4; attempt++ {
+				if w.work(context.Background(), attempt) == nil {
+					t.Fatal("no error without storage")
+				}
+			}
+			w.broken = nil
+			killed(t, program)
+			for n := 1; n < clipTries; n++ {
+				if err := w.work(context.Background(), 4+n); err == nil {
+					t.Fatalf("given up after storage trouble and %d failures of %s: %s", n, program, w.status())
+				}
+			}
+			if err := w.work(context.Background(), 4+clipTries); err != nil || w.status() != "failed" {
+				t.Fatalf("never given up: %v, %s", err, w.status())
+			}
+		})
+	}
 }
 
 func TestStoppingTheServerIsNotTheClipsFault(t *testing.T) {
@@ -305,5 +374,25 @@ func TestEmptyWorkDirTakesOnlyOurs(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(dir); len(left) != 1 || left[0].Name() != "somebody-else" {
 		t.Fatalf("%v", left)
+	}
+}
+
+// Two tries of one clip: the slow one must not erase what the other finished.
+func TestLateFailureSparesAFinishedClip(t *testing.T) {
+	w := newWorld(t, "1")
+	ctx := context.Background()
+	v, err := db.New(w.Pool).Video(ctx, w.video)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.work(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	before := len(w.erasures())
+	if err := (&processVideo{Deps: w.Deps}).fail(rivertest.WorkContext(ctx, w.client), v, "processing_error"); err != nil {
+		t.Fatal(err)
+	}
+	if w.status() != "in_review" || len(w.erasures()) != before {
+		t.Fatalf("%s, erasures %v", w.status(), w.erasures())
 	}
 }

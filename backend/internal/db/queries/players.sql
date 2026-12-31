@@ -85,6 +85,9 @@ SELECT v.* FROM videos v JOIN players p ON p.id = v.player_id WHERE v.id = $1 AN
 -- name: SetVideoStatus :execrows
 UPDATE videos SET status = @status, failure = @failure WHERE id = @id AND status = ANY(@from_status::text[]);
 
+-- name: CountFFmpegFailure :one
+UPDATE videos SET ffmpeg_failures = ffmpeg_failures + 1 WHERE id = $1 RETURNING ffmpeg_failures;
+
 -- name: FinishVideo :execrows
 UPDATE videos SET status = 'in_review', duration_ms = @duration_ms WHERE id = @id AND status = 'processing';
 
@@ -99,7 +102,8 @@ SELECT sqlc.embed(v), p.first_name, p.birth_date FROM videos v JOIN players p ON
 WHERE v.status = 'in_review' ORDER BY v.id LIMIT 100;
 
 -- name: AbandonedUploads :many
-SELECT * FROM videos WHERE status = 'uploading' AND created_at < now() - interval '24 hours' LIMIT 100;
+-- Locked, so an upload that finishes at this moment waits and then finds it gone.
+SELECT * FROM videos WHERE status = 'uploading' AND created_at < now() - interval '24 hours' LIMIT 100 FOR UPDATE SKIP LOCKED;
 
 -- name: ProcessingVideos :many
 SELECT id, player_id FROM videos WHERE status = 'processing' AND created_at < now() - interval '1 hour' LIMIT 100;

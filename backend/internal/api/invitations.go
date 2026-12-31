@@ -195,11 +195,18 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 	}
 	var i db.Invitation
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		need, err := q.NeedOfCoach(ctx, db.NeedOfCoachParams{ID: b.NeedID, CoachID: me.ID})
+		if err != nil {
+			return err
+		}
+		if err := q.LockMandates(ctx, db.LockMandatesParams{ClubID: need.ClubID, UserIds: []uuid.UUID{me.ID}}); err != nil {
+			return err
+		}
 		// Waits for a withdrawal that is happening right now, then sees it.
 		if _, err := q.LockPlayer(ctx, b.PlayerID); err != nil {
 			return err
 		}
-		earlier, err := in.made(ctx, q, me.ID, "invitation")
+		earlier, err := in.made(ctx, q, me.ID, "invitation", in.Body)
 		if err != nil {
 			return err
 		}
@@ -230,7 +237,7 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 		if err := in.keep(ctx, q, me.ID, "invitation", i.ID); err != nil {
 			return err
 		}
-		return q.NotifyOfficers(ctx, db.NotifyOfficersParams{Kind: "invitation_to_confirm", InvitationID: i.ID, ExceptID: me.ID})
+		return jobs.TellOfficers(ctx, q, i.ID, "invitation_to_confirm", me.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -254,6 +261,13 @@ func lockInvitation(ctx context.Context, q *db.Queries, id uuid.UUID) (db.Invita
 func (s *Server) act(ctx context.Context, me db.User, id uuid.UUID, side string, kind string,
 	fn func(q *db.Queries, r db.InvitationsForRow) error) (*Out[Invitation], error) {
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
+		i, err := q.Invitation(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := q.LockMandates(ctx, db.LockMandatesParams{ClubID: i.ClubID, UserIds: []uuid.UUID{me.ID, i.CoachID}}); err != nil {
+			return err
+		}
 		if _, err := lockInvitation(ctx, q, id); err != nil {
 			return err
 		}
@@ -352,6 +366,9 @@ func (s *Server) guardianDecision(ctx context.Context, me db.User, in *GuardianD
 			}
 			if err := requireMandate(ctx, q, i.CoachID, i.ClubID, "coach"); err != nil {
 				return err
+			}
+			if problem, err := q.InvitationProblem(ctx, i.ID); err != nil || problem != "" {
+				return errors.Join(err, errInvitationMoved)
 			}
 		}
 		n, err := q.GuardianDecides(ctx, db.GuardianDecidesParams{

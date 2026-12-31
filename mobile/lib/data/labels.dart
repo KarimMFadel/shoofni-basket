@@ -93,6 +93,7 @@ Map<String, String> get notices => {
   'invitation_cancelled': t('دعوة اتلغت', 'An invitation was cancelled'),
   'answers_due': t('وقت الرد قرّب، وفيه لاعيبة لسه ما رديتش عليهم', 'Time to answer is running out, and some players still have no answer'),
   'invitation_needs_confirming_again': t('دعوة محتاجة النادي يأكدها من تاني', 'An invitation needs the club to confirm it again'),
+  'invitation_without_officer': t('دعوة مستنية نادي مفيهوش حد يقدر يأكدها', 'An invitation waits for a club where nobody can confirm it'),
 };
 /// Kept and sent in Arabic, whatever the language on the screen.
 const governorates = {
@@ -132,6 +133,7 @@ Map<String, String> get _errors => {
   'signed_out': t('سجّل دخولك من تاني.', 'Please sign in again.'),
   'consent_needed': t('لازم توافق على عرض الكارت الأول.', 'You need to agree to showing the card first.'),
   'consent_text_changed': t('نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.', 'The consent text has changed. Read the new one and agree to it.'),
+  'key_reused': t('حصل لخبطة في الطلب. جرّب تاني.', 'That request got mixed up. Try again.'),
   'too_many_clips': t('وصلت لأقصى عدد فيديوهات. امسح واحد الأول.', 'You have the most videos allowed. Delete one first.'),
   'too_long': t('الفيديوهات مع بعض أطول من الوقت المسموح.', 'The videos together are longer than the time allowed.'),
   'file_too_big': t('حجم الفيديو أكبر من المسموح. اختار جزء أقصر.', 'The video file is too big. Choose a shorter part.'),

@@ -13,9 +13,10 @@ import (
 )
 
 const abandonedUploads = `-- name: AbandonedUploads :many
-SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at FROM videos WHERE status = 'uploading' AND created_at < now() - interval '24 hours' LIMIT 100
+SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at, ffmpeg_failures FROM videos WHERE status = 'uploading' AND created_at < now() - interval '24 hours' LIMIT 100 FOR UPDATE SKIP LOCKED
 `
 
+// Locked, so an upload that finishes at this moment waits and then finds it gone.
 func (q *Queries) AbandonedUploads(ctx context.Context) ([]Video, error) {
 	rows, err := q.db.Query(ctx, abandonedUploads)
 	if err != nil {
@@ -38,6 +39,7 @@ func (q *Queries) AbandonedUploads(ctx context.Context) ([]Video, error) {
 			&i.Jersey,
 			&i.Moments,
 			&i.CreatedAt,
+			&i.FfmpegFailures,
 		); err != nil {
 			return nil, err
 		}
@@ -50,7 +52,7 @@ func (q *Queries) AbandonedUploads(ctx context.Context) ([]Video, error) {
 }
 
 const approvedVideosOfPlayers = `-- name: ApprovedVideosOfPlayers :many
-SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at FROM videos WHERE player_id = ANY($1::uuid[]) AND status = 'approved' ORDER BY id
+SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at, ffmpeg_failures FROM videos WHERE player_id = ANY($1::uuid[]) AND status = 'approved' ORDER BY id
 `
 
 func (q *Queries) ApprovedVideosOfPlayers(ctx context.Context, playerIds []uuid.UUID) ([]Video, error) {
@@ -75,6 +77,7 @@ func (q *Queries) ApprovedVideosOfPlayers(ctx context.Context, playerIds []uuid.
 			&i.Jersey,
 			&i.Moments,
 			&i.CreatedAt,
+			&i.FfmpegFailures,
 		); err != nil {
 			return nil, err
 		}
@@ -136,6 +139,17 @@ func (q *Queries) ConsentsOfPlayer(ctx context.Context, playerID uuid.UUID) ([]C
 		return nil, err
 	}
 	return items, nil
+}
+
+const countFFmpegFailure = `-- name: CountFFmpegFailure :one
+UPDATE videos SET ffmpeg_failures = ffmpeg_failures + 1 WHERE id = $1 RETURNING ffmpeg_failures
+`
+
+func (q *Queries) CountFFmpegFailure(ctx context.Context, id uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countFFmpegFailure, id)
+	var ffmpeg_failures int32
+	err := row.Scan(&ffmpeg_failures)
+	return ffmpeg_failures, err
 }
 
 const currentConsentTexts = `-- name: CurrentConsentTexts :many
@@ -386,7 +400,7 @@ func (q *Queries) InsertPlayer(ctx context.Context, arg InsertPlayerParams) (Pla
 
 const insertVideo = `-- name: InsertVideo :one
 INSERT INTO videos (id, player_id, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at, ffmpeg_failures
 `
 
 type InsertVideoParams struct {
@@ -427,6 +441,7 @@ func (q *Queries) InsertVideo(ctx context.Context, arg InsertVideoParams) (Video
 		&i.Jersey,
 		&i.Moments,
 		&i.CreatedAt,
+		&i.FfmpegFailures,
 	)
 	return i, err
 }
@@ -892,7 +907,7 @@ func (q *Queries) UpdatePlayer(ctx context.Context, arg UpdatePlayerParams) (Pla
 }
 
 const video = `-- name: Video :one
-SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at FROM videos WHERE id = $1
+SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at, ffmpeg_failures FROM videos WHERE id = $1
 `
 
 func (q *Queries) Video(ctx context.Context, id uuid.UUID) (Video, error) {
@@ -911,6 +926,7 @@ func (q *Queries) Video(ctx context.Context, id uuid.UUID) (Video, error) {
 		&i.Jersey,
 		&i.Moments,
 		&i.CreatedAt,
+		&i.FfmpegFailures,
 	)
 	return i, err
 }
@@ -946,7 +962,7 @@ func (q *Queries) VideoLinksFor(ctx context.Context, id uuid.UUID) ([]VideoLink,
 }
 
 const videoOfGuardian = `-- name: VideoOfGuardian :one
-SELECT v.id, v.player_id, v.status, v.failure, v.upload_id, v.size_bytes, v.duration_ms, v.setting, v.recorded_on, v.jersey, v.moments, v.created_at FROM videos v JOIN players p ON p.id = v.player_id WHERE v.id = $1 AND p.guardian_id = $2
+SELECT v.id, v.player_id, v.status, v.failure, v.upload_id, v.size_bytes, v.duration_ms, v.setting, v.recorded_on, v.jersey, v.moments, v.created_at, v.ffmpeg_failures FROM videos v JOIN players p ON p.id = v.player_id WHERE v.id = $1 AND p.guardian_id = $2
 `
 
 type VideoOfGuardianParams struct {
@@ -970,6 +986,7 @@ func (q *Queries) VideoOfGuardian(ctx context.Context, arg VideoOfGuardianParams
 		&i.Jersey,
 		&i.Moments,
 		&i.CreatedAt,
+		&i.FfmpegFailures,
 	)
 	return i, err
 }
@@ -997,7 +1014,7 @@ func (q *Queries) VideoUsage(ctx context.Context, arg VideoUsageParams) (VideoUs
 }
 
 const videosInReview = `-- name: VideosInReview :many
-SELECT v.id, v.player_id, v.status, v.failure, v.upload_id, v.size_bytes, v.duration_ms, v.setting, v.recorded_on, v.jersey, v.moments, v.created_at, p.first_name, p.birth_date FROM videos v JOIN players p ON p.id = v.player_id
+SELECT v.id, v.player_id, v.status, v.failure, v.upload_id, v.size_bytes, v.duration_ms, v.setting, v.recorded_on, v.jersey, v.moments, v.created_at, v.ffmpeg_failures, p.first_name, p.birth_date FROM videos v JOIN players p ON p.id = v.player_id
 WHERE v.status = 'in_review' ORDER BY v.id LIMIT 100
 `
 
@@ -1029,6 +1046,7 @@ func (q *Queries) VideosInReview(ctx context.Context) ([]VideosInReviewRow, erro
 			&i.Video.Jersey,
 			&i.Video.Moments,
 			&i.Video.CreatedAt,
+			&i.Video.FfmpegFailures,
 			&i.FirstName,
 			&i.BirthDate,
 		); err != nil {
@@ -1043,7 +1061,7 @@ func (q *Queries) VideosInReview(ctx context.Context) ([]VideosInReviewRow, erro
 }
 
 const videosOfPlayer = `-- name: VideosOfPlayer :many
-SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at FROM videos WHERE player_id = $1 ORDER BY id
+SELECT id, player_id, status, failure, upload_id, size_bytes, duration_ms, setting, recorded_on, jersey, moments, created_at, ffmpeg_failures FROM videos WHERE player_id = $1 ORDER BY id
 `
 
 func (q *Queries) VideosOfPlayer(ctx context.Context, playerID uuid.UUID) ([]Video, error) {
@@ -1068,6 +1086,7 @@ func (q *Queries) VideosOfPlayer(ctx context.Context, playerID uuid.UUID) ([]Vid
 			&i.Jersey,
 			&i.Moments,
 			&i.CreatedAt,
+			&i.FfmpegFailures,
 		); err != nil {
 			return nil, err
 		}

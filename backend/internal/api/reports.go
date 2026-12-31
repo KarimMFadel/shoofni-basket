@@ -121,7 +121,7 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 		if _, err := q.LockUser(ctx, me.ID); err != nil { // keeps the count below right
 			return err
 		}
-		earlier, err := in.made(ctx, q, me.ID, "report")
+		earlier, err := in.made(ctx, q, me.ID, "report", in.Body)
 		if err != nil {
 			return err
 		}
@@ -184,9 +184,7 @@ func (s *Server) reportInvitation(ctx context.Context, q *db.Queries, me db.User
 	i := r.Invitation
 	row.PlayerID = &i.PlayerID
 	row.Involved = append(row.Involved, i.CoachID, r.GuardianID)
-	if i.ClubDecidedBy != nil {
-		row.Involved = append(row.Involved, *i.ClubDecidedBy)
-	}
+	row.Involved = append(row.Involved, i.Deciders...)
 	switch b.About {
 	case "coach":
 		row.AboutID = &i.CoachID

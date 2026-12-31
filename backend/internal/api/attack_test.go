@@ -619,24 +619,24 @@ func TestClubBlockFollowsItsCoaches(t *testing.T) {
 
 func TestStrangerCannotUseUpMyCodes(t *testing.T) {
 	w := newWorld(t)
-	var mine struct {
-		RequestID string `json:"request_id"`
-		DevCode   string `json:"dev_code"`
-	}
+	var mine loginCode
 	d := device{w: w}
 	// The stranger is somewhere else, and asks first and last.
 	w.sql("INSERT INTO login_codes (phone, code_hash, expires_at, address) SELECT $1, '', now() + interval '5 minutes', '203.0.113.9' FROM generate_series(1, 12)", seed.Coach)
 	d.do("POST", "/auth/code", obj{"phone": seed.Coach}, 200, &mine)
 	w.sql("INSERT INTO login_codes (phone, code_hash, expires_at, created_at, address) VALUES ($1, '', now() + interval '5 minutes', now() + interval '1 second', '203.0.113.9')", seed.Coach)
-	for range 6 { // their guesses count against their own code
-		d.refused("POST", "/auth/login", obj{"phone": seed.Coach, "code": "000000", "client": "app"}, 401, "wrong_code")
+	for range 6 { // guesses need the id of the request, which only its owner has
+		d.refused("POST", "/auth/login", obj{"phone": seed.Coach, "code": "000000", "client": "app"}, 422, "invalid_request")
+		d.refused("POST", "/auth/login", loginCode{"000000", uuid.New().String()}.login(seed.Coach), 401, "wrong_code")
 	}
-	d.do("POST", "/auth/login", obj{"phone": seed.Coach, "code": mine.DevCode, "request_id": mine.RequestID, "client": "app"}, 200, nil)
+	d.do("POST", "/auth/login", mine.login(seed.Coach), 200, nil)
 	// The id alone is worth nothing with another phone.
-	d.refused("POST", "/auth/login", obj{"phone": seed.Coach2, "code": mine.DevCode, "request_id": mine.RequestID, "client": "app"}, 401, "wrong_code")
-	// One phone still can't receive messages without end.
-	w.sql("INSERT INTO login_codes (phone, code_hash, expires_at, address) SELECT $1, '', now(), i::text FROM generate_series(1, 40) i", seed.Officer)
+	d.refused("POST", "/auth/login", mine.login(seed.Coach2), 401, "wrong_code")
+	// One phone still can't receive messages without end, and its owner isn't shut out for long.
+	w.sql("INSERT INTO login_codes (phone, code_hash, expires_at, address) SELECT $1, '', now(), i::text FROM generate_series(1, 15) i", seed.Officer)
 	d.refused("POST", "/auth/code", obj{"phone": seed.Officer}, 429, "too_many_codes")
+	w.sql("UPDATE login_codes SET created_at = now() - interval '121 minutes' WHERE phone = $1", seed.Officer)
+	d.do("POST", "/auth/code", obj{"phone": seed.Officer}, 200, nil)
 }
 
 type slowSender struct{ sent chan string }

@@ -9,7 +9,8 @@ SELECT pg_advisory_xact_lock(hashtextextended(@phone::text, 0));
 
 -- name: CountCodes :one
 SELECT (count(*) FILTER (WHERE address = @address AND created_at > now() - interval '15 minutes'))::int AS here_now,
-    (count(*) FILTER (WHERE address = @address))::int AS here_today, count(*)::int AS today
+    (count(*) FILTER (WHERE address = @address))::int AS here_today,
+    (count(*) FILTER (WHERE created_at > now() - interval '2 hours'))::int AS lately
 FROM login_codes WHERE phone = @phone AND created_at > now() - interval '1 day';
 
 -- name: InsertCode :one
@@ -17,10 +18,9 @@ INSERT INTO login_codes (phone, code_hash, expires_at, address) VALUES ($1, $2, 
 
 -- name: TryCode :one
 -- Counts the attempt before the code is compared, so parallel guesses can't go over the limit.
--- With the request's id, codes that somebody else asked for don't get in the way.
+-- Only the code of this request, so codes and guesses of somebody else don't get in the way.
 UPDATE login_codes SET attempts = attempts + 1
-WHERE id = (SELECT c.id FROM login_codes c WHERE c.phone = @phone
-              AND (sqlc.narg('request_id')::uuid IS NULL OR c.id = sqlc.narg('request_id')) ORDER BY c.created_at DESC LIMIT 1)
+WHERE id = @request_id AND phone = @phone
   AND consumed_at IS NULL AND expires_at > now() AND attempts < 5
 RETURNING id, code_hash;
 
@@ -86,17 +86,24 @@ SELECT m.*, c.name AS club_name, has_mandate(m.user_id, m.club_id, m.kind)::bool
 FROM mandates m JOIN clubs c ON c.id = m.club_id
 WHERE m.user_id = ANY(@user_ids::uuid[]) AND m.revoked_at IS NULL AND m.valid_until > now() ORDER BY m.id;
 
+-- name: LockMandates :exec
+-- Holds off a removal or suspension until this change is saved, so it then sees the change.
+-- Call it before locking the player.
+SELECT m.id FROM mandates m JOIN users u ON u.id = m.user_id
+WHERE m.club_id = @club_id AND m.user_id = ANY(@user_ids::uuid[]) ORDER BY u.id, m.id FOR SHARE;
+
 -- name: HasMandate :one
 SELECT has_mandate(@who, @club, @kind::text)::bool;
 
 -- name: InsertNotification :exec
 INSERT INTO notifications (user_id, kind, player_id, invitation_id) VALUES ($1, $2, $3, $4);
 
--- name: NotifyOfficers :exec
+-- name: NotifyOfficers :execrows
+-- Only those who can read it: not one the family blocked.
 INSERT INTO notifications (user_id, kind, player_id, invitation_id)
 SELECT DISTINCT m.user_id, @kind::text, i.player_id, i.id
-FROM invitations i JOIN mandates m ON m.club_id = i.club_id AND m.kind = 'officer'
-WHERE i.id = @invitation_id AND m.user_id NOT IN (i.coach_id, @except_id) AND has_mandate(m.user_id, m.club_id, 'officer');
+FROM invitations i JOIN players p ON p.id = i.player_id JOIN mandates m ON m.club_id = i.club_id AND m.kind = 'officer'
+WHERE i.id = @invitation_id AND NOT is_blocked(p.guardian_id, m.user_id, NULL) AND m.user_id NOT IN (i.coach_id, @except_id) AND has_mandate(m.user_id, m.club_id, 'officer');
 
 -- name: ListNotifications :many
 SELECT * FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 100;
@@ -115,13 +122,13 @@ SELECT id FROM users WHERE id = $1 AND erased_at IS NULL FOR NO KEY UPDATE;
 SELECT id FROM users WHERE is_reviewer AND suspended_at IS NULL AND erased_at IS NULL ORDER BY id FOR NO KEY UPDATE;
 
 -- name: TakeKey :execrows
-INSERT INTO request_keys (user_id, operation, key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+INSERT INTO request_keys (user_id, operation, key, content) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING;
 
 -- name: FillKey :exec
 UPDATE request_keys SET entity_id = @entity_id::uuid WHERE user_id = @user_id AND operation = @operation AND key = @key;
 
 -- name: MadeWithKey :one
-SELECT entity_id FROM request_keys WHERE user_id = $1 AND operation = $2 AND key = $3;
+SELECT entity_id, content FROM request_keys WHERE user_id = $1 AND operation = $2 AND key = $3;
 
 -- name: DeleteOldKeys :exec
 DELETE FROM request_keys WHERE created_at < now() - interval '7 days';

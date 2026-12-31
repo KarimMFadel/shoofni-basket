@@ -138,6 +138,8 @@ ALTER TABLE reports DROP CONSTRAINT reports_reason_check;
 ALTER TABLE reports ADD CONSTRAINT reports_reason_check CHECK
     (reason IN ('money', 'changed_place', 'impersonation', 'behaviour', 'false_information', 'other'));
 DROP INDEX one_live_invitation;
+-- A past one and a new one for the same need can't both stay live without over_at.
+UPDATE invitations SET state = 'cancelled' WHERE over_at IS NOT NULL AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted');
 ALTER TABLE invitations DROP COLUMN over_at, DROP COLUMN ended_by;
 CREATE UNIQUE INDEX one_live_invitation ON invitations (need_id, player_id)
     WHERE state IN ('awaiting_club', 'awaiting_guardian', 'accepted');

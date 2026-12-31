@@ -392,6 +392,22 @@ func (q *Queries) SaveBlock(ctx context.Context, arg SaveBlockParams) (Block, er
 	return i, err
 }
 
+const tellReviewersAbout = `-- name: TellReviewersAbout :exec
+INSERT INTO notifications (user_id, kind, player_id, invitation_id)
+SELECT u.id, $1::text, i.player_id, i.id FROM users u, invitations i
+WHERE i.id = $2 AND u.is_reviewer AND u.suspended_at IS NULL
+`
+
+type TellReviewersAboutParams struct {
+	Kind         string
+	InvitationID uuid.UUID
+}
+
+func (q *Queries) TellReviewersAbout(ctx context.Context, arg TellReviewersAboutParams) error {
+	_, err := q.db.Exec(ctx, tellReviewersAbout, arg.Kind, arg.InvitationID)
+	return err
+}
+
 const usersByID = `-- name: UsersByID :many
 SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language FROM users WHERE id = ANY($1::uuid[])
 `

@@ -55,7 +55,7 @@ WHERE id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AN
 
 -- name: ClubDecides :execrows
 UPDATE invitations SET state = CASE WHEN @approve::bool THEN 'awaiting_guardian' ELSE 'club_declined' END,
-    club_decided_by = @officer_id::uuid, club_decided_at = now(),
+    club_decided_by = @officer_id::uuid, club_decided_at = now(), deciders = array_append(array_remove(deciders, @officer_id::uuid), @officer_id::uuid),
     shown_to_guardian = shown_to_guardian OR @approve::bool, end_reason = @reason,
     ended_by = CASE WHEN @approve::bool THEN '' ELSE 'officer' END, updated_at = now()
 WHERE id = @id AND revision = @revision AND state = 'awaiting_club' AND starts_at > now();
@@ -72,6 +72,9 @@ WHERE id = @id AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') A
 
 -- name: FamilyAgrees :one
 SELECT family_agrees(@player_id, @coach_id, @club_id)::bool;
+
+-- name: InvitationProblem :one
+SELECT coalesce(invitation_problem(@id), '')::text;
 
 -- name: LockPlayersToRecheck :many
 -- Players are always locked before their invitations, and in one order, so two changes
@@ -115,8 +118,9 @@ ORDER BY i.id DESC LIMIT 100;
 
 -- name: InvitationsFor :many
 -- Everything the invitation screen needs, for whichever side the user is on.
--- Officers only see invitations of clubs they can act for right now, and
--- guardians only see what the club has confirmed. The club's side sees the player while
+-- Officers only see invitations of clubs they can act for right now, and never one of a
+-- family that blocked them, also if they were blocked as a coach.
+-- Guardians only see what the club has confirmed. The club's side sees the player while
 -- the family agrees and the invitation is live. After it ended, a card that went back to
 -- review is hidden from them too, as in the coach's list.
 SELECT sqlc.embed(i), (p.guardian_id = @viewer OR family_agrees(p.id, i.coach_id, i.club_id)
@@ -130,7 +134,7 @@ SELECT sqlc.embed(i), (p.guardian_id = @viewer OR family_agrees(p.id, i.coach_id
     coalesce(g.phone, '')::text AS guardian_phone,
     (p.guardian_id = @viewer)::bool AS as_guardian,
     (i.coach_id = @viewer AND has_mandate(i.coach_id, i.club_id, 'coach'))::bool AS as_coach,
-    has_mandate(@viewer, i.club_id, 'officer')::bool AS as_officer
+    (has_mandate(@viewer, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, @viewer, NULL))::bool AS as_officer
 FROM invitations i
 JOIN players p ON p.id = i.player_id
 JOIN users g ON g.id = p.guardian_id
@@ -140,7 +144,7 @@ LEFT JOIN users o ON o.id = i.club_decided_by
 WHERE (sqlc.narg('id')::uuid IS NULL OR i.id = sqlc.narg('id'))
   AND ((p.guardian_id = @viewer AND i.shown_to_guardian)
     OR (i.coach_id = @viewer AND has_mandate(i.coach_id, i.club_id, 'coach'))
-    OR (has_mandate(@viewer, i.club_id, 'officer') AND i.starts_at > now() - interval '7 days'))
+    OR (has_mandate(@viewer, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, @viewer, NULL) AND i.starts_at > now() - interval '7 days'))
 ORDER BY i.id DESC LIMIT 200;
 
 -- name: RemindCoaches :exec

@@ -32,6 +32,7 @@ type Deps struct {
 	MaxPlayerTime time.Duration // all clips of one player together
 	WorkDir       string        // clips are prepared here. Nothing else may use it
 	KeepLinksDays int           // how long to remember who was given a link to a clip
+	limits        *limits       // only tests set it
 }
 
 const videoQueue = "video"
@@ -257,5 +258,19 @@ func NotifyAll(ctx context.Context, q *db.Queries, i db.Invitation, kind string,
 			return err
 		}
 	}
-	return q.NotifyOfficers(ctx, db.NotifyOfficersParams{Kind: kind, InvitationID: i.ID, ExceptID: except})
+	return TellOfficers(ctx, q, i.ID, kind, except)
+}
+
+// TellOfficers also tells the reviewers when an invitation waits for a club in which
+// nobody can answer: it has no other officer, or the family blocked them.
+func TellOfficers(ctx context.Context, q *db.Queries, invitation uuid.UUID, kind string, except uuid.UUID) error {
+	told, err := q.NotifyOfficers(ctx, db.NotifyOfficersParams{Kind: kind, InvitationID: invitation, ExceptID: except})
+	if err != nil || told > 0 {
+		return err
+	}
+	i, err := q.Invitation(ctx, invitation)
+	if err != nil || i.State != "awaiting_club" {
+		return err
+	}
+	return q.TellReviewersAbout(ctx, db.TellReviewersAboutParams{Kind: "invitation_without_officer", InvitationID: invitation})
 }

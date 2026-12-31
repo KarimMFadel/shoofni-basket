@@ -169,18 +169,25 @@ func (w *world) signIn(phone string) device {
 
 func (w *world) signInWithCodeOnly(phone string) device {
 	w.t.Helper()
-	var sent struct {
-		DevCode string `json:"dev_code"`
-	}
+	var sent loginCode
 	d := device{w: w}
 	d.do("POST", "/auth/code", obj{"phone": phone}, 200, &sent)
 	var in struct{ Token string }
-	d.do("POST", "/auth/login", obj{"phone": phone, "code": sent.DevCode, "client": "app"}, 200, &in)
+	d.do("POST", "/auth/login", sent.login(phone), 200, &in)
 	d.token = in.Token
 	return d
 }
 
 type obj = map[string]any
+
+type loginCode struct {
+	DevCode   string `json:"dev_code"`
+	RequestID string `json:"request_id"`
+}
+
+func (c loginCode) login(phone string) obj {
+	return obj{"phone": phone, "code": c.DevCode, "request_id": c.RequestID, "client": "app"}
+}
 
 // do calls the API, checks the status and decodes the answer into result.
 func (d device) do(method, path string, body any, status int, result any) string {

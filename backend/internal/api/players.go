@@ -165,7 +165,7 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 		} else if err != nil {
 			return err
 		}
-		earlier, err := in.made(ctx, q, me.ID, "player")
+		earlier, err := in.made(ctx, q, me.ID, "player", in.Body)
 		if err != nil {
 			return err
 		}

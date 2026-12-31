@@ -126,7 +126,7 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 		if _, err := q.LockPlayerOfGuardian(ctx, db.LockPlayerOfGuardianParams{ID: in.ID, GuardianID: me.ID}); err != nil {
 			return err
 		}
-		earlier, err := in.made(ctx, q, me.ID, "video")
+		earlier, err := in.made(ctx, q, me.ID, "video", []any{in.ID, in.Body})
 		if err != nil {
 			return err
 		}

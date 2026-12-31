@@ -59,7 +59,8 @@ func (q *Queries) ConsumeCode(ctx context.Context, id uuid.UUID) (int64, error) 
 
 const countCodes = `-- name: CountCodes :one
 SELECT (count(*) FILTER (WHERE address = $1 AND created_at > now() - interval '15 minutes'))::int AS here_now,
-    (count(*) FILTER (WHERE address = $1))::int AS here_today, count(*)::int AS today
+    (count(*) FILTER (WHERE address = $1))::int AS here_today,
+    (count(*) FILTER (WHERE created_at > now() - interval '2 hours'))::int AS lately
 FROM login_codes WHERE phone = $2 AND created_at > now() - interval '1 day'
 `
 
@@ -71,13 +72,13 @@ type CountCodesParams struct {
 type CountCodesRow struct {
 	HereNow   int32
 	HereToday int32
-	Today     int32
+	Lately    int32
 }
 
 func (q *Queries) CountCodes(ctx context.Context, arg CountCodesParams) (CountCodesRow, error) {
 	row := q.db.QueryRow(ctx, countCodes, arg.Address, arg.Phone)
 	var i CountCodesRow
-	err := row.Scan(&i.HereNow, &i.HereToday, &i.Today)
+	err := row.Scan(&i.HereNow, &i.HereToday, &i.Lately)
 	return i, err
 }
 
@@ -418,6 +419,23 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 	return items, nil
 }
 
+const lockMandates = `-- name: LockMandates :exec
+SELECT m.id FROM mandates m JOIN users u ON u.id = m.user_id
+WHERE m.club_id = $1 AND m.user_id = ANY($2::uuid[]) ORDER BY u.id, m.id FOR SHARE
+`
+
+type LockMandatesParams struct {
+	ClubID  uuid.UUID
+	UserIds []uuid.UUID
+}
+
+// Holds off a removal or suspension until this change is saved, so it then sees the change.
+// Call it before locking the player.
+func (q *Queries) LockMandates(ctx context.Context, arg LockMandatesParams) error {
+	_, err := q.db.Exec(ctx, lockMandates, arg.ClubID, arg.UserIds)
+	return err
+}
+
 const lockPhone = `-- name: LockPhone :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
@@ -464,7 +482,7 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 }
 
 const madeWithKey = `-- name: MadeWithKey :one
-SELECT entity_id FROM request_keys WHERE user_id = $1 AND operation = $2 AND key = $3
+SELECT entity_id, content FROM request_keys WHERE user_id = $1 AND operation = $2 AND key = $3
 `
 
 type MadeWithKeyParams struct {
@@ -473,11 +491,16 @@ type MadeWithKeyParams struct {
 	Key       uuid.UUID
 }
 
-func (q *Queries) MadeWithKey(ctx context.Context, arg MadeWithKeyParams) (*uuid.UUID, error) {
+type MadeWithKeyRow struct {
+	EntityID *uuid.UUID
+	Content  []byte
+}
+
+func (q *Queries) MadeWithKey(ctx context.Context, arg MadeWithKeyParams) (MadeWithKeyRow, error) {
 	row := q.db.QueryRow(ctx, madeWithKey, arg.UserID, arg.Operation, arg.Key)
-	var entity_id *uuid.UUID
-	err := row.Scan(&entity_id)
-	return entity_id, err
+	var i MadeWithKeyRow
+	err := row.Scan(&i.EntityID, &i.Content)
+	return i, err
 }
 
 const mandatesOf = `-- name: MandatesOf :many
@@ -530,11 +553,11 @@ func (q *Queries) MandatesOf(ctx context.Context, userIds []uuid.UUID) ([]Mandat
 	return items, nil
 }
 
-const notifyOfficers = `-- name: NotifyOfficers :exec
+const notifyOfficers = `-- name: NotifyOfficers :execrows
 INSERT INTO notifications (user_id, kind, player_id, invitation_id)
 SELECT DISTINCT m.user_id, $1::text, i.player_id, i.id
-FROM invitations i JOIN mandates m ON m.club_id = i.club_id AND m.kind = 'officer'
-WHERE i.id = $2 AND m.user_id NOT IN (i.coach_id, $3) AND has_mandate(m.user_id, m.club_id, 'officer')
+FROM invitations i JOIN players p ON p.id = i.player_id JOIN mandates m ON m.club_id = i.club_id AND m.kind = 'officer'
+WHERE i.id = $2 AND NOT is_blocked(p.guardian_id, m.user_id, NULL) AND m.user_id NOT IN (i.coach_id, $3) AND has_mandate(m.user_id, m.club_id, 'officer')
 `
 
 type NotifyOfficersParams struct {
@@ -543,9 +566,13 @@ type NotifyOfficersParams struct {
 	ExceptID     uuid.UUID
 }
 
-func (q *Queries) NotifyOfficers(ctx context.Context, arg NotifyOfficersParams) error {
-	_, err := q.db.Exec(ctx, notifyOfficers, arg.Kind, arg.InvitationID, arg.ExceptID)
-	return err
+// Only those who can read it: not one the family blocked.
+func (q *Queries) NotifyOfficers(ctx context.Context, arg NotifyOfficersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, notifyOfficers, arg.Kind, arg.InvitationID, arg.ExceptID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const readNotifications = `-- name: ReadNotifications :exec
@@ -650,17 +677,23 @@ func (q *Queries) SuspendUser(ctx context.Context, id uuid.UUID) (int64, error) 
 }
 
 const takeKey = `-- name: TakeKey :execrows
-INSERT INTO request_keys (user_id, operation, key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+INSERT INTO request_keys (user_id, operation, key, content) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
 `
 
 type TakeKeyParams struct {
 	UserID    uuid.UUID
 	Operation string
 	Key       uuid.UUID
+	Content   []byte
 }
 
 func (q *Queries) TakeKey(ctx context.Context, arg TakeKeyParams) (int64, error) {
-	result, err := q.db.Exec(ctx, takeKey, arg.UserID, arg.Operation, arg.Key)
+	result, err := q.db.Exec(ctx, takeKey,
+		arg.UserID,
+		arg.Operation,
+		arg.Key,
+		arg.Content,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -669,15 +702,14 @@ func (q *Queries) TakeKey(ctx context.Context, arg TakeKeyParams) (int64, error)
 
 const tryCode = `-- name: TryCode :one
 UPDATE login_codes SET attempts = attempts + 1
-WHERE id = (SELECT c.id FROM login_codes c WHERE c.phone = $1
-              AND ($2::uuid IS NULL OR c.id = $2) ORDER BY c.created_at DESC LIMIT 1)
+WHERE id = $1 AND phone = $2
   AND consumed_at IS NULL AND expires_at > now() AND attempts < 5
 RETURNING id, code_hash
 `
 
 type TryCodeParams struct {
+	RequestID uuid.UUID
 	Phone     string
-	RequestID *uuid.UUID
 }
 
 type TryCodeRow struct {
@@ -686,9 +718,9 @@ type TryCodeRow struct {
 }
 
 // Counts the attempt before the code is compared, so parallel guesses can't go over the limit.
-// With the request's id, codes that somebody else asked for don't get in the way.
+// Only the code of this request, so codes and guesses of somebody else don't get in the way.
 func (q *Queries) TryCode(ctx context.Context, arg TryCodeParams) (TryCodeRow, error) {
-	row := q.db.QueryRow(ctx, tryCode, arg.Phone, arg.RequestID)
+	row := q.db.QueryRow(ctx, tryCode, arg.RequestID, arg.Phone)
 	var i TryCodeRow
 	err := row.Scan(&i.ID, &i.CodeHash)
 	return i, err

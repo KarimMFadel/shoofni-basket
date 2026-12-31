@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"uuid"
 
 	"scouting/internal/db"
@@ -14,8 +17,9 @@ type Once struct {
 }
 
 // made finds what an earlier request with this key created, or returns nil and
-// takes the key. A copy of the request running right now is waited for.
-func (o Once) made(ctx context.Context, q *db.Queries, me uuid.UUID, operation string) (*uuid.UUID, error) {
+// takes the key. A copy of the request running right now is waited for. in is the
+// whole request: the same key can't stand for another one.
+func (o Once) made(ctx context.Context, q *db.Queries, me uuid.UUID, operation string, in any) (*uuid.UUID, error) {
 	if o.Key == "" {
 		return nil, nil
 	}
@@ -23,11 +27,21 @@ func (o Once) made(ctx context.Context, q *db.Queries, me uuid.UUID, operation s
 	if err != nil {
 		return nil, invalid("invalid_request", "Idempotency-Key must be a UUID")
 	}
-	taken, err := q.TakeKey(ctx, db.TakeKeyParams{UserID: me, Operation: operation, Key: key})
+	// Everything but the header: the path and the body.
+	content, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	hash := sha256.Sum256(content)
+	taken, err := q.TakeKey(ctx, db.TakeKeyParams{UserID: me, Operation: operation, Key: key, Content: hash[:]})
 	if err != nil || taken == 1 {
 		return nil, err
 	}
-	return q.MadeWithKey(ctx, db.MadeWithKeyParams{UserID: me, Operation: operation, Key: key})
+	row, err := q.MadeWithKey(ctx, db.MadeWithKeyParams{UserID: me, Operation: operation, Key: key})
+	if err == nil && row.Content != nil && !bytes.Equal(row.Content, hash[:]) {
+		return nil, conflict("key_reused", "this Idempotency-Key was used for something else; make a new one")
+	}
+	return row.EntityID, err
 }
 
 // keep remembers what the request created.

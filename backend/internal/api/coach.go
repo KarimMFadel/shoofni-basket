@@ -97,7 +97,7 @@ func (s *Server) createNeed(ctx context.Context, me db.User, in *NewNeedRequest)
 		if err := requireMandate(ctx, q, me.ID, b.ClubID, "coach"); err != nil {
 			return err
 		}
-		earlier, err := in.made(ctx, q, me.ID, "need")
+		earlier, err := in.made(ctx, q, me.ID, "need", in.Body)
 		if err != nil {
 			return err
 		}

@@ -14,9 +14,9 @@
 - `internal/api`: one file per area. Add operations only through `handle`, which sets who may call.
 - `internal/jobs`: video processing, erasing files, hourly clean-up. Insert jobs in the
   same transaction as the change.
-- Lock order: users, players, invitations (`lockInvitation`). `db.InTx` may run its function again after
+- Lock order: users, players, invitations (`lockInvitation`). Whoever acts for a club takes `LockMandates` before them. `db.InTx` may run its function again after
   a deadlock, so nothing in it may touch storage or anything else outside the database.
-- What the club's side reads of a player in an invitation goes through `family_agrees`.
+- What the club's side reads of a player in an invitation goes through `family_agrees`, and an officer the family blocked reads nothing (`is_blocked` with the viewer).
 - Call `jobs.RecheckInvitations` after anything that takes a right away.
 - After changing SQL or the API: `make generate`, then `make test`. Commit `openapi.yaml`.
 - Never edit a migration that is saved in the shared copy: people already run it. Add a new one.

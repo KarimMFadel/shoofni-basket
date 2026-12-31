@@ -40,11 +40,10 @@ type CodeSent struct {
 
 type LoginRequest struct {
 	Body struct {
-		Phone string `json:"phone" pattern:"^\\+[1-9][0-9]{7,14}$"`
-		Code  string `json:"code" pattern:"^[0-9]{6}$"`
-		// Apps from before this field try the newest code.
-		RequestID *uuid.UUID `json:"request_id,omitempty" doc:"From the answer to /auth/code. Always send it"`
-		Client    string     `json:"client" enum:"app,web" doc:"app gets a token to keep safely; web gets a cookie scripts can't read"`
+		Phone     string    `json:"phone" pattern:"^\\+[1-9][0-9]{7,14}$"`
+		Code      string    `json:"code" pattern:"^[0-9]{6}$"`
+		RequestID uuid.UUID `json:"request_id" doc:"From the answer to /auth/code"`
+		Client    string    `json:"client" enum:"app,web" doc:"app gets a token to keep safely; web gets a cookie scripts can't read"`
 	}
 }
 
@@ -111,7 +110,7 @@ const codeLifetime = 5 * time.Minute
 const (
 	codesHereNow   = 3 // in 15 minutes
 	codesHereToday = 12
-	codesToday     = 40
+	codesLately    = 15 // in 2 hours, from everywhere
 )
 
 func (s *Server) authRoutes() {
@@ -163,7 +162,7 @@ func (s *Server) requestCode(ctx context.Context, _ db.User, in *CodeRequest) (*
 		if err != nil {
 			return err
 		}
-		if recent.HereNow >= codesHereNow || recent.HereToday >= codesHereToday || recent.Today >= codesToday {
+		if recent.HereNow >= codesHereNow || recent.HereToday >= codesHereToday || recent.Lately >= codesLately {
 			return errTooManyCodes
 		}
 		sent.RequestID, err = q.InsertCode(ctx, db.InsertCodeParams{

@@ -94,15 +94,15 @@ func TestLoginCodeRunsOut(t *testing.T) {
 	w := newWorld(t)
 	d := device{w: w}
 	var sent struct {
-		DevCode string `json:"dev_code"`
-		Seconds int    `json:"expires_in_seconds"`
+		loginCode
+		Seconds int `json:"expires_in_seconds"`
 	}
 	d.do("POST", "/auth/code", obj{"phone": seed.Coach}, 200, &sent)
 	if n := w.count("SELECT extract(epoch FROM expires_at - now())::int FROM login_codes"); sent.Seconds != 300 || n < 290 || n > 300 {
 		t.Fatalf("the code lasts %d seconds, and the answer says %d", n, sent.Seconds)
 	}
 	w.sql("UPDATE login_codes SET expires_at = now()")
-	d.refused("POST", "/auth/login", obj{"phone": seed.Coach, "code": sent.DevCode, "client": "app"}, 401, "wrong_code")
+	d.refused("POST", "/auth/login", sent.login(seed.Coach), 401, "wrong_code")
 }
 
 func TestHistoryHoldsNoValues(t *testing.T) {

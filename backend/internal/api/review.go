@@ -143,7 +143,7 @@ type AuditEntry struct {
 func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "review-queue", "GET", "/review/queue", "Cards and clips waiting for a decision", s.reviewQueue)
 	handle(s, reviewer, "review", "review-player", "POST", "/review/players/{id}", "Publish a card or send it back", s.reviewPlayer)
-	handle(s, reviewer, "review", "hide-player", "POST", "/review/players/{id}/hide", "Take a published card down and cancel its invitations. The guardian can fix it and submit again", s.hidePlayer)
+	handle(s, reviewer, "review", "hide-player", "POST", "/review/players/{id}/hide", "Take down a card that is published or back in review, and cancel its invitations. The guardian can fix it and submit again", s.hidePlayer)
 	handle(s, reviewer, "review", "review-cancel-invitation", "POST", "/review/invitations/{id}/cancel", "Call an invitation off. Everyone in it is told", s.reviewCancel)
 	handle(s, reviewer, "review", "review-video", "POST", "/review/videos/{id}", "Approve a clip or refuse it. An approved clip can still be refused, which erases it", s.reviewVideo)
 	handle(s, reviewer, "review", "trial-numbers", "GET", "/review/trial", "For each need: did the coach answer, and in time",
@@ -221,8 +221,26 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewPlayerR
 		if n == 0 {
 			return errNotWaiting
 		}
+		if !in.Body.Approve { // an invitation from before the edit must not show the refused text
+			if err := callOffAll(ctx, q, p.ID); err != nil {
+				return err
+			}
+		}
 		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: kind, PlayerID: &p.ID})
 	})
+}
+
+func callOffAll(ctx context.Context, q *db.Queries, player uuid.UUID) error {
+	live, err := q.LiveInvitationsOfPlayer(ctx, player)
+	if err != nil {
+		return err
+	}
+	for _, i := range live {
+		if err := jobs.CallOff(ctx, q, i); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type ReasonRequest struct {
@@ -238,21 +256,15 @@ func (s *Server) hidePlayer(ctx context.Context, me db.User, in *ReasonRequest) 
 		if err != nil {
 			return err
 		}
-		n, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: p.ID, Status: "rejected", ReviewNote: in.Body.Reason, FromStatus: []string{"published"}})
+		n, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: p.ID, Status: "rejected", ReviewNote: in.Body.Reason, FromStatus: []string{"published", "in_review"}})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
-			return conflict("not_published", "this card is not published")
+			return conflict("not_published", "this card is neither published nor in review")
 		}
-		live, err := q.LiveInvitationsOfPlayer(ctx, p.ID)
-		if err != nil {
+		if err := callOffAll(ctx, q, p.ID); err != nil {
 			return err
-		}
-		for _, i := range live {
-			if err := jobs.CallOff(ctx, q, i); err != nil {
-				return err
-			}
 		}
 		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: p.GuardianID, Kind: "player_sent_back", PlayerID: &p.ID})
 	})

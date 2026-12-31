@@ -32,7 +32,18 @@ func Behind(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 		return false, err
 	}
 	defer done()
-	return p.HasPending(ctx)
+	if pending, err := p.HasPending(ctx); err != nil || pending {
+		return pending, err
+	}
+	jobs, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	if err != nil {
+		return false, err
+	}
+	state, err := jobs.Validate(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	return !state.OK, nil
 }
 
 // Migrate brings our tables and River's job tables up to date.

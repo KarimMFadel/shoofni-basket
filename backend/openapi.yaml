@@ -897,12 +897,13 @@ components:
           pattern: ^\+[1-9][0-9]{7,14}$
           type: string
         request_id:
-          description: From the answer to /auth/code. Always send it
+          description: From the answer to /auth/code
           format: uuid
           type: string
       required:
         - phone
         - code
+        - request_id
         - client
       type: object
     LoginResultBody:
@@ -4007,7 +4008,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Take a published card down and cancel its invitations. The guardian can fix it and submit again
+      summary: Take down a card that is published or back in review, and cancel its invitations. The guardian can fix it and submit again
       tags:
         - review
   /v1/review/queue:

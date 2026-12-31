@@ -79,6 +79,7 @@ type Invitation struct {
 	UpdatedAt         time.Time
 	EndedBy           string
 	OverAt            *time.Time
+	Deciders          []uuid.UUID
 }
 
 type LoginCode struct {
@@ -206,6 +207,7 @@ type RequestKey struct {
 	Key       uuid.UUID
 	EntityID  *uuid.UUID
 	CreatedAt time.Time
+	Content   []byte
 }
 
 type Response struct {
@@ -239,18 +241,19 @@ type User struct {
 }
 
 type Video struct {
-	ID         uuid.UUID
-	PlayerID   uuid.UUID
-	Status     string
-	Failure    string
-	UploadID   string
-	SizeBytes  int64
-	DurationMs int32
-	Setting    string
-	RecordedOn *time.Time
-	Jersey     string
-	Moments    []byte
-	CreatedAt  time.Time
+	ID             uuid.UUID
+	PlayerID       uuid.UUID
+	Status         string
+	Failure        string
+	UploadID       string
+	SizeBytes      int64
+	DurationMs     int32
+	Setting        string
+	RecordedOn     *time.Time
+	Jersey         string
+	Moments        []byte
+	CreatedAt      time.Time
+	FfmpegFailures int32
 }
 
 type VideoLink struct {
