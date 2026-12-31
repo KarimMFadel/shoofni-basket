@@ -50,6 +50,7 @@ type MySignUp struct {
 	ExpiresAt     *time.Time `json:"expires_at,omitempty" doc:"Then the account is erased"`
 	MessageSentAt *time.Time `json:"message_sent_at,omitempty" doc:"Our last message to the guardian. Left out if we sent none: share the link instead"`
 	NextMessageAt *time.Time `json:"next_message_at,omitempty" doc:"When another message may be asked for. Left out if none are left"`
+	BirthDate     *string    `json:"birth_date,omitempty" doc:"Only while open without a card: send exactly this with the card. The guardian may have corrected it"`
 	CanCorrect    bool       `json:"can_correct" doc:"The guardian's phone can be corrected once"`
 }
 
@@ -277,6 +278,9 @@ func (s *Server) mySignUp(ctx context.Context, me db.User, _ *Empty) (*Out[MySig
 	case "adult":
 		return nil, errNotFound
 	case "waiting":
+	case "open":
+		a, err := s.q.PlayerAccount(ctx, me.ID)
+		return out(MySignUp{State: state, BirthDate: showDate(a.BirthDate)}), err
 	default:
 		return out(MySignUp{State: state}), nil
 	}

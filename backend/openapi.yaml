@@ -1441,6 +1441,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        birth_date:
+          description: "Only while open without a card: send exactly this with the card. The guardian may have corrected it"
+          type: string
         can_correct:
           description: The guardian's phone can be corrected once
           type: boolean

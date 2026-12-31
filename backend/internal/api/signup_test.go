@@ -37,6 +37,7 @@ type mySignUp struct {
 	MessageSentAt *string `json:"message_sent_at"`
 	NextMessageAt *string `json:"next_message_at"`
 	CanCorrect    bool    `json:"can_correct"`
+	BirthDate     *string `json:"birth_date"`
 }
 
 const signUpName = "تجربةتسجيل" // in no other text of the database
@@ -83,7 +84,11 @@ func (d signedUp) sent() string {
 	var last string
 	eventually(d.w.t, "the guardian's message", func() bool {
 		for _, m := range d.w.phones.texts(d.guardian) {
-			if strings.Contains(m, "#") {
+			if !strings.Contains(m, "#") {
+				continue
+			}
+			// An older message to this phone may be about somebody else.
+			if status, _ := d.try("POST", "/guardian-requests/open", obj{"token": secretOf(m)}); status == 200 {
 				last = secretOf(m)
 			}
 		}
@@ -482,7 +487,17 @@ func TestWhatOnlyTheGuardianMayDo(t *testing.T) {
 	p.refused("POST", "/players", with(ownCard(), "birth_date", bornToday(16).Format(time.DateOnly)), 403, "guardian_only")
 	p.refused("PUT", "/player-accounts/"+p.me().ID+"/birth-date", obj{"birth_date": bornToday(16).Format(time.DateOnly)}, 404, "not_found")
 	g.do("PUT", "/player-accounts/"+p.me().ID+"/birth-date", obj{"birth_date": bornToday(15).Format(time.DateOnly)}, 204, nil)
+	// The player reads the date to send, also after the guardian corrected it.
+	corrected := bornToday(16).Format(time.DateOnly)
+	g.do("PUT", "/player-accounts/"+p.me().ID+"/birth-date", obj{"birth_date": corrected}, 204, nil)
+	if s := p.signup(); s.BirthDate == nil || *s.BirthDate != corrected {
+		t.Fatalf("%+v", s)
+	}
+	g.do("PUT", "/player-accounts/"+p.me().ID+"/birth-date", obj{"birth_date": bornToday(15).Format(time.DateOnly)}, 204, nil)
 	id := p.addCard()
+	if s := p.signup(); s.BirthDate != nil {
+		t.Fatalf("the card holds it now: %+v", s)
+	}
 	p.refused("POST", "/players", ownCard(), 409, "card_exists")
 	g.refused("PUT", "/player-accounts/"+p.me().ID+"/birth-date", obj{"birth_date": bornToday(16).Format(time.DateOnly)}, 409, "card_exists")
 	at := "/players/" + id

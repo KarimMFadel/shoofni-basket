@@ -1916,6 +1916,8 @@ export interface components {
              * @example https://example.com/schemas/MySignUp.json
              */
             readonly $schema?: string;
+            /** @description Only while open without a card: send exactly this with the card. The guardian may have corrected it */
+            birth_date?: string;
             /** @description The guardian's phone can be corrected once */
             can_correct: boolean;
             /**
