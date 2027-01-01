@@ -251,8 +251,8 @@ const privacy: Part[] = [
           'If the consent is an older one, to a text that says coaches only: the card stays with coaches whose need fits, without the photo and clubs, until you agree to the new text.',
         ),
         t(
-          'إداري النادي، لو فيه دعوة لناديه: تفاصيل الدعوة، واسم اللاعب الأول وولد ولا بنت وسنه ومركزه وطوله وقيده ومحافظته. ورقم ولي الأمر، أو رقم اللاعب من ١٨ سنة، بس لو صاحب الرقم وافق يشاركه، وبيختفي بعد ميعاد التمرينة بيوم. لو النادي مالوش إداري هنا، المدرب اللي بعت الدعوة هو اللي بيشوف الرقم.',
-          "A club officer, if their club has an invitation: its details, and the player's first name, boy or girl, age, position, height, registration and governorate. The number of the guardian, or of a player of 18 or over, only if its owner agrees to share it, and it goes a day after the tryout. If the club has no officer here, the coach who sent the invitation sees the number instead.",
+          'إداري النادي، لو فيه دعوة لناديه: تفاصيل الدعوة، واسم اللاعب الأول وولد ولا بنت وسنه ومركزه وطوله وقيده ومحافظته. ورقم ولي الأمر، أو رقم اللاعب من ١٨ سنة، بس لو صاحب الرقم وافق يشاركه، وبيختفي بعد ميعاد التمرينة بيوم. لو النادي مالوش إداري هنا يقدر يشوف الرقم، المدرب اللي بعت الدعوة هو اللي بيشوفه.',
+          "A club officer, if their club has an invitation: its details, and the player's first name, boy or girl, age, position, height, registration and governorate. The number of the guardian, or of a player of 18 or over, only if its owner agrees to share it, and it goes a day after the tryout. If the club has no officer here who can see the number, the coach who sent the invitation sees it instead.",
         ),
         t(
           'المراجع عندنا: كل اللي فوق، وأرقام الموبايلات، وتاريخ الميلاد، والبلاغات، وبيوصله إشعار بكل دعوة وتفاصيلها. ولازم يدخل بخطوة تأمين تانية غير الكود.',
