@@ -287,7 +287,7 @@ test('a card and an account can be deleted', async ({ browser }) => {
   await expect(guardian.getByRole('heading', { name: 'كارت للمسح' })).toHaveCount(0);
   await guardian.goto('/account');
   await guardian.getByRole('button', { name: 'امسح حسابي' }).click();
-  await expect(guardian.getByRole('dialog')).toContainText('كروت اللاعيبة وفيديوهاتهم');
+  await expect(guardian.getByRole('dialog')).toContainText('كروت اللاعيبة وصورهم وفيديوهاتهم');
   await answer(guardian, 'امسح كل حاجة');
   await expect(guardian).toHaveURL('/login');
   expect((await guardian.request.get('/v1/me')).status()).toBe(401);

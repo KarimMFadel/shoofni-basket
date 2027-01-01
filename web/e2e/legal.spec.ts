@@ -156,17 +156,30 @@ for (const state of ['waiting', 'held', 'open', 'closed'])
         WHERE account_id = (SELECT id FROM users WHERE phone = '+2${own}')`);
     await player.goto('/delete-account');
     await erase(player).click();
-    const words = { waiting: 'اللينك اللي عند ولي أمرك هيقف', held: 'وولي أمرك هيعرف', open: 'وكارتك', closed: 'وكارتك' }[state]!;
+    const words = { waiting: 'اللينك اللي عند ولي أمرك هيقف', held: 'ولي أمرك هيعرف', open: 'ولي أمرك هيعرف', closed: 'ولي أمرك هيعرف' }[state]!;
     await expect(player.getByRole('dialog')).toContainText(words);
     await answer(player, 'امسح كل حاجة');
     await done(player);
     expect(left(own)).toBe('0');
   });
 
+test('an adult player is told about their own card, and about no guardian', async ({ browser }) => {
+  const page = await signIn(browser, adult(), '/players');
+  await page.route('**/v1/me', async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    const answer = await r.fetch();
+    await r.fulfill({ response: answer, json: { ...(await answer.json()), adult_player: true } });
+  });
+  await page.goto('/delete-account');
+  await erase(page).click();
+  await expect(page.getByRole('dialog')).toContainText('وكارتك وصورتك');
+  await expect(page.getByRole('dialog')).not.toContainText('ولي أمرك هيعرف');
+});
+
 test('a coach and an officer are told what ends with the account', async ({ browser }) => {
   for (const [phone, words] of [
     [coach2, 'الدعوات اللي بعتها'],
-    [officer, 'التمرينات الجاية'],
+    [officer, 'دعوات ناديك'],
   ] as const) {
     const page = await signIn(browser, phone, '/account');
     await page.goto('/delete-account');

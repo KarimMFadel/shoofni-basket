@@ -242,9 +242,12 @@ The privacy policy, the terms and a public page for deleting an account are on t
 `/delete-account`) and linked from the app. All three are drafts. Before they count:
 - `web/src/operator.ts` needs who runs the site, the contact, the hosting and messaging companies, how long backups, reports
   and the history are kept, that those companies protect the data as well, and the start date. The pages mark each gap, and call themselves drafts until there is a start date.
-- The policy promises to ask for consent again if a change touches what a guardian agreed to. An old yes stays valid in the code until
-  its own date, so that has to be built before a consent text changes.
+- The policy promises to ask for consent again if a change touches what somebody agreed to. The code does this only for who sees the card
+  (`consent_texts.everyone`). Any other change of a consent text needs its own rule for the old yeses.
+- The terms let the site use photos, videos and card details in marketing, as Karim asked, and say that this doesn't apply yet.
+  Before it does: terms accepted at sign-up, new consent texts that name marketing (today's say that only people with an account
+  see the card), a way to find and take down what was used when a yes is withdrawn, and a lawyer's answer for players under 18.
 - A server started with other times than the defaults above breaks what the policy says: change `operator.ts` too.
-- A lawyer reviews them, and writes the limits of responsibility, the law and court, and what happens at 18.
+- A lawyer reviews them, and writes the limits of responsibility, and the law and court.
 
 Before a store release: the terms accepted, and recorded, before the first upload.
