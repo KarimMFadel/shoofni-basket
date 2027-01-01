@@ -253,7 +253,7 @@ func (q *Queries) SavePhotoViews(ctx context.Context, arg SavePhotoViewsParams) 
 }
 
 const searchCards = `-- name: SearchCards :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
     (SELECT coalesce(sum(v.duration_ms), 0) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips_ms,
     is_family($1, p.guardian_id, p.player_user_id)::bool AS mine
 FROM players p
@@ -346,6 +346,7 @@ func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]Sea
 			&i.Player.ToldSoon18,
 			&i.Player.Told18,
 			&i.Player.WeightKg,
+			&i.Player.Clubs,
 			&i.Clips,
 			&i.ClipsMs,
 			&i.Mine,

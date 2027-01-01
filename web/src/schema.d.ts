@@ -1521,6 +1521,8 @@ export interface components {
             age: number;
             /** @enum {string} */
             category: "boys" | "girls";
+            /** @description As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it */
+            clubs?: components["schemas"]["PlayedFor"][] | null;
             /** @enum {string} */
             dominant_hand?: "right" | "left" | "both";
             /** @description Where they played, and in which seasons */
@@ -2570,6 +2572,20 @@ export interface components {
              */
             status: "in_review" | "approved" | "rejected";
         };
+        PlayedFor: {
+            achievements?: string;
+            /** Format: int32 */
+            from_year: number;
+            /** @description The club, without a branch or address */
+            name: string;
+            /** @description Team or age group */
+            team?: string;
+            /**
+             * Format: int32
+             * @description Left out means still there, which tells every viewer where the player trains
+             */
+            to_year?: number;
+        };
         Player: {
             /**
              * Format: uri
@@ -2586,6 +2602,8 @@ export interface components {
             birth_date: string;
             /** @enum {string} */
             category: "boys" | "girls";
+            /** @description As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it */
+            clubs?: components["schemas"]["PlayedFor"][] | null;
             consents: components["schemas"]["Consent"][] | null;
             /** @enum {string} */
             dominant_hand?: "right" | "left" | "both";
@@ -2688,6 +2706,8 @@ export interface components {
             birth_date: string;
             /** @enum {string} */
             category: "boys" | "girls";
+            /** @description As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it */
+            clubs?: components["schemas"]["PlayedFor"][] | null;
             /** @enum {string} */
             dominant_hand?: "right" | "left" | "both";
             /** @description Where they played, and in which seasons */
@@ -2735,6 +2755,8 @@ export interface components {
             birth_date: string;
             /** @enum {string} */
             category: "boys" | "girls";
+            /** @description As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it */
+            clubs?: components["schemas"]["PlayedFor"][] | null;
             consents: components["schemas"]["Consent"][] | null;
             /** @enum {string} */
             dominant_hand?: "right" | "left" | "both";
@@ -3187,6 +3209,8 @@ export interface components {
              * @description Their length together
              */
             clips_ms: number;
+            /** @description As the player says it, not checked by us */
+            clubs: components["schemas"]["PlayedFor"][] | null;
             /** @enum {string} */
             dominant_hand?: "right" | "left" | "both";
             experience: string;

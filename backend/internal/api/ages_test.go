@@ -49,7 +49,7 @@ func (w *world) born(player device, birth time.Time) {
 // showSelf is an adult's own way to a published card.
 func (d signedUp) showSelf(id string) {
 	d.w.t.Helper()
-	d.do("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 2, "language": "ar"}, 200, nil)
+	d.do("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 3, "language": "ar"}, 200, nil)
 	d.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	d.w.signIn(seed.Reviewer).do("POST", "/review/players/"+id, obj{"approve": true, "revision": d.w.revision(id)}, 204, nil)
 }
@@ -76,7 +76,7 @@ func TestAnAdultNeedsNoGuardian(t *testing.T) {
 	at := "/players/" + id
 	p.refused("PUT", at, with(card(), "birth_date", day(bornToday(21))), 403, "reviewer_only")
 	p.refused("PUT", at, with(card(), "birth_date", day(bornToday(15))), 403, "reviewer_only")
-	p.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 422, "wrong_consent")
+	p.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 422, "wrong_consent")
 	p.refused("POST", at+"/submit", nil, 409, "consent_needed")
 	p.do("POST", at+"/videos", obj{"size_bytes": 10, "duration_ms": 1000, "setting": "match"}, 200, nil)
 	p.showSelf(id)
@@ -338,8 +338,8 @@ func TestLooksUnder18(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	p.refused("POST", "/players/"+id+"/submit", nil, 409, "consent_needed")
-	p.refused("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 2, "language": "ar"}, 403, "guardian_only")
-	g.refused("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 2, "language": "ar"}, 422, "wrong_consent")
+	p.refused("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 3, "language": "ar"}, 403, "guardian_only")
+	g.refused("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 3, "language": "ar"}, 422, "wrong_consent")
 	w.publish(p.device, g, id)
 	if !sees(coach, coach.need("center", nil), id) {
 		t.Fatal("not shown with the guardian's yes")
@@ -460,7 +460,7 @@ func TestTurning18(t *testing.T) {
 			if told(g, "player_turned_18") != 1 || w.count("SELECT count(*) FROM invitations WHERE id = $1 AND state = 'cancelled'", i.ID) != 1 {
 				t.Fatal("the former guardian's part didn't end")
 			}
-			p.do("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 2, "language": "ar"}, 200, nil)
+			p.do("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 3, "language": "ar"}, 200, nil)
 			if !sees(coach, need, id) {
 				t.Fatal("not shown after both yeses")
 			}

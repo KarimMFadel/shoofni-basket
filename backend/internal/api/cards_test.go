@@ -188,7 +188,7 @@ func TestACardGoesAtOnce(t *testing.T) {
 	}
 	coach.do("GET", "/videos/"+video+"/link", nil, 200, nil)
 	coach.do("GET", "/cards/"+card, nil, 200, nil)
-	g.do("POST", "/players/"+card+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 200, nil)
+	g.do("POST", "/players/"+card+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 200, nil)
 	viewer.seesCard(card, video, true)
 	if shown(p.device) != "everyone" {
 		t.Fatal(shown(p.device))
@@ -317,7 +317,7 @@ func TestSearchingCards(t *testing.T) {
 		SELECT guardian_id, 'عدد' || n, birth_date, category, position, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, 'published'
 		FROM players, generate_series(1, 15) n WHERE first_name = 'سيف'`)
 	w.sql(`INSERT INTO consents (player_id, kind, version, granted_by, expires_at, language)
-		SELECT id, 'show_profile', 2, guardian_id, now() + interval '1 day', 'ar' FROM players WHERE first_name LIKE 'عدد%'`)
+		SELECT id, 'show_profile', 3, guardian_id, now() + interval '1 day', 'ar' FROM players WHERE first_name LIKE 'عدد%'`)
 	var first, second cardPage
 	viewer.do("GET", "/cards", nil, 200, &first)
 	viewer.do("GET", "/cards?before="+first.Next, nil, 200, &second)
@@ -387,5 +387,64 @@ func TestWithoutTheCheckOfAdults(t *testing.T) {
 		if err != nil || got != want {
 			t.Fatalf("check %t: %s %v", check, got, err)
 		}
+	}
+}
+
+func TestClubsPlayedFor(t *testing.T) {
+	w := newWorld(t)
+	p, g, card, _ := w.shownChild(1, stranger1)
+	viewer, coach, reviewer := w.signIn(seed.Adult), w.signIn(seed.Coach), w.signIn(seed.Reviewer)
+	need := coach.need("center", nil)
+	club := func(name string, from, to any) obj {
+		c := obj{"name": name, "from_year": from, "team": "تحت ١٤", "achievements": "بطولة المنطقة"}
+		if to != nil {
+			c["to_year"] = to
+		}
+		return c
+	}
+	change := func(clubs ...obj) obj { return with(ownCard(), "clubs", append([]obj{}, clubs...)) }
+	for _, bad := range []obj{club("نادي", 2024, 2023), club("نادي", 2099, nil), club("نادي", 2020, 2099), club("  ", 2020, nil)} {
+		p.refused("PUT", "/players/"+card, change(bad), 422, "bad_clubs")
+	}
+	many := make([]obj, 11)
+	for i := range many {
+		many[i] = club("نادي", 2020, nil)
+	}
+	p.refused("PUT", "/players/"+card, change(many...), 422, "invalid_request")
+	p.do("PUT", "/players/"+card, change(club("نادي سابق", 2020, 2023), club("نادي حالي", 2023, nil)), 200, nil)
+	viewer.refused("GET", "/cards/"+card, nil, 404, "not_found") // back to the reviewer
+	reviewer.do("POST", "/review/players/"+card, obj{"approve": true, "revision": w.revision(card)}, 204, nil)
+
+	var got struct {
+		Clubs []struct {
+			Name string
+			To   *int `json:"to_year"`
+		}
+	}
+	viewer.do("GET", "/cards/"+card, nil, 200, &got)
+	if len(got.Clubs) != 2 || *got.Clubs[0].To != 2023 || got.Clubs[1].To != nil {
+		t.Fatalf("%+v", got)
+	}
+	if strings.Contains(viewer.reads("/cards"), "نادي سابق") {
+		t.Fatal("not in the list")
+	}
+	if !strings.Contains(coach.reads("/needs/"+need+"/players"), "نادي سابق") {
+		t.Fatal("the coach should see it")
+	}
+	// Only a yes to the text that names them covers them, and an edit by an older app keeps them.
+	w.sql("UPDATE consents SET version = 2 WHERE player_id = $1", card)
+	viewer.refused("GET", "/cards/"+card, nil, 404, "not_found")
+	for _, path := range []string{"/needs/" + need + "/players", "/cards/" + card} {
+		if raw := coach.reads(path); !strings.Contains(raw, card) || strings.Contains(raw, "نادي سابق") {
+			t.Fatal(raw)
+		}
+	}
+	g.do("PUT", "/players/"+card, ownCard(), 200, nil)
+	if !strings.Contains(g.reads("/players/"+card), "نادي سابق") {
+		t.Fatal("lost")
+	}
+	g.do("PUT", "/players/"+card, change(), 200, nil)
+	if strings.Contains(g.reads("/players/"+card), "نادي سابق") {
+		t.Fatal("not emptied")
 	}
 }

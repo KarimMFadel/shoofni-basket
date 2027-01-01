@@ -230,6 +230,7 @@ type Player struct {
 	ToldSoon18       *time.Time
 	Told18           *time.Time
 	WeightKg         *int32
+	Clubs            []byte
 }
 
 type PlayerAccount struct {

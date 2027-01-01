@@ -45,8 +45,9 @@ type CardPage struct {
 // WholeCard is one card, opened.
 type WholeCard struct {
 	Card
-	Experience string     `json:"experience"`
-	Videos     []CardClip `json:"videos"`
+	Experience string      `json:"experience"`
+	Clubs      []PlayedFor `json:"clubs" doc:"As the player says it, not checked by us"`
+	Videos     []CardClip  `json:"videos"`
 	// Where a child is and when, so only for a coach whose need shows them.
 	Travel       string   `json:"travel,omitempty" doc:"Only for a coach with an open need that shows this player"`
 	TrainingDays []string `json:"training_days,omitempty" doc:"Only for a coach with an open need that shows this player"`
@@ -192,7 +193,7 @@ func (s *Server) openCard(ctx context.Context, me db.User, in *ByID) (*Out[Whole
 		if err != nil {
 			return err
 		}
-		card = WholeCard{Experience: p.Experience, Mine: how.AsFamily, Videos: []CardClip{}}
+		card = WholeCard{Experience: p.Experience, Mine: how.AsFamily, Videos: []CardClip{}, Clubs: []PlayedFor{}}
 		var ms int32
 		for _, row := range videos {
 			v := showVideo(row)
@@ -200,12 +201,12 @@ func (s *Server) openCard(ctx context.Context, me db.User, in *ByID) (*Out[Whole
 			card.Videos = append(card.Videos, CardClip{v.ID, v.DurationMs, v.Setting, v.Jersey, v.Moments})
 		}
 		card.Card = cardOf(p, int32(len(videos)), ms)
-		if how.AsViewer { // an older yes doesn't cover the photo
+		if how.AsViewer { // an older yes covers neither the photo nor the clubs
 			photos, err := s.cardPhotos(ctx, q, []uuid.UUID{p.ID})
 			if err != nil {
 				return err
 			}
-			card.Photo = photos[p.ID]
+			card.Photo, card.Clubs = photos[p.ID], playedFor(p)
 		}
 		if how.AsCoach {
 			card.Travel, card.TrainingDays = p.Travel, p.TrainingDays

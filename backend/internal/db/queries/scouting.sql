@@ -15,7 +15,7 @@ UPDATE needs SET closed_at = now() WHERE id = $1 AND coach_id = $2 AND closed_at
 SELECT sqlc.embed(p), r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
             AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club,
-    viewer_sees_player(n.coach_id, p.id, @adults_need_check)::bool AS shows_photo -- an older yes doesn't cover it
+    viewer_sees_player(n.coach_id, p.id, @adults_need_check)::bool AS current_yes -- an older one covers neither the photo nor the clubs
 FROM needs n
 -- The plain conditions are in need_shows_player too. Here they spare it most players.
 JOIN players p ON p.category = n.category AND n.position IN (p.position, p.second_position) AND p.status = 'published'

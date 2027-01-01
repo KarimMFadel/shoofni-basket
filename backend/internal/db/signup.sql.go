@@ -322,7 +322,7 @@ func (q *Queries) BirthOf(ctx context.Context, accountID uuid.UUID) (time.Time, 
 }
 
 const cardOfAccount = `-- name: CardOfAccount :one
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players WHERE player_user_id = $1::uuid FOR NO KEY UPDATE
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg, clubs FROM players WHERE player_user_id = $1::uuid FOR NO KEY UPDATE
 `
 
 func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Player, error) {
@@ -359,6 +359,7 @@ func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Playe
 		&i.ToldSoon18,
 		&i.Told18,
 		&i.WeightKg,
+		&i.Clubs,
 	)
 	return i, err
 }

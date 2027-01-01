@@ -1,8 +1,8 @@
 -- name: InsertPlayer :one
 INSERT INTO players (guardian_id, first_name, birth_date, category, position, second_position, height_cm,
     height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days,
-    strengths, improving, stats, source, player_user_id, guardian_called_at, weight_kg)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+    strengths, improving, stats, source, player_user_id, guardian_called_at, weight_kg, clubs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 RETURNING *;
 
 -- name: UpdatePlayer :one
@@ -11,7 +11,7 @@ RETURNING *;
 UPDATE players SET first_name = $2, birth_date = $3, category = $4, position = $5, second_position = $6,
     height_cm = $7, height_measured_on = $8, dominant_hand = $9, experience = $10, registration = $11,
     governorate = $12, travel = $13, training_days = $14, strengths = $15, improving = $16, stats = $17,
-    source = $18, weight_kg = $19, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END,
+    source = $18, weight_kg = $19, clubs = $20, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END,
     guardian_called_at = CASE WHEN (first_name, birth_date, category) = ($2, $3, $4) THEN guardian_called_at END,
     revision = revision + 1, updated_at = now()
 WHERE id = $1 RETURNING *;

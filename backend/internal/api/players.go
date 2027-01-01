@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 	_ "time/tzdata" // the small server image has no time zones
 	"uuid"
@@ -17,23 +19,33 @@ import (
 // PlayerCard is the player card from the coach's kit. Position and height must
 // always be answered; a null height means "not known".
 type PlayerCard struct {
-	FirstName         string   `json:"first_name" minLength:"1" maxLength:"40"`
-	Category          string   `json:"category" enum:"boys,girls"`
-	Position          string   `json:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
-	SecondPosition    *string  `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
-	HeightCm          *int32   `json:"height_cm" required:"true" nullable:"true" minimum:"100" maximum:"240" doc:"null means not known"`
-	HeightMeasuredOn  *string  `json:"height_measured_on,omitempty" format:"date"`
-	WeightKg          *int32   `json:"weight_kg,omitempty" minimum:"10" maximum:"250" doc:"As the player or the guardian says it"`
-	DominantHand      *string  `json:"dominant_hand,omitempty" enum:"right,left,both"`
-	Experience        string   `json:"experience" maxLength:"500" doc:"Where they played, and in which seasons"`
-	Registration      string   `json:"registration" enum:"free,registered,unsure" doc:"As the player says it, not checked with the federation"`
-	Governorate       string   `json:"governorate" minLength:"1" maxLength:"40"`
-	Travel            string   `json:"travel,omitempty" maxLength:"200" doc:"How far they can travel"`
-	TrainingDays      []string `json:"training_days,omitempty" maxItems:"7" uniqueItems:"true" enum:"sat,sun,mon,tue,wed,thu,fri"`
-	Strengths         []string `json:"strengths,omitempty" maxItems:"2" maxLength:"100"`
-	Improving         string   `json:"improving,omitempty" maxLength:"200"`
-	Stats             string   `json:"stats,omitempty" maxLength:"500" doc:"The number, its season and its source"`
-	InformationSource string   `json:"information_source" enum:"player,former_coach,match_video"`
+	FirstName         string      `json:"first_name" minLength:"1" maxLength:"40"`
+	Category          string      `json:"category" enum:"boys,girls"`
+	Position          string      `json:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
+	SecondPosition    *string     `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
+	HeightCm          *int32      `json:"height_cm" required:"true" nullable:"true" minimum:"100" maximum:"240" doc:"null means not known"`
+	HeightMeasuredOn  *string     `json:"height_measured_on,omitempty" format:"date"`
+	WeightKg          *int32      `json:"weight_kg,omitempty" minimum:"10" maximum:"250" doc:"As the player or the guardian says it"`
+	DominantHand      *string     `json:"dominant_hand,omitempty" enum:"right,left,both"`
+	Experience        string      `json:"experience" maxLength:"500" doc:"Where they played, and in which seasons"`
+	Clubs             []PlayedFor `json:"clubs,omitempty" maxItems:"10" doc:"As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it"`
+	Registration      string      `json:"registration" enum:"free,registered,unsure" doc:"As the player says it, not checked with the federation"`
+	Governorate       string      `json:"governorate" minLength:"1" maxLength:"40"`
+	Travel            string      `json:"travel,omitempty" maxLength:"200" doc:"How far they can travel"`
+	TrainingDays      []string    `json:"training_days,omitempty" maxItems:"7" uniqueItems:"true" enum:"sat,sun,mon,tue,wed,thu,fri"`
+	Strengths         []string    `json:"strengths,omitempty" maxItems:"2" maxLength:"100"`
+	Improving         string      `json:"improving,omitempty" maxLength:"200"`
+	Stats             string      `json:"stats,omitempty" maxLength:"500" doc:"The number, its season and its source"`
+	InformationSource string      `json:"information_source" enum:"player,former_coach,match_video"`
+}
+
+// PlayedFor is one line of a player's history.
+type PlayedFor struct {
+	Name         string `json:"name" minLength:"1" maxLength:"60" doc:"The club, without a branch or address"`
+	FromYear     int32  `json:"from_year" minimum:"1950" maximum:"2100"`
+	ToYear       *int32 `json:"to_year,omitempty" minimum:"1950" maximum:"2100" doc:"Left out means still there, which tells every viewer where the player trains"`
+	Team         string `json:"team,omitempty" maxLength:"60" doc:"Team or age group"`
+	Achievements string `json:"achievements,omitempty" maxLength:"200"`
 }
 
 type PlayerInput struct {
@@ -145,6 +157,12 @@ func checkPlayer(in PlayerInput) (d playerDates, err error) {
 	if d.birth, err = parseDate(in.BirthDate); err != nil {
 		return d, err
 	}
+	year := int32(time.Now().In(egypt).Year())
+	for _, c := range in.Clubs {
+		if strings.TrimSpace(c.Name) == "" || c.FromYear > year || c.ToYear != nil && (*c.ToYear > year || *c.ToYear < c.FromYear) {
+			return d, invalid("bad_clubs", "each club has a name, and years in order that aren't in the future")
+		}
+	}
 	d.measured, err = parseOptionalDate(in.HeightMeasuredOn)
 	return d, err
 }
@@ -219,11 +237,15 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 				return conflict("approval_held", "a reviewer looks at your approval first")
 			}
 		}
+		clubs, err := json.Marshal(each(b.Clubs, func(c PlayedFor) PlayedFor { return c }))
+		if err != nil {
+			return err
+		}
 		p, err = q.InsertPlayer(ctx, db.InsertPlayerParams{
 			GuardianID: answers, PlayerUserID: account, GuardianCalledAt: called, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
-			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg,
+			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg, Clubs: clubs,
 		})
 		if err != nil {
 			return err
@@ -297,11 +319,17 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 				return err
 			}
 		}
+		clubs := before.Clubs
+		if b.Clubs != nil { // apps of before the list don't send it
+			if clubs, err = json.Marshal(b.Clubs); err != nil {
+				return err
+			}
+		}
 		p, err = q.UpdatePlayer(ctx, db.UpdatePlayerParams{
 			ID: in.ID, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
-			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg,
+			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg, Clubs: clubs,
 		})
 		return err
 	})
@@ -370,8 +398,15 @@ func showConsent(c db.Consent) Consent {
 	return Consent{c.Kind, c.Version, c.Language, c.GrantedAt, c.ExpiresAt, c.WithdrawnAt}
 }
 
+func playedFor(p db.Player) []PlayedFor {
+	clubs := []PlayedFor{}
+	_ = json.Unmarshal(p.Clubs, &clubs) // written only by createPlayer and changePlayer
+	return clubs
+}
+
 func showCard(p db.Player) PlayerCard {
 	return PlayerCard{
+		Clubs:     playedFor(p),
 		FirstName: p.FirstName, Category: p.Category, Position: p.Position, SecondPosition: p.SecondPosition,
 		HeightCm: p.HeightCm, HeightMeasuredOn: showDate(p.HeightMeasuredOn), WeightKg: p.WeightKg, DominantHand: p.DominantHand, Experience: p.Experience,
 		Registration: p.Registration, Governorate: p.Governorate, Travel: p.Travel, TrainingDays: p.TrainingDays,

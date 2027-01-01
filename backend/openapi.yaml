@@ -299,6 +299,14 @@ components:
             - boys
             - girls
           type: string
+        clubs:
+          description: As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it
+          items:
+            $ref: "#/components/schemas/PlayedFor"
+          maxItems: 10
+          type:
+            - array
+            - "null"
         dominant_hand:
           enum:
             - right
@@ -2367,6 +2375,36 @@ components:
         - id
         - status
       type: object
+    PlayedFor:
+      additionalProperties: false
+      properties:
+        achievements:
+          maxLength: 200
+          type: string
+        from_year:
+          format: int32
+          maximum: 2100
+          minimum: 1950
+          type: integer
+        name:
+          description: The club, without a branch or address
+          maxLength: 60
+          minLength: 1
+          type: string
+        team:
+          description: Team or age group
+          maxLength: 60
+          type: string
+        to_year:
+          description: Left out means still there, which tells every viewer where the player trains
+          format: int32
+          maximum: 2100
+          minimum: 1950
+          type: integer
+      required:
+        - name
+        - from_year
+      type: object
     Player:
       additionalProperties: false
       properties:
@@ -2389,6 +2427,14 @@ components:
             - boys
             - girls
           type: string
+        clubs:
+          description: As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it
+          items:
+            $ref: "#/components/schemas/PlayedFor"
+          maxItems: 10
+          type:
+            - array
+            - "null"
         consents:
           items:
             $ref: "#/components/schemas/Consent"
@@ -2632,6 +2678,14 @@ components:
             - boys
             - girls
           type: string
+        clubs:
+          description: As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it
+          items:
+            $ref: "#/components/schemas/PlayedFor"
+          maxItems: 10
+          type:
+            - array
+            - "null"
         dominant_hand:
           enum:
             - right
@@ -2757,6 +2811,14 @@ components:
             - boys
             - girls
           type: string
+        clubs:
+          description: As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it
+          items:
+            $ref: "#/components/schemas/PlayedFor"
+          maxItems: 10
+          type:
+            - array
+            - "null"
         consents:
           items:
             $ref: "#/components/schemas/Consent"
@@ -3668,6 +3730,13 @@ components:
           description: Their length together
           format: int32
           type: integer
+        clubs:
+          description: As the player says it, not checked by us
+          items:
+            $ref: "#/components/schemas/PlayedFor"
+          type:
+            - array
+            - "null"
         dominant_hand:
           enum:
             - right
@@ -3750,6 +3819,7 @@ components:
           type: integer
       required:
         - experience
+        - clubs
         - videos
         - mine
         - id

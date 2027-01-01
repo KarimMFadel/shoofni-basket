@@ -154,7 +154,7 @@ func (s *Server) listCandidates(ctx context.Context, me db.User, in *ByID) (*Out
 	}
 	var withPhoto []uuid.UUID
 	for _, r := range rows {
-		if r.ShowsPhoto {
+		if r.CurrentYes {
 			withPhoto = append(withPhoto, r.Player.ID)
 		}
 	}
@@ -173,6 +173,9 @@ func (s *Server) listCandidates(ctx context.Context, me db.User, in *ByID) (*Out
 		c := Candidate{
 			ID: r.Player.ID, Age: ageToday(r.Player.BirthDate), PlayerCard: showCard(r.Player),
 			MayAskPreviousClub: r.MayAskPreviousClub, Synthetic: r.Player.Synthetic, Adult: isAdult(r.Player), Photo: photos[r.Player.ID], Videos: byPlayer[r.Player.ID],
+		}
+		if !r.CurrentYes {
+			c.Clubs = []PlayedFor{}
 		}
 		if c.Videos == nil {
 			c.Videos = []Video{}

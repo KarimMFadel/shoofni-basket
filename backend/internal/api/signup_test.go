@@ -137,7 +137,7 @@ func (d device) addCard() (id string) {
 // publish does all that is left after the player's card: the second yes, a call, the review.
 func (w *world) publish(player, guardian device, id string) {
 	w.t.Helper()
-	guardian.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 200, nil)
+	guardian.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 200, nil)
 	player.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	reviewer := w.signIn(seed.Reviewer)
 	reviewer.do("POST", "/review/players/"+id+"/guardian-called", obj{"revision": w.count("SELECT revision FROM players WHERE id = $1", id)}, 204, nil)
@@ -238,7 +238,7 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 	}
 	hidden("before the second yes")
 	p.refused("POST", "/players/"+id+"/submit", nil, 409, "consent_needed")
-	g.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 200, nil)
+	g.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 200, nil)
 	p.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	reviewer := w.signIn(seed.Reviewer)
 	var queue struct {
@@ -511,7 +511,7 @@ func TestWhatOnlyTheGuardianMayDo(t *testing.T) {
 	at := "/players/" + id
 	older := with(ownCard(), "birth_date", bornToday(16).Format(time.DateOnly))
 	p.refused("PUT", at, older, 403, "guardian_only")
-	p.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 403, "guardian_only")
+	p.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 403, "guardian_only")
 	p.refused("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 2, "language": "ar"}, 404, "not_found")
 	p.refused("DELETE", "/player-accounts/"+p.me().ID, nil, 404, "not_found")
 

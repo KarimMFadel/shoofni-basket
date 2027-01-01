@@ -163,7 +163,7 @@ func TestAHeldApprovalOpensNoWayRound(t *testing.T) {
 	r := w.signUp(3, stranger2)
 	h := r.approve(nil)
 	id := h.addCard()
-	h.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 200, nil)
+	h.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 200, nil)
 	h.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 204, nil)
 	if !sees(coach, coach.need("center", nil), id) {
@@ -230,6 +230,8 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	w.born(grown.device, bornToday(18))
 	back.addCardAt(20)
 	w.signIn(seed.Reviewer).do("POST", "/review/people/"+back.me().ID+"/needs-guardian", obj{"birth_date": bornToday(15).Format(time.DateOnly), "note": "x"}, 204, nil)
+	w.sql(part(t, "00016_clubs", "down"))
+	w.sql(part(t, "00015_photos", "down"))
 	w.sql(part(t, "00014_who_sees_cards", "down"))
 	w.sql(part(t, "00014_who_sees_cards", "up")) // the texts and the yeses to them are still there
 	w.sql(part(t, "00014_who_sees_cards", "down"))
@@ -281,6 +283,8 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	w.sql(part(t, "00012_reports_by_phone", "up"))
 	w.sql(part(t, "00013_all_ages", "up"))
 	w.sql(part(t, "00014_who_sees_cards", "up"))
+	w.sql(part(t, "00015_photos", "up"))
+	w.sql(part(t, "00016_clubs", "up"))
 	for _, p := range []signedUp{waiting, held, open} {
 		p.refused("GET", "/me", nil, 401, "signed_out")
 	}
@@ -366,7 +370,7 @@ func TestACallIsAboutOnePlayer(t *testing.T) {
 	q.approve(nil)
 	w.publish(p.device, g, p.addCard())
 	id := q.addCard()
-	g.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 200, nil)
+	g.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 200, nil)
 	q.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	if w.called(id) {
 		t.Fatal("a call about another player")
@@ -665,7 +669,7 @@ func TestAnOlderProgramDoesNotStart(t *testing.T) {
 
 func (d device) submit(id string) {
 	d.w.t.Helper()
-	d.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 200, nil)
+	d.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 200, nil)
 	d.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 }
 
@@ -867,6 +871,8 @@ func TestSameDeviceNoLongerHolds(t *testing.T) {
 	p, q := w.signUp(1, stranger1), w.signUp(2, stranger2)
 	g := p.approve(nil)
 	q.approve(nil)
+	w.sql(part(t, "00016_clubs", "down"))
+	w.sql(part(t, "00015_photos", "down"))
 	w.sql(part(t, "00014_who_sees_cards", "down"))
 	w.sql(part(t, "00013_all_ages", "down"))
 	w.sql("UPDATE player_accounts SET held = '{same_device}' WHERE id = (SELECT id FROM users WHERE phone = $1)", p.phone)
@@ -874,6 +880,8 @@ func TestSameDeviceNoLongerHolds(t *testing.T) {
 	w.sql("DELETE FROM notifications")
 	w.sql(part(t, "00013_all_ages", "up"))
 	w.sql(part(t, "00014_who_sees_cards", "up"))
+	w.sql(part(t, "00015_photos", "up"))
+	w.sql(part(t, "00016_clubs", "up"))
 	if p.signup().State != "open" || q.signup().State != "held" {
 		t.Fatalf("%+v %+v", p.signup(), q.signup())
 	}
