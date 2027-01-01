@@ -11,7 +11,7 @@
     "build": "vite build",
     "check": "tsc",
     "test": "vitest run",
-    "e2e": "playwright test",
+    "e2e": "e2e/all.sh",
     "api": "npx --yes -p openapi-typescript@7.13.0 -p typescript@5 openapi-typescript ../backend/openapi.yaml -o src/schema.d.ts"
   },
   "dependencies": {

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { coach, forgetCodes, guardian1, look, signIn } from './helpers';
+import { readFileSync } from 'node:fs';
+import { clip, coach, forgetCodes, guardian1, look, signIn } from './helpers';
 
-test.beforeAll(forgetCodes);
+test.beforeEach(forgetCodes);
 
 test('a visitor has to sign in before any card', async ({ page }) => {
   await page.goto('/cards?category=boys');
@@ -116,4 +117,52 @@ test('the front page opens for a newcomer while the server is unwell', async ({ 
   await page.getByRole('link', { name: 'أنا لاعب: افتح حساب' }).click();
   await expect(page).toHaveURL('/signup');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
+test('coming back from a card finds the same search, with what was added to it', async ({ browser }) => {
+  const page = await signIn(browser, coach, '/cards');
+  // The made-up players fit one page, so the second one is made here.
+  await page.route(/\/v1\/cards\?/, async (route) => {
+    const res = await route.fetch({ url: route.request().url().replace(/&?before=[^&]*/, '') }),
+      all = await res.json(),
+      more = route.request().url().includes('before=');
+    const cards = more ? all.cards.map((c: { id: string }) => ({ ...c, id: c.id.replace(/^./, 'f'), first_name: 'من الصفحة التانية' })) : all.cards;
+    await route.fulfill({ response: res, json: more ? { ...all, cards, next: undefined } : { ...all, next: all.cards.at(-1).id } });
+  });
+  await page.goto('/cards?category=boys&min_age=abc&position=nothing');
+  const rows = page.getByRole('list', { name: 'النتايج' }).getByRole('listitem');
+  await expect(rows.first()).toBeVisible();
+  const one = await rows.count();
+  await page.getByRole('button', { name: 'هات كمان' }).click();
+  await expect(rows).toHaveCount(one * 2);
+  await rows.first().getByRole('link').click();
+  await expect(page).toHaveURL(/\/cards\/[^/?]+$/);
+  await page.getByRole('link', { name: 'رجوع' }).first().click();
+  await expect(page).toHaveURL(/\/cards\?category=boys/);
+  await expect(rows).toHaveCount(one * 2);
+  // On a wide screen the keyboard follows the choice.
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await rows.nth(1).getByRole('link').click();
+  await expect(page.locator('.beside h2')).toBeFocused();
+  await expect(rows.nth(1).getByRole('link')).toHaveAttribute('aria-current', 'true');
+});
+
+test('a clip that fails at once is asked for again, and never starts by itself', async ({ browser }) => {
+  const page = await signIn(browser, coach, '/cards'),
+    body = readFileSync(clip('small', 3, '320x180'));
+  await page.route(/\/v1\/cards\/[^/?]+$/, async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), videos: [{ id: 'v', duration_ms: 3000, setting: 'training', moments: [] }] } });
+  });
+  let asked = 0;
+  await page.route('**/clip.mp4', (route) => (asked++ ? route.fulfill({ contentType: 'video/mp4', body }) : route.fulfill({ status: 503 })));
+  await page.route(/\/v1\/videos\/v\/link/, (route) => route.fulfill({ json: { url: '/clip.mp4', expires_at: new Date(Date.now() + 300_000).toISOString() } }));
+  await page.getByRole('list', { name: 'النتايج' }).getByRole('link').first().click();
+  const state = () => page.locator('video').evaluate((v: HTMLVideoElement) => [v.readyState > 0, v.paused]);
+  await expect.poll(state).toEqual([true, true]);
+  expect(asked).toBeGreaterThan(1);
+  await page.waitForTimeout(500);
+  expect(await state()).toEqual([true, true]);
+  await page.getByRole('button', { name: 'شغّل الفيديو' }).click();
+  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2);
 });

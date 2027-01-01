@@ -33,9 +33,14 @@ export function Watch({ video }: { video: Pick<Video, 'id' | 'duration_ms' | 'se
     from.current.at = player.current?.currentTime || from.current.at;
     from.current.playing = playing;
   }
+  /** Two links signed in the same second are the same text, which would load nothing again. So the old one goes first. */
+  function again() {
+    setLink(undefined);
+    setTurn((n) => n + 1);
+  }
   function broke() {
-    mark(true);
-    if (from.current.breaks++ < 3) setTurn((n) => n + 1);
+    mark(started); // Never by itself, before the person has pressed play.
+    if (from.current.breaks++ < 3) again();
     else setProblem(t('الفيديو مش راضي يشتغل', "The video won't play"));
   }
   function start() {
@@ -59,7 +64,7 @@ export function Watch({ video }: { video: Pick<Video, 'id' | 'duration_ms' | 'se
             className="btn"
             onClick={() => {
               from.current.breaks = 0;
-              setTurn((n) => n + 1);
+              again();
             }}
           >
             {t('جرّب تاني', 'Try again')}

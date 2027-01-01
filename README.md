@@ -81,6 +81,8 @@ and open http://localhost:8080.
 whole journey in Chrome, with a real backend and a fresh database of made-up
 people: it needs the backend's services, `psql` or Docker, FFmpeg and Google Chrome.
 With `SHOTS=folder` it also saves pictures of the screens.
+Each file of tests runs with a database of its own, three files at a time (`JOBS=3`).
+`npm run e2e -- cards` runs one file.
 
 ## What works
 
