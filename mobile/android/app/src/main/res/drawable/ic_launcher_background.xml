@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Orange at the top right, red at the bottom left, like the main button. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:type="linear" android:angle="45" android:startColor="#EC3A26" android:endColor="#FF7315"/>
+</shape>

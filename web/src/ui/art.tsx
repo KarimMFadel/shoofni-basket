@@ -1,0 +1,89 @@
+import { useId } from 'react';
+import { t } from '../lang';
+import boy from '../art/player-boy.svg';
+import girl from '../art/player-girl.svg';
+import type { Player } from '../api';
+import { digits } from '../format';
+import { positions } from '../words';
+
+/** One drawing for every boy and one for every girl. It never guesses at a real child's looks. */
+export const Face = ({ of }: { of: Player['category'] }) => (
+  <div className="face">
+    <img src={of === 'girls' ? girl : boy} alt="" />
+  </div>
+);
+
+type Position = Player['position'];
+/** Where each position stands on the half court below, as in the app, and its usual number. The court never turns with the language. */
+const spots: Record<Position, [x: number, y: number, number: number]> = {
+  point_guard: [150, 208, 1],
+  shooting_guard: [248, 158, 2],
+  small_forward: [52, 158, 3],
+  power_forward: [208, 78, 4],
+  center: [94, 58, 5],
+};
+
+function Floor({ at }: { at?: Position }) {
+  const [x, y, number] = at ? spots[at] : [0, 0, 0];
+  return (
+    <svg
+      className="court"
+      viewBox="0 0 300 250"
+      {...(at ? { role: 'img', 'aria-label': t(`المكان في الملعب: ${positions[at]}`, `Place on the court: ${positions[at]}`) } : { 'aria-hidden': true })}
+    >
+      <rect className="floor" width="300" height="250" rx="10" />
+      <rect className="key" x="101" y="1" width="98" height="115" />
+      <path
+        className="line"
+        d="M1,1H299V249H1ZM101,1V116H199V1M150,80a36,36 0 1 0 0,72a36,36 0 1 0 0,-72M18,1V52A134,134 0 0 0 282,52V1M132,22H168M150,24a7,7 0 1 0 0,14a7,7 0 1 0 0,-14M112,249A38,38 0 0 1 188,249"
+      />
+      {at && (
+        <>
+          <circle className="halo" cx={x} cy={y} r="36" />
+          <circle className="dot" cx={x} cy={y} r="22" />
+          <text x={x} y={y + 10} textAnchor="middle" fontSize="30">
+            {digits(number)}
+          </text>
+        </>
+      )}
+    </svg>
+  );
+}
+
+export const Court = ({ at }: { at?: Position }) => <Floor at={at} />;
+
+interface CourtPickProps {
+  label: string;
+  value: Position | undefined;
+  onChange: (value: Position) => void;
+  error?: string | false;
+}
+
+/** The five positions, chosen by where the player stands. */
+export function CourtPick({ label, value, onChange, error }: CourtPickProps) {
+  const id = useId();
+  return (
+    <fieldset className="pick" aria-describedby={error ? `${id}-hint` : undefined} aria-invalid={error ? true : undefined}>
+      <legend>{label}</legend>
+      <p className="quiet">{t('دوس على المكان في الملعب', 'Press the place on the court')}</p>
+      {error && (
+        <p id={`${id}-hint`} className="problem">
+          {error}
+        </p>
+      )}
+      <div className="spots">
+        <Floor />
+        {(Object.keys(spots) as Position[]).map((key) => {
+          const [x, y, number] = spots[key];
+          return (
+            <label key={key} style={{ left: `${x / 3}%`, top: `${y / 2.5}%` }}>
+              <input type="radio" name={id} checked={value === key} onChange={() => onChange(key)} />
+              <i aria-hidden="true">{digits(number)}</i>
+              <span>{positions[key]}</span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}

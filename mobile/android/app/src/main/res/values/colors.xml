@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="court">#17408B</color>
+    <!-- The first moment, before Flutter draws. The same as Look.page. -->
+    <color name="page">#FAF7F4</color>
+</resources>

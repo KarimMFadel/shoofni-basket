@@ -1,0 +1,182 @@
+-- name: InsertNeed :one
+INSERT INTO needs (coach_id, club_id, category, position, min_age, max_age, min_height_cm, note, reply_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *;
+
+-- name: NeedsOfCoach :many
+SELECT * FROM needs WHERE coach_id = $1 ORDER BY id DESC;
+
+-- name: NeedOfCoach :one
+SELECT * FROM needs WHERE id = $1 AND coach_id = $2;
+
+-- name: CloseNeed :execrows
+UPDATE needs SET closed_at = now() WHERE id = $1 AND coach_id = $2 AND closed_at IS NULL;
+
+-- name: PlayersForNeed :many
+SELECT sqlc.embed(p), r.decision, r.note AS response_note, r.updated_at AS responded_at,
+    EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
+            AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club
+FROM needs n
+-- The plain conditions are in need_shows_player too. Here they spare it most players.
+JOIN players p ON p.category = n.category AND n.position IN (p.position, p.second_position) AND p.status = 'published'
+    AND need_shows_player(n.id, p.id)
+LEFT JOIN responses r ON r.need_id = n.id AND r.player_id = p.id
+WHERE n.id = $1 ORDER BY p.id LIMIT 200;
+
+-- name: NeedShowsPlayer :one
+SELECT need_shows_player(@need_id, @player_id)::bool;
+
+-- name: SaveResponse :one
+INSERT INTO responses (need_id, player_id, decision, note) VALUES ($1, $2, $3, $4)
+ON CONFLICT (need_id, player_id) DO UPDATE SET decision = excluded.decision, note = excluded.note, updated_at = now()
+RETURNING *;
+
+-- name: MarkTrial :exec
+-- Inviting means "trial". It keeps the coach's note.
+INSERT INTO responses (need_id, player_id, decision) VALUES ($1, $2, 'trial')
+ON CONFLICT (need_id, player_id) DO UPDATE SET decision = 'trial', updated_at = now();
+
+-- name: InsertInvitation :one
+INSERT INTO invitations (need_id, player_id, coach_id, club_id, starts_at, venue, handover, cost_note)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
+
+-- name: Invitation :one
+SELECT * FROM invitations WHERE id = $1;
+
+-- name: LockInvitation :one
+-- Lock its player first.
+SELECT * FROM invitations WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: ChangeInvitation :one
+-- New details void every earlier yes.
+UPDATE invitations SET starts_at = $2, venue = $3, handover = $4, cost_note = $5,
+    revision = revision + 1, state = 'awaiting_club', club_decided_by = NULL, club_decided_at = NULL,
+    guardian_decided_at = NULL, share_phone = false, updated_at = now()
+WHERE id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND starts_at > now() AND over_at IS NULL RETURNING *;
+
+-- name: ClubDecides :execrows
+UPDATE invitations SET state = CASE WHEN @approve::bool THEN 'awaiting_guardian' ELSE 'club_declined' END,
+    club_decided_by = @officer_id::uuid, club_decided_at = now(), deciders = array_append(array_remove(deciders, @officer_id::uuid), @officer_id::uuid),
+    shown_to_guardian = shown_to_guardian OR @approve::bool, end_reason = @reason,
+    ended_by = CASE WHEN @approve::bool THEN '' ELSE 'officer' END, updated_at = now()
+WHERE id = @id AND revision = @revision AND state = 'awaiting_club' AND starts_at > now();
+
+-- name: GuardianDecides :execrows
+UPDATE invitations SET state = CASE WHEN @accept::bool THEN 'accepted' ELSE 'guardian_declined' END,
+    guardian_decided_at = now(), share_phone = @share_phone, end_reason = @reason,
+    ended_by = CASE WHEN @accept::bool THEN '' ELSE 'guardian' END, updated_at = now()
+WHERE id = @id AND revision = @revision AND state = 'awaiting_guardian' AND starts_at > now();
+
+-- name: CancelInvitation :execrows
+UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = @reason, ended_by = @ended_by, updated_at = now()
+WHERE id = @id AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL;
+
+-- name: FamilyAgrees :one
+SELECT family_agrees(@player_id, @coach_id, @club_id)::bool;
+
+-- name: InvitationProblem :one
+SELECT coalesce(invitation_problem(@id), '')::text;
+
+-- name: LockPlayersToRecheck :many
+-- Players are always locked before their invitations, and in one order, so two changes
+-- can't each wait for the other.
+SELECT p.id FROM players p
+WHERE p.id IN (SELECT i.player_id FROM invitations i
+               WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.over_at IS NULL
+                 AND i.player_id = coalesce(sqlc.narg('player_id')::uuid, i.player_id)
+                 AND invitation_problem(i.id) IS NOT NULL)
+ORDER BY p.id FOR NO KEY UPDATE;
+
+-- name: InvitationsToRecheck :many
+SELECT sqlc.embed(i), invitation_problem(i.id)::text AS problem FROM invitations i
+WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.over_at IS NULL
+  AND i.player_id = ANY(@player_ids::uuid[]) AND invitation_problem(i.id) IS NOT NULL
+ORDER BY i.id FOR NO KEY UPDATE OF i;
+
+-- name: LiveInvitationsOfPlayer :many
+SELECT * FROM invitations
+WHERE player_id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
+ORDER BY id FOR NO KEY UPDATE;
+
+-- name: EndPastInvitations :exec
+-- An accepted one keeps the shared phone for a day after the start, in case someone is late.
+UPDATE invitations SET over_at = now(), share_phone = false
+WHERE state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
+  AND starts_at < now() - CASE WHEN state = 'accepted' THEN interval '1 day' ELSE interval '0' END;
+
+-- name: EndPastInvitation :exec
+-- A new invitation for the same need ends the one whose time has passed.
+UPDATE invitations SET over_at = now(), share_phone = false
+WHERE need_id = $1 AND player_id = $2 AND starts_at < now() AND over_at IS NULL
+  AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted');
+
+-- name: ForgetGuardiansWords :exec
+-- What the former guardian wrote about an invitation isn't for the player who is 18 now.
+UPDATE invitations SET end_reason = '' WHERE player_id = $1 AND ended_by = 'guardian' AND end_reason <> '';
+
+-- name: InvitationsOfPerson :many
+-- For the reviewer: whichever side the person is on.
+SELECT sqlc.embed(i), p.first_name, c.name AS club_name, coach.name AS coach_name
+FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
+WHERE @person::uuid IN (i.coach_id, i.club_decided_by, p.guardian_id, p.player_user_id)
+ORDER BY i.id DESC LIMIT 100;
+
+-- name: InvitationsFor :many
+-- Everything the invitation screen needs, for whichever side the user is on.
+-- Officers only see invitations of clubs they can act for right now, and never one of a
+-- family that blocked them, also if they were blocked as a coach.
+-- The family only sees what the club has confirmed. The club's side sees the player while
+-- the family agrees and the invitation is live. After it ended, a card that went back to
+-- review is hidden from them too, as in the coach's list.
+SELECT sqlc.embed(i), (is_family(@viewer, p.guardian_id, p.player_user_id) OR family_agrees(p.id, i.coach_id, i.club_id)
+        AND (p.status = 'published' OR i.over_at IS NULL AND i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted')))::bool AS shows_player,
+    p.first_name, p.category, p.guardian_id, p.position, p.height_cm, p.registration, p.governorate,
+    date_part('year', age((now() AT TIME ZONE 'Africa/Cairo')::date, p.birth_date))::int AS player_age,
+    c.name AS club_name, c.official_phone, coach.name AS coach_name,
+    coalesce(o.name, '')::text AS officer_name,
+    coalesce((SELECT m.title FROM mandates m WHERE m.user_id = i.club_decided_by AND m.club_id = i.club_id AND m.kind = 'officer'
+              ORDER BY m.id DESC LIMIT 1), '')::text AS officer_title,
+    coalesce(g.phone, '')::text AS guardian_phone,
+    (p.guardian_id = @viewer AND is_family(@viewer, p.guardian_id, p.player_user_id))::bool AS as_guardian,
+    is_family(@viewer, p.guardian_id, p.player_user_id)::bool AS as_family,
+    (i.coach_id = @viewer AND has_mandate(i.coach_id, i.club_id, 'coach'))::bool AS as_coach,
+    (has_mandate(@viewer, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, @viewer, NULL))::bool AS as_officer
+FROM invitations i
+JOIN players p ON p.id = i.player_id
+JOIN users g ON g.id = p.guardian_id
+JOIN clubs c ON c.id = i.club_id
+JOIN users coach ON coach.id = i.coach_id
+LEFT JOIN users o ON o.id = i.club_decided_by
+WHERE (sqlc.narg('id')::uuid IS NULL OR i.id = sqlc.narg('id'))
+  AND ((@viewer IN (p.guardian_id, p.player_user_id) AND i.shown_to_guardian AND is_family(@viewer, p.guardian_id, p.player_user_id))
+    OR (i.coach_id = @viewer AND has_mandate(i.coach_id, i.club_id, 'coach'))
+    OR (has_mandate(@viewer, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, @viewer, NULL) AND i.starts_at > now() - interval '7 days'))
+ORDER BY i.id DESC LIMIT 200;
+
+-- name: RemindCoaches :exec
+-- Once for each need, when a third of the reply time is left and a card still has no answer.
+WITH due AS (
+    UPDATE needs n SET reminded_at = now()
+    WHERE n.closed_at IS NULL AND n.reminded_at IS NULL
+      AND now() BETWEEN n.reply_by - (n.reply_by - n.created_at) / 3 AND n.reply_by
+      AND EXISTS (SELECT 1 FROM players p WHERE p.category = n.category AND n.position IN (p.position, p.second_position)
+                  AND p.status = 'published' AND need_shows_player(n.id, p.id)
+                  AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))
+    RETURNING n.id, n.coach_id)
+INSERT INTO notifications (user_id, kind, need_id) SELECT coach_id, 'answers_due', id FROM due;
+
+-- name: TrialNumbers :many
+-- Whether coaches answer, and in time. A changed answer keeps the time of the first one.
+SELECT sqlc.embed(n), u.name AS coach_name, c.name AS club_name,
+    (SELECT count(*) FROM players p WHERE n.closed_at IS NULL AND p.category = n.category
+        AND n.position IN (p.position, p.second_position) AND p.status = 'published' AND need_shows_player(n.id, p.id)
+        AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))::int AS waiting,
+    count(r.need_id)::int AS answered,
+    (count(*) FILTER (WHERE r.created_at <= n.reply_by))::int AS in_time,
+    (count(*) FILTER (WHERE r.decision = 'trial'))::int AS trial,
+    (count(*) FILTER (WHERE r.decision = 'question'))::int AS question,
+    (count(*) FILTER (WHERE r.decision = 'save'))::int AS save,
+    (count(*) FILTER (WHERE r.decision = 'decline'))::int AS decline
+FROM needs n JOIN users u ON u.id = n.coach_id JOIN clubs c ON c.id = n.club_id
+LEFT JOIN responses r ON r.need_id = n.id
+WHERE n.id IN (SELECT latest.id FROM needs latest ORDER BY latest.id DESC LIMIT 100)
+GROUP BY n.id, u.name, c.name ORDER BY n.id DESC;

@@ -1,0 +1,133 @@
+/*
+ * The whole look of the site is chosen here: colours, type, spacing, corners.
+ * It is Youssef's dark orange design, with a light one beside it, as worked out
+ * in project files under design/courtscout. Each colour is light-dark(light, dark).
+ */
+@font-face {
+  font-family: 'Lalezar';
+  src: url('./fonts/lalezar-arabic-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lalezar';
+  src: url('./fonts/lalezar-latin-400-normal.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0020-007E;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-weight: 400;
+  src: url('./fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-weight: 400;
+  src: url('./fonts/ibm-plex-sans-arabic-latin-400-normal.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0020-007E;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-weight: 600;
+  src: url('./fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  font-weight: 600;
+  src: url('./fonts/ibm-plex-sans-arabic-latin-600-normal.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0020-007E;
+}
+@font-face {
+  font-family: 'Bebas Neue';
+  src: url('./fonts/bebas-neue-latin-400-normal.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2026;
+}
+:root {
+  color-scheme: light dark; /* Follows the device, unless the person chose. */
+  --font: 'IBM Plex Sans Arabic', system-ui, Tahoma, sans-serif; /* 400, 600 */
+  --font-brand: 'Bebas Neue', 'Lalezar', sans-serif; /* the name of the site, in both languages */
+  --font-head: 'Lalezar', 'IBM Plex Sans Arabic', Tahoma, sans-serif; /* one weight: 400. Never fake bold. */
+  --page: light-dark(#faf6f2, #080705);
+  --band: light-dark(#f3ece5, #0c0a08); /* every second section */
+  --card: light-dark(#ffffff, #130f0c);
+  --field: light-dark(#ffffff, #080705);
+  --ink: light-dark(#1a120d, #faf7f4);
+  --quiet: light-dark(#62574f, #a8a19b);
+  --border: light-dark(#e6dbd1, #2a221c); /* cards and lines only */
+  --border-strong: light-dark(#8c7f75, #7a6c61); /* fields and buttons, 3:1 */
+  --main: light-dark(#b63c0b, #ff7315); /* words, icons, selected edge */
+  --on-main: light-dark(#ffffff, #0b0705);
+  --main-soft: light-dark(#ffebdd, #2b190d); /* selected background */
+  --good: light-dark(#15633a, #5fd39a);
+  --good-soft: light-dark(#ddf3e6, #0f2a1d);
+  --wait: light-dark(#754c00, #f5c25b);
+  --wait-soft: light-dark(#fcefcf, #2e220a);
+  --bad: light-dark(#a8231b, #ff8a7d);
+  --bad-soft: light-dark(#fbe4e1, #361512);
+  --video: #0f0b09;
+  --grad: linear-gradient(var(--on-down), var(--grad-from), var(--grad-to)); /* starts at the reading side */
+  --grad-from: #ff7315;
+  --grad-to: #ec3a26;
+  --on-grad: #0b0705; /* dark words on the gradient, both modes */
+  --word-from: light-dark(#d9480f, #ff7a1c); /* gradient words, 28px and up only */
+  --word-to: light-dark(#b91c1c, #f04a2a);
+  --glow: light-dark(rgb(236 90 20 / 0.28), rgb(255 115 21 / 0.38));
+  --halo: light-dark(rgb(255 115 21 / 0.13), rgb(255 115 21 / 0.11));
+  --ghost: light-dark(#f4ddcb, #2e1a0e); /* big step number behind a card, decoration */
+  --grid: light-dark(rgb(90 50 20 / 0.055), rgb(255 255 255 / 0.028));
+  --court-floor: light-dark(#f6e3d3, #1b1410);
+  --court-key: light-dark(#ebc4a6, #3d1d0d);
+  --court-line: light-dark(#8a4b25, #b98f73);
+  --corner: 0.5rem; /* buttons, fields, chips */
+  --corner-card: 0.75rem;
+  --corner-tile: 0.5rem;
+  --text-s: 0.9375rem;
+  --text-m: 1.0625rem;
+  --text-l: 1.25rem;
+  --line: 1.7;
+  --bold: 600;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.625rem;
+  --space-8: 2rem;
+  --width: 75rem;
+  --tap: 3rem; /* The least height of anything to press. */
+  --text-hero: clamp(3rem, 6.4vw, 5.5rem);
+  --text-h2: clamp(2.25rem, 4.2vw, 3.5rem);
+  --text-h3: 1.625rem;
+  --line-head: 1.25;
+}
+/* Which way the page reads. */
+:root {
+  --on: 270deg;
+  --on-down: 225deg;
+  --turn: 1;
+  --at-start: 85%;
+  --at-end: 28%;
+}
+[dir='ltr'] {
+  --on: 90deg;
+  --on-down: 135deg;
+  --turn: -1;
+  --at-start: 15%;
+  --at-end: 72%;
+  /* Capital letters without tails: larger, and the lines sit closer. */
+  --font-head: 'Bebas Neue', 'Lalezar', 'IBM Plex Sans Arabic', Tahoma, sans-serif;
+  --text-hero: clamp(3.625rem, 7.4vw, 6.375rem);
+  --text-h2: clamp(2.6875rem, 4.8vw, 4.125rem);
+  --text-h3: 1.875rem;
+  --line-head: 1.08;
+}
+[data-mode='dark'] {
+  color-scheme: dark;
+}
+[data-mode='light'] {
+  color-scheme: light;
+}
