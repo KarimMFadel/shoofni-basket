@@ -143,8 +143,9 @@ test('the coach finds the player and invites them', async ({ browser }) => {
   await expect(coaching.getByText('اختار المركز', { exact: true })).toBeVisible();
   await coaching.getByLabel('ارتكاز').check();
   await coaching.getByLabel('بنين').check();
-  await coaching.getByLabel('أصغر سن').selectOption('13');
-  await coaching.getByLabel('أكبر سن').selectOption('15');
+  await coaching.getByLabel('كل الأعمار').uncheck();
+  await coaching.getByLabel('أصغر سن').fill('13');
+  await coaching.getByLabel('أكبر سن').fill('15');
   await coaching.getByLabel('أقل طول بالسنتي').fill('185');
   await look(coaching, '10-need');
   await coaching.getByRole('button', { name: 'شوف اللاعيبة المناسبين' }).click();
@@ -162,13 +163,13 @@ test('the coach finds the player and invites them', async ({ browser }) => {
   await expect(coaching.getByText('ملاحظتك: عايز أشوف دفاعه')).toBeVisible();
   candidate = coaching.url();
   await coaching.getByRole('button', { name: 'أشوفه في تمرينة' }).click();
-  await coaching.getByRole('button', { name: 'ابعت الدعوة للنادي' }).click();
+  await coaching.getByRole('button', { name: 'ابعت الدعوة' }).click();
   await expect(coaching.getByText('اختار اليوم والساعة')).toBeVisible();
   await coaching.getByLabel('اليوم والساعة').fill(inDays(3));
   await coaching.getByLabel('المكان بالتفصيل').fill('الصالة المغطاة، بوابة ٢');
   await coaching.getByLabel('مين يستلم من الأهل ويرجّع لهم').fill('إداري السلة عند البوابة');
   await look(coaching, '13-invite');
-  await coaching.getByRole('button', { name: 'ابعت الدعوة للنادي' }).click();
+  await coaching.getByRole('button', { name: 'ابعت الدعوة' }).click();
   await expect(coaching.getByRole('button', { name: 'أشوفه في تمرينة' })).toHaveAttribute('aria-pressed', 'true');
   await coaching.getByRole('link', { name: 'رجوع' }).click();
   await expect(coaching.getByText('رديت عليهم: ١')).toBeVisible();
@@ -180,20 +181,27 @@ test('the coach finds the player and invites them', async ({ browser }) => {
 
 const inDays = (days: number) => `${new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)}T18:00`;
 
-test('the club confirms before the guardian sees it, and the guardian accepts', async ({ browser }) => {
-  await guardian.goto('/invitations');
-  await expect(guardian.getByText('مفيش دعوات لسه')).toBeVisible();
-
+test('the invitation goes straight to the guardian, and the club and the reviewer are told', async ({ browser }) => {
   club = await signIn(browser, officer);
   await club.getByRole('link', { name: /نور/ }).click();
   await expect(club.getByText('فيه قيد في نادي، أو القيد مش مؤكد')).toBeVisible();
   await look(club, '14-club');
-  await club.getByRole('button', { name: 'أكد الدعوة عن النادي' }).click();
   await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
+  await expect(club.getByText('مش مستنية تأكيد منك')).toBeVisible();
 
+  await review.goto('/notices');
+  await review.getByRole('link', { name: /دعوة جديدة لتمرينة/ }).click();
+  await expect(review.getByText('الصالة المغطاة، بوابة ٢')).toBeVisible();
+  await expect(review.getByText('مفيش تمرينة غير لما ولي الأمر يوافق')).toBeVisible();
+  await look(review, '99-follow-invitation');
+  await review.getByRole('link', { name: 'رجوع' }).click();
+  await expect(review.getByRole('link', { name: /نور/ })).toBeVisible();
+  await look(review, '99-follow-invitations');
+
+  await guardian.goto('/players');
   await guardian.getByRole('link', { name: 'الإشعارات' }).click();
   await look(guardian, '15-notices');
-  await guardian.getByRole('link', { name: /النادي أكد دعوة/ }).click();
+  await guardian.getByRole('link', { name: /دعوة جديدة لتمرينة/ }).click();
   await expect(guardian.getByText('الصالة المغطاة، بوابة ٢')).toBeVisible();
   invitation = guardian.url();
   await expect(guardian.getByLabel('إداري النادي يشوف رقمي')).not.toBeChecked();
@@ -217,22 +225,16 @@ test('a yes to details that changed meanwhile does not count', async () => {
   await coaching.goto(invitation);
   await coaching.getByRole('link', { name: 'غيّر الميعاد أو المكان' }).click();
   await coaching.getByLabel('المكان بالتفصيل').fill('الملعب المكشوف، بوابة ٥');
-  await coaching.getByRole('button', { name: 'ابعت التغيير للنادي' }).click();
-  await expect(coaching.getByText('مستنية تأكيد النادي')).toBeVisible();
+  await coaching.getByRole('button', { name: 'ابعت التغيير' }).click();
+  await expect(coaching.getByText('الملعب المكشوف، بوابة ٥')).toBeVisible();
 
   await guardian.getByRole('button', { name: 'موافق إن نور يروح' }).click();
   await expect(guardian.getByRole('dialog')).toContainText(/الصالة|الملعب/);
   await answer(guardian, 'أيوه، موافق');
   await expect(guardian.getByText('الدعوة اتغيّرت وإنت فاتحها')).toBeVisible();
-  await expect(guardian.getByText('الميعاد القديم اتلغى')).toBeVisible();
-  await expect(guardian.getByText('بوابة')).toHaveCount(0);
+  await expect(guardian.getByText('الملعب المكشوف، بوابة ٥')).toBeVisible();
   await look(guardian, '17-changed');
 
-  await club.reload();
-  await club.getByRole('button', { name: 'أكد الدعوة عن النادي' }).click();
-  await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
-  await comeBack(guardian);
-  await expect(guardian.getByText('الملعب المكشوف، بوابة ٥')).toBeVisible();
   await expect(guardian.getByText('التفاصيل اتغيّرت وإنت فاتح الصفحة')).toBeVisible();
   await expect(guardian.getByLabel('إداري النادي يشوف رقمي')).not.toBeChecked();
   await guardian.getByLabel('إداري النادي يشوف رقمي').check();
@@ -383,11 +385,10 @@ test('a second invitation goes the same way', async () => {
   await coaching.getByLabel('اليوم والساعة').fill(inDays(4));
   await coaching.getByLabel('المكان بالتفصيل').fill('الصالة المغطاة، بوابة ٢');
   await coaching.getByLabel('مين يستلم من الأهل ويرجّع لهم').fill('إداري السلة عند البوابة');
-  await coaching.getByRole('button', { name: 'ابعت الدعوة للنادي' }).click();
+  await coaching.getByRole('button', { name: 'ابعت الدعوة' }).click();
   await expect(coaching.getByRole('button', { name: 'أشوفه في تمرينة' })).toBeVisible();
   await club.goto('/invitations');
-  await club.getByRole('link', { name: /مستنية تأكيد النادي/ }).click();
-  await club.getByRole('button', { name: 'أكد الدعوة عن النادي' }).click();
+  await club.getByRole('link', { name: /مستنية ولي الأمر/ }).click();
   await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
   await guardian.goto(new URL(club.url()).pathname);
   await expect(guardian.getByRole('button', { name: 'موافق إن نور يروح' })).toBeVisible();

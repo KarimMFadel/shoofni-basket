@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router';
 import { api, type ConsentText, type PlayerAccount } from '../api';
-import { ageOn, shortDate, wireDate, wireDay, years } from '../format';
+import { ageOn, notABirthday, shortDate, wireDate, wireDay } from '../format';
 import { lang, t } from '../lang';
 import { say, sure } from '../ui/ask';
 import { NotFound, Page, useSession } from '../ui/page';
@@ -34,7 +34,7 @@ export function PlayerAccountPage() {
     { id } = useParams();
   const { revalidate } = useRevalidator(),
     navigate = useNavigate(),
-    least = useSession().meta.min_signup_age;
+    adult = useSession().meta.adult_age;
   const a = accounts.find((x) => x.id === id),
     text = texts.find((x) => x.kind === 'open_account');
   const [birth, setBirth] = useState(a?.birth_date ?? ''),
@@ -42,7 +42,11 @@ export function PlayerAccountPage() {
     [tried, setTried] = useState(false);
   if (!a) return <NotFound />;
   const age = birth ? ageOn(birth) : -1,
-    wrong = (age < least || age > 17) && t(`السن لازم يكون من ${years(least)} لـ ${years(17)}`, `The age must be from ${least} to 17`);
+    wrong =
+      !birth || notABirthday(birth)
+        ? t('راجع تاريخ الميلاد', 'Check the date of birth')
+        : age >= adult &&
+          t('ده حساب لاعب أصغر من ١٨ سنة. لو التاريخ ده صح، ابعت لنا بلاغ.', 'This is the account of a player under 18. If this date is right, send us a report.');
   const again = a.state === 'closed' || Date.parse(a.agreed_until) - Date.now() < month;
 
   const newer = !!text && text.version !== a.agreed.version,

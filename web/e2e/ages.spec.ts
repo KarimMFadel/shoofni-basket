@@ -99,10 +99,10 @@ test('a coach invites an adult without a handover, and they answer themselves', 
   coaching = await signIn(browser, coach2);
   const club = await signIn(browser, officer);
   await coaching.goto('/needs/new');
-  await expect(coaching.getByLabel('أكبر سن').locator('option')).toHaveCount(56);
+  await expect(coaching.getByLabel('كل الأعمار')).toBeChecked();
   const me = (await (await coaching.request.get('/v1/me')).json()) as { mandates: { club_id: string }[] },
     [card] = (await (await adult.request.get('/v1/players')).json()) as { id: string }[];
-  const need = await post(coaching, '/v1/needs', { club_id: me.mandates[0]!.club_id, category: 'boys', position: 'center', min_age: 18, max_age: 60 });
+  const need = await post(coaching, '/v1/needs', { club_id: me.mandates[0]!.club_id, category: 'boys', position: 'center', min_age: 0, max_age: 100 });
   await coaching.goto(`/needs/${need.id}/players/${card!.id}`);
   await expect(coaching.getByText('ولي الأمر')).toHaveCount(0);
   await look(coaching, '85-adult-candidate');
@@ -112,16 +112,15 @@ test('a coach invites an adult without a handover, and they answer themselves', 
   await coaching.getByLabel('اليوم والساعة').fill(`${day}T18:00`);
   await coaching.getByLabel('المكان بالتفصيل').fill('الصالة المغطاة');
   await look(coaching, '86-invite-adult');
-  await button(coaching, 'ابعت الدعوة للنادي').click();
+  await button(coaching, 'ابعت الدعوة').click();
   await expect(coaching).toHaveURL(new RegExp(`${card!.id}$`));
 
   await club.goto('/invitations');
   await link(club, /كرم/).click();
-  await expect(button(club, 'أكد الدعوة عن النادي')).toBeVisible();
+  await expect(club.getByText('مش مستنية تأكيد منك')).toBeVisible();
   invitation = new URL(club.url()).pathname;
   await expect(club.getByText(/الأهل|ولي الأمر/)).toHaveCount(0);
   await look(club, '87-club-adult');
-  await button(club, 'أكد الدعوة عن النادي').click();
   await expect(club.getByText('مستنية اللاعب')).toBeVisible();
 
   await link(adult, 'الدعوات').first().click();
@@ -154,7 +153,7 @@ test('the reviewer sends a player who looks younger back to wait for a guardian'
   await link(checking, /كرم/).click();
   await button(checking, /شكله أصغر من ١٨/).click();
   await button(checking, 'رجّعه يستنى').click();
-  await expect(checking.getByText('السن لازم يكون من ٦ سنين لـ ١٧ سنة')).toBeVisible();
+  await expect(checking.getByText('اكتب تاريخ يبيّن إنه أصغر من ١٨ سنة')).toBeVisible();
   await checking.getByLabel('تاريخ الميلاد الصح').fill(born(16));
   await checking.getByLabel('السبب').fill('شكله صغير في الفيديو');
   await look(checking, '89-looks-younger');

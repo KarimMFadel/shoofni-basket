@@ -116,7 +116,8 @@ test('a coach and a club officer in English', async ({ browser }) => {
   await expect(page.getByText('Choose the position')).toBeVisible();
   await page.getByLabel('Center').check();
   await page.getByLabel('Boys').check();
-  await page.getByLabel('Youngest age').selectOption('13');
+  await page.getByLabel('All ages').uncheck();
+  await page.getByLabel('Youngest age').fill('13');
   await page.getByLabel('Minimum height in cm').fill('180');
   await lookEnglish(page, 'en-09-need');
   await page.getByRole('button', { name: 'See players who fit' }).click();
@@ -132,14 +133,14 @@ test('a coach and a club officer in English', async ({ browser }) => {
   await page.getByLabel('Day and time').fill(`${new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)}T18:00`);
   await page.getByLabel('Exact place').fill('الصالة المغطاة، بوابة ٢');
   await page.getByLabel(/^Who meets/).fill('إداري السلة عند البوابة');
-  await page.getByRole('button', { name: 'Send to the club' }).click();
+  await page.getByRole('button', { name: 'Send the invitation' }).click();
   await expect(page.getByRole('button', { name: 'Invite to a tryout' })).toHaveAttribute('aria-pressed', 'true');
   const club = await english(browser, officer);
   await club
-    .getByRole('link', { name: /Waiting for the club/ })
+    .getByRole('link', { name: /Waiting for the guardian/ })
     .first()
     .click();
-  await expect(club.getByRole('button', { name: 'Confirm for the club' })).toBeVisible();
+  await expect(club.getByText('This invitation does not wait for you')).toBeVisible();
   await lookEnglish(club, 'en-13-club');
   await club.getByRole('link', { name: 'Report a problem' }).click();
   await lookEnglish(club, 'en-14-report');
@@ -164,6 +165,10 @@ test('the reviewer in English', async ({ browser }) => {
   await lookEnglish(page, 'en-15-review');
   await page.getByRole('link', { name: "Coaches' answers" }).click();
   await lookEnglish(page, 'en-16-answers');
+  await page.goto('/review/invitations');
+  await page.getByRole('link', { name: /Coach/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Cancel the invitation' })).toBeVisible();
+  await lookEnglish(page, 'en-19-follow');
   await page.goto('/people');
   await lookEnglish(page, 'en-17-people');
   await page.goto('/passkeys');

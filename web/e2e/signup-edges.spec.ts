@@ -308,9 +308,9 @@ test('the guardian corrects the birth date while the player writes the card', as
   await player.getByLabel('المحافظة').selectOption('الجيزة');
   await guardian.getByRole('link', { name: /شوف الحساب/ }).click();
   await button(guardian, 'تاريخ الميلاد غلط؟ صلّحه').click();
-  await guardian.getByLabel('تاريخ الميلاد الصح').fill(born(4));
+  await guardian.getByLabel('تاريخ الميلاد الصح').fill(born(130));
   await button(guardian, 'احفظ').click();
-  await expect(guardian.getByText(/السن لازم يكون من ٦/)).toBeVisible();
+  await expect(guardian.getByText('راجع تاريخ الميلاد')).toBeVisible();
   await guardian.getByLabel('تاريخ الميلاد الصح').fill(born(15));
   await button(guardian, 'احفظ').click();
   await expect(guardian.getByRole('status')).toContainText('تاريخ الميلاد اتصلّح');

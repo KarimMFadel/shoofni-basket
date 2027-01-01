@@ -20,7 +20,7 @@ import {
   type PlayerInput,
   type Video,
 } from '../api';
-import { ageOn, digits, dayAndTime, height, minutes, shortDate, wireDate, years } from '../format';
+import { ageOn, notABirthday, digits, dayAndTime, height, minutes, shortDate, wireDate, years } from '../format';
 import { lang, t } from '../lang';
 import { uploads, type UploadState } from '../uploads';
 import { leave } from '../leave';
@@ -180,7 +180,7 @@ export function Players() {
                   <b>
                     {next.details
                       ? t(`دعوة: ${dayAndTime(next.details.starts_at)}`, `Invitation: ${dayAndTime(next.details.starts_at)}`)
-                      : t('فيه دعوة، والنادي لسه بيأكدها', 'There is an invitation, and the club is still confirming it')}
+                      : t('فيه دعوة', 'There is an invitation')}
                   </b>
                 )}
               </PlayerLine>
@@ -647,12 +647,18 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     first_name: !f.first_name.trim() && t('اكتب الاسم الأول', 'Write the first name'),
     birth_date: !f.birth_date
       ? t('اختار تاريخ الميلاد', 'Choose the date of birth')
-      : !own && (age < 6 || age >= adultAge) && t(`السن لازم يكون من ${years(6)} لـ ${years(adultAge - 1)}`, `The age must be from 6 to ${adultAge - 1}`),
+      : !own &&
+        (notABirthday(f.birth_date)
+          ? t('راجع تاريخ الميلاد', 'Check the date of birth')
+          : age >= adultAge &&
+            t(
+              'اللي عنده ١٨ سنة أو أكتر بيعمل حسابه وكارته بنفسه. لو أصغر، راجع تاريخ الميلاد.',
+              'A player of 18 or older makes their own account and card. If they are younger, check the date of birth.',
+            )),
     category: !f.category && t('اختار بنين ولا بنات', 'Choose boys or girls'),
     position: !f.position && t('اختار المركز', 'Choose the position'),
-    height:
-      !f.heightUnknown && !(Number.isInteger(tall) && tall >= 100 && tall <= 240) && t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240'),
-    weight: !!f.weight && !(Number.isInteger(heavy) && heavy >= 10 && heavy <= 250) && t('اكتب الوزن بالكيلو، من ١٠ لـ ٢٥٠', 'Write the weight in kg, from 10 to 250'),
+    height: !f.heightUnknown && !(Number.isInteger(tall) && tall >= 50 && tall <= 240) && t('اكتب الطول بالسنتي، من ٥٠ لـ ٢٤٠', 'Write the height in cm, from 50 to 240'),
+    weight: !!f.weight && !(Number.isInteger(heavy) && heavy >= 2 && heavy <= 250) && t('اكتب الوزن بالكيلو، من ٢ لـ ٢٥٠', 'Write the weight in kg, from 2 to 250'),
     experience: !f.experience.trim() && t('اكتب لعب فين، ولو أول مرة اكتب كده', "Write where they played, or that it's their first time"),
     clubs: clubsWrong(f.clubs),
     registration: !f.registration && t('اختار حالة القيد', 'Choose the registration'),

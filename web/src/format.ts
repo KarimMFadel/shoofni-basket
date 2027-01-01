@@ -45,6 +45,11 @@ export function addMonths(t: Date, months: number) {
 }
 
 export const height = (cm: number | null | undefined) => (cm == null ? t('مش معروف', 'Not known') : `${digits(cm)} ${t('سم', 'cm')}`);
+/** In the future, or longer ago than anyone has lived: a typing mistake. There is no other limit on age. */
+export const notABirthday = (date: string) => {
+  const age = ageOn(date);
+  return date > wireDate(new Date()) || !(age >= 0 && age <= 100);
+};
 export const weight = (kg: number) => `${digits(kg)} ${t('كجم', 'kg')}`;
 export const years = (n: number) => t(`${digits(n)} ${n >= 3 && n <= 10 ? 'سنين' : 'سنة'}`, `${n} years old`);
 

@@ -8,14 +8,20 @@ import { askText, say, sure } from '../ui/ask';
 import { useDraft } from '../ui/draft';
 import { Icon, type IconName } from '../ui/icon';
 import { NotFound, Page, useSession } from '../ui/page';
-import { Act, Box, CardFacts, Empty, Field, Form, Go, Note, Pick, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
+import { Act, Box, CardFacts, Check, Empty, Field, Form, Go, Note, Pick, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import { by, categories, decisionName, decisions, decisionTones, governorateName, positions, registrationName } from '../words';
 import { DetailsForm } from './invitations';
 
 const Answer = ({ of: c }: { of: Candidate }) => c.response && <Tag tone={decisionTones[c.response.decision]}>{decisionName(c.response.decision, c.category)}</Tag>;
+/** With 0, this means all ages. */
+const oldest = 100;
 const ages = (n: Need) =>
-  n.min_age === n.max_age ? years(n.min_age) : t(`من ${digits(n.min_age)} لـ ${digits(n.max_age)} سنة`, `${digits(n.min_age)} to ${digits(n.max_age)} years old`);
+  n.min_age === 0 && n.max_age === oldest
+    ? t('كل الأعمار', 'All ages')
+    : n.min_age === n.max_age
+      ? years(n.min_age)
+      : t(`من ${digits(n.min_age)} لـ ${digits(n.max_age)} سنة`, `${digits(n.min_age)} to ${digits(n.max_age)} years old`);
 
 /** What the coach is looking for. */
 export function Needs() {
@@ -74,15 +80,14 @@ export function Needs() {
 
 export function NewNeed() {
   const coaching = useSession().me!.mandates?.filter((m) => m.kind === 'coach') ?? [],
-    navigate = useNavigate(),
-    { min_need_age: youngest, max_need_age: oldest } = useSession().meta;
-  const ageOptions = Object.fromEntries(Array.from({ length: oldest - youngest + 1 }, (_, i) => [String(i + youngest), years(i + youngest)]));
+    navigate = useNavigate();
   const draft = useDraft('need', {
     club_id: coaching[0]?.club_id ?? '',
     category: undefined as NeedInput['category'] | undefined,
     position: undefined as NeedInput['position'] | undefined,
-    min_age: '14',
-    max_age: '16',
+    allAges: true,
+    min_age: '',
+    max_age: '',
     height: '',
     note: '',
   });
@@ -92,12 +97,19 @@ export function NewNeed() {
     value: f[key],
     onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value })),
   });
-  const least = Number(f.height);
+  const least = Number(f.height),
+    from = Number(f.min_age || 0),
+    to = Number(f.max_age || oldest),
+    isAge = (n: number) => Number.isInteger(n) && n >= 0 && n <= oldest;
   const wrong = {
     position: !f.position && t('اختار المركز', 'Choose the position'),
     category: !f.category && t('اختار بنين ولا بنات', 'Choose boys or girls'),
-    max_age: Number(f.min_age) > Number(f.max_age) && t('أكبر سن لازم يكون بعد أصغر سن', 'The oldest age must be after the youngest'),
-    height: !!f.height && !(Number.isInteger(least) && least >= 100 && least <= 240) && t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240'),
+    min_age: !f.allAges && !isAge(from) && t('اكتب السن بالأرقام', 'Write the age in numbers'),
+    max_age:
+      !f.allAges && !isAge(to)
+        ? t('اكتب السن بالأرقام', 'Write the age in numbers')
+        : !f.allAges && from > to && t('أكبر سن لازم يكون بعد أصغر سن', 'The oldest age must be after the youngest'),
+    height: !!f.height && !(Number.isInteger(least) && least >= 50 && least <= 240) && t('اكتب الطول بالسنتي، من ٥٠ لـ ٢٤٠', 'Write the height in cm, from 50 to 240'),
   };
   const shown: Partial<typeof wrong> = tried ? wrong : {};
 
@@ -108,8 +120,8 @@ export function NewNeed() {
       club_id: f.club_id,
       category: f.category!,
       position: f.position!,
-      min_age: Number(f.min_age),
-      max_age: Number(f.max_age),
+      min_age: f.allAges ? 0 : from,
+      max_age: f.allAges ? oldest : to,
       min_height_cm: f.height ? least : undefined,
       note: f.note.trim(),
     });
@@ -131,10 +143,15 @@ export function NewNeed() {
                   <Select label={t('النادي', 'Club')} options={Object.fromEntries(coaching.map((m) => [m.club_id, m.club_name]))} {...at('club_id')} />
                 )}
                 <Pick label={t('الفئة', 'Category')} options={categories} error={shown.category} {...at('category')} />
-                <div className="pair">
-                  <Select label={t('أصغر سن', 'Youngest age')} options={ageOptions} {...at('min_age')} />
-                  <Select label={t('أكبر سن', 'Oldest age')} options={ageOptions} error={shown.max_age} {...at('max_age')} />
-                </div>
+                <Check checked={f.allAges} onChange={at('allAges').onChange}>
+                  {t('كل الأعمار', 'All ages')}
+                </Check>
+                {!f.allAges && (
+                  <div className="stack fields">
+                    <Field label={t('أصغر سن', 'Youngest age')} inputMode="numeric" maxLength={3} error={shown.min_age} {...at('min_age')} />
+                    <Field label={t('أكبر سن', 'Oldest age')} inputMode="numeric" maxLength={3} error={shown.max_age} {...at('max_age')} />
+                  </div>
+                )}
               </Box>
               <Box title={t('اختياري', 'Optional')}>
                 <Field
@@ -441,14 +458,8 @@ export function CandidatePage() {
           )}
           <p className="quiet">
             {c.adult
-              ? t(
-                  'ردك بيتحفظ عندك إنت. اللاعب بيوصله الدعوة بس، بعد ما النادي يأكدها.',
-                  'Your answer stays with you. The player only gets an invitation, once the club confirms it.',
-                )
-              : t(
-                  'ردك بيتحفظ عندك إنت. ولي الأمر بيوصله الدعوة بس، بعد ما النادي يأكدها.',
-                  'Your answer stays with you. The guardian only gets an invitation, once the club confirms it.',
-                )}
+              ? t('ردك بيتحفظ عندك إنت. اللاعب بيوصله الدعوة بس.', 'Your answer stays with you. The player only gets an invitation, if you send one.')
+              : t('ردك بيتحفظ عندك إنت. ولي الأمر بيوصله الدعوة بس.', 'Your answer stays with you. The guardian only gets an invitation, if you send one.')}
           </p>
           <Box title={t('المكان في الملعب', 'Place on the court')}>
             <Court at={c.position} />
@@ -525,11 +536,11 @@ export function Invite() {
         adult={c.adult}
         send={async (details) => {
           await api.invite(need.id, c.id, details);
-          say(t('الدعوة راحت لإداري النادي يأكدها', 'The invitation went to the club officer to confirm'));
+          say(c.adult ? t('الدعوة راحت للاعب', 'The invitation went to the player') : t('الدعوة راحت لولي الأمر', 'The invitation went to the guardian'));
           await navigate(here, { replace: true });
         }}
       >
-        {t('ابعت الدعوة للنادي', 'Send to the club')}
+        {t('ابعت الدعوة', 'Send the invitation')}
       </DetailsForm>
     </Page>
   );

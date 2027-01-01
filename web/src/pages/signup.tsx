@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLoaderData, useRevalidator } from 'react-router';
 import { api, ApiError, type ConsentText, type MySignUp } from '../api';
 import { keepDraft, readDraft } from '../drafts';
-import { ageOn, dayAndTime, digits, phoneToWire, shortDate, wireDate, years } from '../format';
+import { ageOn, notABirthday, dayAndTime, digits, phoneToWire, shortDate, wireDate } from '../format';
 import { lang, t } from '../lang';
 import { leave } from '../leave';
 import { siteName } from '../name';
@@ -88,7 +88,7 @@ export function SignUp() {
   });
   if (me) return <Navigate to="/" replace />;
 
-  const { min_signup_age: least, max_signup_age: most, adult_age } = meta,
+  const { adult_age } = meta,
     age = f.birth_date ? ageOn(f.birth_date) : -1,
     /** The page never says which age this turns on: a child would only write another date. */
     asks = age < adult_age,
@@ -99,9 +99,7 @@ export function SignUp() {
     first_name: !f.first_name.trim()
       ? t('اكتب اسمك الأول', 'Write your first name')
       : !/^[\p{L}\p{M}' ’-]+$/u.test(f.first_name.trim()) && t('الاسم حروف بس', 'A name has letters only'), // It goes into our message to the guardian.
-    birth_date: !f.birth_date
-      ? t('اختار تاريخ ميلادك', 'Choose your date of birth')
-      : (age < least || age > most) && t(`السن لازم يكون من ${years(least)} لـ ${years(most)}`, `The age must be from ${least} to ${most}`),
+    birth_date: !f.birth_date ? t('اختار تاريخ ميلادك', 'Choose your date of birth') : notABirthday(f.birth_date) && t('راجع تاريخ الميلاد', 'Check the date of birth'),
     phone: !phone && wholePhone,
     agreed: !asks && !agreed && t('علّم إنك قريت وموافق الأول', 'Tick that you have read this and agree first'),
     guardian: !asks ? false : !guardian ? wholePhone : guardian === phone && t('ده نفس رقمك. اكتب رقم ولي أمرك.', "That is your own number. Write your guardian's."),
@@ -184,7 +182,7 @@ export function SignUp() {
                   label={t('تاريخ ميلادك', 'Your date of birth')}
                   type="date"
                   autoComplete="bday"
-                  min={`${new Date().getFullYear() - most - 1}-01-01`}
+                  min={`${new Date().getFullYear() - 101}-01-01`}
                   max={wireDate(new Date())}
                   hint={t('بعد ما الحساب يفتح مش هتقدر تغيّره', "You can't change it once the account is open")}
                   error={shown.birth_date}

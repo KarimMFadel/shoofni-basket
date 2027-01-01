@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { answer, coach2, comeBack, enter, forgetCodes, look, officer, reviewerIn, signIn } from './helpers';
+import { answer, coach2, comeBack, enter, forgetCodes, look, reviewerIn, signIn } from './helpers';
 
 test.beforeEach(forgetCodes);
 
@@ -53,9 +53,9 @@ test('a player signs up and can only wait', async ({ browser }) => {
   await player.getByRole('button', { name: 'كمّل', exact: true }).click();
   await expect(player.getByText('اكتب اسمك الأول')).toBeVisible();
   await player.getByLabel('اسمك الأول').fill('سليم');
-  await player.getByLabel('تاريخ ميلادك').fill(born(4));
+  await player.getByLabel('تاريخ ميلادك').fill(born(130));
   await player.getByRole('button', { name: 'كمّل', exact: true }).click();
-  await expect(player.getByText('السن لازم يكون من ٦ سنين لـ ٦٠ سنة')).toBeVisible();
+  await expect(player.getByText('راجع تاريخ الميلاد')).toBeVisible();
   await player.getByLabel('تاريخ ميلادك').fill(born(14));
   await expect(player.getByText(/١٨/)).toHaveCount(0); // Nothing says which age changes what.
   await look(player, '59-sign-up-first');
@@ -189,8 +189,7 @@ test('the card waits for a second yes, and not for a call', async ({ browser }) 
 });
 
 test('the player reads an invitation without phones, and only the guardian answers', async ({ browser }) => {
-  const coaching = await signIn(browser, coach2),
-    club = await signIn(browser, officer);
+  const coaching = await signIn(browser, coach2);
   /** The coach's own steps are tested elsewhere, so here they go straight to the server. */
   const post = (page: Page, path: string, body: object) =>
     page.evaluate(
@@ -212,9 +211,6 @@ test('the player reads an invitation without phones, and only the guardian answe
     handover: 'إداري السلة عند البوابة',
     cost_note: 'مفيش',
   });
-  await player.goto('/invitations');
-  await expect(player.getByText('مفيش دعوات لسه')).toBeVisible(); // The club has not confirmed it.
-  await post(club, `/v1/invitations/${sent.id}/club-decision`, { revision: sent.revision, approve: true, reason: '' });
   await player.goto(`/invitations/${sent.id}`);
   await expect(player.getByText('ولي أمرك هو اللي بيرد على الدعوة')).toBeVisible();
   await expect(player.getByText('الصالة المغطاة')).toBeVisible();

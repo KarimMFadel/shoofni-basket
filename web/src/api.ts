@@ -112,6 +112,7 @@ export type Invitation = Omit<Schemas['Invitation'], 'details' | 'confirmed_by' 
   details: Schemas['InvitationDetails'] | null;
   confirmed_by: Schemas['Officer'] | null;
 };
+export type InvitationToFollow = Omit<Schemas['InvitationToFollow'], '$schema'>;
 export type Details = Omit<Schemas['InvitationDetails'], '$schema'>;
 export type Decision = Schemas['ResponseInput']['decision'];
 export type Club = Schemas['Club'];
@@ -236,8 +237,6 @@ export const api = {
   invite: (need_id: string, player_id: string, details: Details) =>
     invitation(once('invitation', { need_id, player_id, ...details }, (header) => call('post', '/v1/invitations', { body: { need_id, player_id, ...details }, header }))),
   changeInvitation: (id: string, body: Details) => invitation(call('put', '/v1/invitations/{id}/details', { path: { id }, body })),
-  clubDecision: (i: Invitation, approve: boolean, reason = '') =>
-    invitation(call('post', '/v1/invitations/{id}/club-decision', { path: { id: i.id }, body: { revision: i.revision, approve, reason } })),
   guardianDecision: (i: Invitation, accept: boolean, { reason = '', share_phone = false } = {}) =>
     invitation(
       call('post', '/v1/invitations/{id}/guardian-decision', {
@@ -261,6 +260,8 @@ export const api = {
   correctBirthDate: (id: string, birth_date: string, note: string) => call('put', '/v1/review/people/{id}/birth-date', { path: { id }, body: { birth_date, note } }),
   reviewVideo: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
   reviewPhoto: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/photos/{id}', { path: { id }, body: { approve, reason } }),
+  invitationsToFollow: () => all(call('get', '/v1/review/invitations')),
+  followInvitation: (id: string) => call('get', '/v1/review/invitations/{id}', { path: { id } }),
   trial: () => all(call('get', '/v1/review/trial')),
   reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],
   closeReport: (id: string, outcome: 'acted' | 'no_action', note: string) => call('post', '/v1/review/reports/{id}/close', { path: { id }, body: { outcome, note } }),
@@ -285,7 +286,7 @@ export const api = {
 export const live = (i: Invitation) => !i.over && ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state);
 
 /** Whether the next step belongs to the signed-in person. */
-export const waitsForMe = (i: Invitation) => live(i) && ((i.state === 'awaiting_club' && i.as === 'officer') || (i.state === 'awaiting_guardian' && i.as === 'guardian'));
+export const waitsForMe = (i: Invitation) => live(i) && i.state === 'awaiting_guardian' && i.as === 'guardian';
 
 /** The yes that shows a card: the guardian's, or an adult player's own. */
 export const showKind = (p: Player): ConsentKind => (p.adult ? 'show_own_profile' : 'show_profile');

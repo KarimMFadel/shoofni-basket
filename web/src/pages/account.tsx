@@ -237,7 +237,8 @@ const noticeIcon = (kind: string): IconName =>
   kind.startsWith('report') ? 'flag' : kind === 'answers_due' ? 'clock' : kind.startsWith('invitation') ? 'cal' : kind.startsWith('video') ? 'vid' : 'id';
 
 export function Notices() {
-  const list = useLoaderData<Notice[]>();
+  const list = useLoaderData<Notice[]>(),
+    reviewer = useSession().me!.is_reviewer;
   useEffect(() => {
     if (list.some((n) => !n.read)) api.readNotices().catch(() => {});
   }, [list]);
@@ -262,11 +263,15 @@ export function Notices() {
                         ? '/review/reports'
                         : n.kind === 'report_closed'
                           ? '/reports'
-                          : n.need_id
-                            ? `/needs/${n.need_id}`
-                            : n.invitation_id
-                              ? `/invitations/${n.invitation_id}`
-                              : (n.player_id && `/players/${n.player_id}`) || undefined
+                          : n.kind === 'cards_opened'
+                            ? '/cards'
+                            : n.kind === 'new_yes_needed' && n.player_id
+                              ? `/players/${n.player_id}`
+                              : n.need_id
+                                ? `/needs/${n.need_id}`
+                                : n.invitation_id
+                                  ? `${reviewer ? '/review' : ''}/invitations/${n.invitation_id}`
+                                  : (n.player_id && `/players/${n.player_id}`) || undefined
                 }
               >
                 {dayAndTime(n.created_at)}

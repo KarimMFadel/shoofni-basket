@@ -31,8 +31,9 @@ test('a guardian who hears that it is cancelled never sees what the coach wrote'
   await coaching.getByRole('link', { name: 'اكتب احتياج' }).click();
   await coaching.getByLabel(new RegExp(`${place}$`)).check();
   await coaching.getByLabel('بنين').check();
-  await coaching.getByLabel('أصغر سن').selectOption('10');
-  await coaching.getByLabel('أكبر سن').selectOption('17');
+  await coaching.getByLabel('كل الأعمار').uncheck();
+  await coaching.getByLabel('أصغر سن').fill('10');
+  await coaching.getByLabel('أكبر سن').fill('17');
   await coaching.getByRole('button', { name: 'شوف اللاعيبة المناسبين' }).click();
   await coaching.getByRole('link', { name: new RegExp(name) }).click();
   await coaching.getByRole('button', { name: 'أحفظه لبعدين' }).click();
@@ -50,13 +51,12 @@ test('a guardian who hears that it is cancelled never sees what the coach wrote'
   await expect(coaching.getByText('رجّعنالك اللي كنت كاتبه')).toBeVisible();
   await expect(coaching.getByLabel('المكان بالتفصيل')).toHaveValue('ملعب المدرسة');
   await coaching.getByLabel('مين يستلم من الأهل ويرجّع لهم').fill('إداري السلة');
-  await coaching.getByRole('button', { name: 'ابعت الدعوة للنادي' }).click();
+  await coaching.getByRole('button', { name: 'ابعت الدعوة' }).click();
   await expect(coaching.getByRole('button', { name: 'أشوفه في تمرينة' })).toHaveAttribute('aria-pressed', 'true');
 
   const club = await signIn(browser, officer);
-  await club.getByRole('link', { name: new RegExp(`${name}.*مستنية تأكيد النادي`) }).click();
-  await club.getByRole('button', { name: 'أكد الدعوة عن النادي' }).click();
-  await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
+  await club.getByRole('link', { name: new RegExp(`${name}.*مستنية ولي الأمر`) }).click();
+  await expect(club.getByText('مش مستنية تأكيد منك')).toBeVisible();
 
   await guardian.goto(new URL(club.url()).pathname);
   await expect(guardian.getByText('ملعب المدرسة')).toBeVisible();
@@ -74,7 +74,7 @@ test('a guardian who hears that it is cancelled never sees what the coach wrote'
   await coaching.goto(new URL(club.url()).pathname);
   await coaching.getByRole('link', { name: 'غيّر الميعاد أو المكان' }).click();
   await coaching.getByLabel('المكان بالتفصيل').fill('شقة في شارع تاني');
-  await coaching.getByRole('button', { name: 'ابعت التغيير للنادي' }).click();
+  await coaching.getByRole('button', { name: 'ابعت التغيير' }).click();
   await coaching.getByRole('button', { name: 'الغي الدعوة' }).click();
   await answer(coaching, 'الغي الدعوة', 'كلّمني على ٠١٩٠٠٠٠٠٠٩٩');
   await expect(coaching.getByText('مفيش تمرينة.', { exact: true })).toBeVisible();

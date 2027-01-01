@@ -33,18 +33,15 @@ export function Invitations() {
             {me.mandates?.some((m) => m.kind === 'coach')
               ? t('لما تختار «أشوفه في تمرينة» للاعب، دعوته هتظهر هنا.', 'When you choose "Invite to a tryout" for a player, the invitation shows here.')
               : me.mandates?.length
-                ? t('أي دعوة من مدرب في النادي هتظهر هنا عشان تأكدها.', 'Any invitation from a coach at the club shows here for you to confirm.')
+                ? t(
+                    'أي دعوة من مدرب في النادي هتظهر هنا عشان تبقى عارف بيها. لو فيه حاجة غلط، تقدر تلغيها.',
+                    'Any invitation from a coach at the club shows here, so that you know of it. You can cancel one that is wrong.',
+                  )
                 : me.adult_player
-                  ? t(
-                      'أي دعوة ليك هتظهر هنا بعد ما النادي يأكدها، وإنت اللي بترد عليها.',
-                      'Any invitation for you shows here once the club confirms it, and you answer it.',
-                    )
+                  ? t('أي دعوة ليك هتظهر هنا، وإنت اللي بترد عليها.', 'Any invitation for you shows here, and you answer it.')
                   : me.player_account
-                    ? t(
-                        'أي دعوة ليك هتظهر هنا بعد ما النادي يأكدها. ولي أمرك هو اللي بيرد عليها.',
-                        'Any invitation for you shows here once the club confirms it. Your guardian answers it.',
-                      )
-                    : t('أي دعوة لتمرينة هتظهر هنا بعد ما النادي يأكدها.', 'Any invitation to a tryout shows here once the club confirms it.')}
+                    ? t('أي دعوة ليك هتظهر هنا. ولي أمرك هو اللي بيرد عليها.', 'Any invitation for you shows here. Your guardian answers it.')
+                    : t('أي دعوة لتمرينة هتظهر هنا، ومفيش حاجة بتحصل من غير موافقتك.', 'Any invitation to a tryout shows here, and nothing happens without your yes.')}
           </p>
         </Empty>
       )}
@@ -61,15 +58,7 @@ export function Invitations() {
                         <h3>{i.player?.first_name ?? hiddenPlayer}</h3>
                         <State of={i} />
                       </div>
-                      <p>
-                        {family(i) && ended(i) ? (
-                          t('مفيش تمرينة', 'No tryout')
-                        ) : i.details ? (
-                          <b>{dayAndTime(i.details.starts_at)}</b>
-                        ) : (
-                          t('الميعاد لسه بيتأكد', 'The time is still being confirmed')
-                        )}
-                      </p>
+                      <p>{family(i) && ended(i) ? t('مفيش تمرينة', 'No tryout') : i.details && <b>{dayAndTime(i.details.starts_at)}</b>}</p>
                       <p className="quiet">
                         {i.player && positionName(i.player.position) + t('،', ',')} {i.club.name}
                       </p>
@@ -84,13 +73,14 @@ export function Invitations() {
   );
 }
 
-const ways: Record<Invitation['state'], [club: Tone, guardian: Tone]> = {
-  awaiting_club: ['wait', 'quiet'],
-  awaiting_guardian: ['good', 'wait'],
-  accepted: ['good', 'good'],
-  club_declined: ['bad', 'quiet'],
-  guardian_declined: ['good', 'bad'],
-  cancelled: ['quiet', 'quiet'],
+/** The club has a part only in invitations from before 2027, which waited for it. */
+const ways: Record<Invitation['state'], { club?: Tone; guardian: Tone }> = {
+  awaiting_club: { club: 'wait', guardian: 'quiet' },
+  awaiting_guardian: { guardian: 'wait' },
+  accepted: { guardian: 'good' },
+  club_declined: { club: 'bad', guardian: 'quiet' },
+  guardian_declined: { guardian: 'bad' },
+  cancelled: { guardian: 'quiet' },
 };
 
 export function InvitationPage() {
@@ -137,7 +127,6 @@ function OneInvitation({ of: i }: { of: Invitation }) {
     }
   }
   async function accept() {
-    if (!guardian) return step(() => api.clubDecision(i, true));
     if ((await askText({ title: `${yes}${t('؟', '?')}`, body: agreeTo(i) || undefined, yes: t('أيوه، موافق', 'Yes, I agree') })) !== null)
       await step(() => api.guardianDecision(i, true, { share_phone: sharePhone }));
   }
@@ -223,18 +212,14 @@ function OneInvitation({ of: i }: { of: Invitation }) {
             <h2>{t('ردك', 'Your answer')}</h2>
             <div className="pair">
               <Act look="main" does={accept}>
-                {guardian ? yes : t('أكد الدعوة عن النادي', 'Confirm for the club')}
+                {yes}
               </Act>
               <Act
                 does={() =>
-                  no(
-                    guardian ? t('تعتذر عن الدعوة؟', 'Decline the invitation?') : t('ترفض الدعوة؟', 'Refuse the invitation?'),
-                    t('ابعت الاعتذار', 'Send the answer'),
-                    (reason) => (guardian ? api.guardianDecision(i, false, { reason }) : api.clubDecision(i, false, reason)),
-                  )
+                  no(t('تعتذر عن الدعوة؟', 'Decline the invitation?'), t('ابعت الاعتذار', 'Send the answer'), (reason) => api.guardianDecision(i, false, { reason }))
                 }
               >
-                {guardian ? t('مش موافق', 'No') : t('النادي مش هيأكدها', "Won't confirm")}
+                {t('مش موافق', 'No')}
               </Act>
             </div>
           </>
@@ -267,7 +252,7 @@ function OneInvitation({ of: i }: { of: Invitation }) {
           </p>
         )}
         {i.over && !off && <p className="quiet">{t('الميعاد ده عدّى.', 'This time has passed.')}</p>}
-        {d ? (
+        {d && (
           <>
             <p className="when">{dayAndTime(d.starts_at)}</p>
             <Facts
@@ -280,21 +265,11 @@ function OneInvitation({ of: i }: { of: Invitation }) {
               ]}
             />
           </>
-        ) : (
-          !off &&
-          !i.over && (
-            <p>
-              {t(
-                'فيه تفاصيل جديدة والنادي لسه بيأكدها. الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.',
-                "There are new details, and the club has not confirmed them yet. The old time is cancelled, so don't go until we send you the confirmation.",
-              )}
-            </p>
-          )
         )}
       </section>
       {(i.state !== 'cancelled' || i.end_reason || home) && (
         <Box>
-          {i.state !== 'cancelled' && <Way club={ways[i.state][0]} guardian={ways[i.state][1]} adult={i.adult} />}
+          {i.state !== 'cancelled' && <Way {...ways[i.state]} adult={i.adult} />}
           {home && off && i.ended_by && endedBy[i.ended_by] && <p>{endedBy[i.ended_by]}</p>}
           {i.end_reason && (
             <p>
@@ -333,22 +308,21 @@ function OneInvitation({ of: i }: { of: Invitation }) {
             >
               <p>
                 {t(
-                  'لو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.',
-                  "If someone calls from another number, changes the place or asks for money, don't go. Call the club.",
+                  'الدعوة جاية من المدرب، والنادي ما أكدهاش عندنا. ولو حد كلّمك من رقم تاني وغيّر المكان أو طلب فلوس، ما تروحش وكلّم النادي.',
+                  "The invitation comes from the coach, and the club has not confirmed it with us. If someone calls from another number, changes the place or asks for money, don't go. Call the club.",
                 )}
               </p>
               <Call who={t('النادي', 'the club')} phone={i.club.official_phone} />
             </Note>
           )
-        : waitsForMe(i) && (
-            <Note icon="shield" title={t('تأكيدك معناه إن النادي عارف بالتمرينة.', 'Confirming means the club knows about this tryout.')}>
+        : i.as === 'officer' &&
+          live(i) && (
+            <Note icon="shield" title={t('الدعوة دي مش مستنية تأكيد منك.', 'This invitation does not wait for you.')}>
               <p>
-                {i.adult
-                  ? t('راجع الميعاد والمكان، واتأكد إن فيه حد هيستقبل اللاعب.', 'Check the time and place, and that someone will meet the player.')
-                  : t(
-                      'راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم من الأهل، ويفضل موجود لحد ما يرجّع لهم.',
-                      'Check the time and place, and that someone will meet the player and stay with them until they are back with their family.',
-                    )}
+                {t(
+                  'وصلتك عشان النادي يبقى عارف. لو المدرب مش مفروض يعملها، أو الميعاد أو المكان غلط، الغيها.',
+                  'You get it so that the club knows. If the coach should not hold this tryout, or the time or place is wrong, cancel it.',
+                )}
               </p>
             </Note>
           )}
@@ -395,11 +369,8 @@ export function ChangeInvitation() {
       <Note>
         <p>
           {i.adult
-            ? t('أي تغيير بيلغي التأكيد القديم، والنادي واللاعب لازم يوافقوا من تاني', 'Any change cancels the earlier yes, and the club and the player must agree again')
-            : t(
-                'أي تغيير بيلغي التأكيد القديم، والنادي وولي الأمر لازم يوافقوا من تاني',
-                'Any change cancels the earlier yes, and the club and the guardian must agree again',
-              )}
+            ? t('أي تغيير بيلغي الموافقة القديمة، واللاعب لازم يوافق من تاني', 'Any change cancels the earlier yes, and the player must agree again')
+            : t('أي تغيير بيلغي الموافقة القديمة، وولي الأمر لازم يوافق من تاني', 'Any change cancels the earlier yes, and the guardian must agree again')}
         </p>
       </Note>
       <DetailsForm
@@ -411,7 +382,7 @@ export function ChangeInvitation() {
           await navigate(here, { replace: true });
         }}
       >
-        {t('ابعت التغيير للنادي', 'Send the change to the club')}
+        {t('ابعت التغيير', 'Send the change')}
       </DetailsForm>
     </Page>
   );
@@ -507,16 +478,16 @@ export function DetailsForm({
           </Box>
           <div className="side">
             <Box title={t('إيه اللي هيحصل بعد كده', 'What happens next')}>
-              <Way club="wait" guardian="quiet" adult={adult} />
+              <Way guardian="wait" adult={adult} />
               <p className="quiet">
                 {adult
                   ? t(
-                      'الدعوة بتروح لإداري النادي الأول. لما يأكدها، اللاعب يشوفها ويقرر.',
-                      'The invitation goes to the club officer first. Once it is confirmed, the player sees it and decides.',
+                      'الدعوة بتروح للاعب على طول، وهو اللي يقرر. إداري النادي والمراجع بيوصلهم إشعار بالتفاصيل.',
+                      'The invitation goes straight to the player, who decides. The club officer and our reviewer are told the details.',
                     )
                   : t(
-                      'الدعوة بتروح لإداري النادي الأول. لما يأكدها، ولي الأمر يشوفها ويقرر.',
-                      'The invitation goes to the club officer first. Once it is confirmed, the guardian sees it and decides.',
+                      'الدعوة بتروح لولي الأمر على طول، ومفيش تمرينة من غير موافقته. اللاعب بيشوفها، وإداري النادي والمراجع بيوصلهم إشعار بالتفاصيل.',
+                      'The invitation goes straight to the guardian, and there is no tryout without their yes. The player sees it, and the club officer and our reviewer are told the details.',
                     )}
               </p>
             </Box>

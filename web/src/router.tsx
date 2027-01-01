@@ -269,6 +269,8 @@ export const router = createBrowserRouter([
               { path: 'review', loader: load(api.queue), lazy: page(review, 'Queue') },
               { path: 'review/approvals', loader: load(api.heldApprovals), lazy: page(review, 'Approvals') },
               { path: 'review/reports', loader: load(api.reportsToReview), lazy: page(review, 'Reports') },
+              { path: 'review/invitations', loader: load(api.invitationsToFollow), lazy: page(review, 'FollowInvitations') },
+              { path: 'review/invitations/:id', loader: load(({ id }) => api.followInvitation(id)), lazy: page(review, 'FollowInvitation') },
               { path: 'review/trial', loader: load(api.trial), lazy: page(review, 'Trial') },
               { path: 'people', loader: load(api.people), lazy: page(review, 'People') },
               { path: 'people/new', lazy: page(review, 'NewPerson') },

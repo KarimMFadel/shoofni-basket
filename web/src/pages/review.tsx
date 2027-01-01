@@ -8,6 +8,7 @@ import {
   type AuditEntry,
   type Club,
   type HeldApproval,
+  type InvitationToFollow,
   type MandateInput,
   type NeedNumbers,
   type Person,
@@ -17,7 +18,7 @@ import {
   type Report,
   type VideoToReview,
 } from '../api';
-import { addMonths, ageOn, comma, digits, dayAndTime, height, latinDigits, phoneToWire, remaining, shortDate, wireDate, wireDay, years } from '../format';
+import { addMonths, ageOn, notABirthday, comma, digits, dayAndTime, height, latinDigits, phoneToWire, remaining, shortDate, wireDate, wireDay, years } from '../format';
 import { t } from '../lang';
 import { askText, say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
@@ -31,7 +32,10 @@ import {
   decisions,
   governorateName,
   governorates,
+  invitationState,
   invitationStates,
+  endedBy,
+  endReasonText,
   mandateKinds,
   positions,
   reportAbout,
@@ -274,6 +278,10 @@ export function Queue() {
           <Icon name="flag" />
           {open_reports ? t(`بلاغات مفتوحة: ${digits(open_reports)}`, `Open reports: ${digits(open_reports)}`) : t('البلاغات', 'Reports')}
         </Go>
+        <Go to="/review/invitations">
+          <Icon name="cal" />
+          {t('دعوات التمارين', 'Tryout invitations')}
+        </Go>
         <Go to="/review/trial">
           <Icon name="list" />
           {t('ردود المدربين', "Coaches' answers")}
@@ -392,6 +400,106 @@ export function Queue() {
           <Clip v={v} of={v.first_name} />
         </Box>
       ))}
+    </Page>
+  );
+}
+
+const coming = (i: InvitationToFollow) => !i.over && ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state);
+
+/** Every tryout a coach asks for, so that the site's owner knows who meets whom, where and when. */
+export function FollowInvitations() {
+  const all = useLoaderData<InvitationToFollow[]>();
+  const groups: [string, InvitationToFollow[]][] = [
+    [t('جاية', 'Coming'), all.filter(coming)],
+    [t('خلصت أو اتلغت', 'Over or cancelled'), all.filter((i) => !coming(i))],
+  ];
+  return (
+    <Page title={t('دعوات التمارين', 'Tryout invitations')} short={t('الدعوات', 'Invitations')} back="/review" full>
+      {!all.length && <Empty title={t('مفيش دعوات لسه', 'No invitations yet')} />}
+      {groups.map(
+        ([title, list]) =>
+          !!list.length && (
+            <section key={title} className="stack">
+              <h2>{title}</h2>
+              <div className="g2">
+                {list.map((i) => (
+                  <Link key={i.id} to={`/review/invitations/${i.id}`} className="box">
+                    <div className="stack tight">
+                      <div className="wrap spread">
+                        <h3>{t(`${i.player_name}، ${years(i.player_age)}`, `${i.player_name}, ${years(i.player_age)}`)}</h3>
+                        <Tag tone={invitationTones[i.state]}>{invitationState(i)}</Tag>
+                      </div>
+                      <p>
+                        <b>{dayAndTime(i.starts_at)}</b>
+                      </p>
+                      <p>{i.venue}</p>
+                      <p className="quiet">{[t(`المدرب ${i.coach_name}`, `Coach ${i.coach_name}`), i.club_name].join(comma)}</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ),
+      )}
+    </Page>
+  );
+}
+
+export function FollowInvitation() {
+  const i = useLoaderData<InvitationToFollow>(),
+    { revalidate } = useRevalidator();
+  return (
+    <Page
+      title={t('دعوة لتمرينة', 'Invitation to a tryout')}
+      short={t('دعوة لتمرينة', 'Invitation')}
+      back="/review/invitations"
+      end={<Tag tone={invitationTones[i.state]}>{invitationState(i)}</Tag>}
+    >
+      <Box>
+        <p className="when">{dayAndTime(i.starts_at)}</p>
+        {i.over && <p className="quiet">{t('الميعاد ده عدّى.', 'This time has passed.')}</p>}
+        <Facts
+          of={[
+            [t('اللاعب', 'Player'), t(`${i.player_name}، ${years(i.player_age)}`, `${i.player_name}, ${years(i.player_age)}`)],
+            [t('المدرب', 'Coach'), <Link to={`/people/${i.coach_id}`}>{i.coach_name}</Link>],
+            [t('النادي', 'Club'), i.club_name],
+            [t('المكان', 'Place'), i.venue],
+            [t('مين يستلم ويسلّم', 'Who meets them and hands them back'), i.handover],
+            [t('تكلفة التمرينة', 'Cost'), i.cost_note],
+            [t('اتبعتت', 'Sent'), dayAndTime(i.created_at)],
+            [t('التفاصيل اتغيّرت', 'Details changed'), i.revision > 1 && t(`${digits(i.revision - 1)} مرة`, i.revision === 2 ? 'once' : `${i.revision - 1} times`)],
+            [i.adult ? t('اللاعب رد', 'The player answered') : t('ولي الأمر رد', 'The guardian answered'), i.answered_at && dayAndTime(i.answered_at)],
+            [t('مين لغاها', 'Cancelled by'), i.state === 'cancelled' && i.ended_by && endedBy[i.ended_by]],
+            [t('السبب', 'Reason'), i.end_reason && endReasonText(i.end_reason)],
+          ]}
+        />
+        {!i.adult && coming(i) && !i.answered_at && (
+          <p className="quiet">{t('مفيش تمرينة غير لما ولي الأمر يوافق على الميعاد والمكان.', 'There is no tryout until the guardian agrees to the time and place.')}</p>
+        )}
+        <Go to={`/history/${i.id}`}>{t('سجل الدعوة', 'Invitation history')}</Go>
+      </Box>
+      {coming(i) && (
+        <Act
+          look="bad"
+          does={async () => {
+            const reason = await askText({
+              title: t('تلغي الدعوة دي؟', 'Cancel this invitation?'),
+              yes: t('الغي الدعوة', 'Cancel the invitation'),
+              bad: true,
+              body: t('المدرب واللاعب وولي أمره والنادي هيوصلهم إنها اتلغت.', 'The coach, the player, the guardian and the club are told that it is cancelled.'),
+              text: { hint: t('السبب', 'Reason'), needed: true },
+            });
+            if (!reason) return;
+            try {
+              await api.callOff(i.id, reason);
+            } finally {
+              await revalidate();
+            }
+          }}
+        >
+          {t('الغي الدعوة', 'Cancel the invitation')}
+        </Act>
+      )}
     </Page>
   );
 }
@@ -867,17 +975,22 @@ export function PersonPage() {
 
 /** A wrong date of birth, and a player who has no guardian but should. Both say why, for the other reviewers. */
 function AgeOf({ person: p, done }: { person: PersonDetails; done: () => Promise<unknown> }) {
-  const { adult_age, min_signup_age: least, max_signup_age: most } = useSession().meta;
+  const { adult_age } = useSession().meta;
   const [what, setWhat] = useState<'date' | 'guardian'>(),
     [birth, setBirth] = useState(p.birth_date ?? ''),
     [note, setNote] = useState(''),
     [tried, setTried] = useState(false);
   const back = what === 'guardian',
-    from = !back && p.adult_player ? adult_age : least,
-    to = back ? adult_age - 1 : most,
     age = birth ? ageOn(birth) : -1;
   const wrong = {
-    birth: (age < from || age > to) && t(`السن لازم يكون من ${years(from)} لـ ${years(to)}`, `The age must be from ${from} to ${to}`),
+    birth:
+      !birth || notABirthday(birth)
+        ? t('راجع تاريخ الميلاد', 'Check the date of birth')
+        : back
+          ? age >= adult_age && t('اكتب تاريخ يبيّن إنه أصغر من ١٨ سنة', 'Write a date that makes them younger than 18')
+          : p.adult_player &&
+            age < adult_age &&
+            t('ده أصغر من ١٨ سنة. ارجع واختار إنه يستنى ولي أمر.', 'That is younger than 18. Go back and send the account to wait for a guardian.'),
     note: !note.trim() && t('اكتب السبب', 'Write the reason'),
   };
   const shown: Partial<typeof wrong> = tried ? wrong : {};
