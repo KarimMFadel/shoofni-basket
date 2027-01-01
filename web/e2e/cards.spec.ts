@@ -53,15 +53,18 @@ test('a coach searches, chooses beside the list, and opens a card', async ({ bro
   // Photo and clubs, as the API gives them for a card that has them.
   await page.route(/\/v1\/cards\/[^/?]+$/, async (route) => {
     const res = await route.fetch();
+    const social = [{ site: 'instagram', handle: 'example.player', url: 'https://www.instagram.com/example.player' }];
     const clubs = [
       { name: 'نادي المثال', from_year: 2024, team: 'تحت ١٦', achievements: 'تالت الجمهورية' },
       { name: 'مركز شباب المثال', from_year: 2021, to_year: 2024 },
     ];
-    await route.fulfill({ response: res, json: { ...(await res.json()), position: 'small_forward', second_position: 'center', clubs, photo: { large: '/gone.jpg', small: '/gone.jpg' } } });
+    await route.fulfill({ response: res, json: { ...(await res.json()), position: 'small_forward', other_positions: ['center', 'power_forward'], social, clubs, photo: { large: '/gone.jpg', small: '/gone.jpg' } } });
   });
   await page.reload();
   await expect(page.getByText('من ٢٠٢٤ لحد دلوقتي، تحت ١٦')).toBeVisible();
   await expect(page.getByText('من ٢٠٢١ لـ ٢٠٢٤')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'المكان في الملعب: جناح، ارتكاز، جناح قوي' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'إنستجرام' })).toHaveAttribute('rel', /noopener/);
   // A link that ran out leaves the drawing, not a broken picture.
   await expect(page.locator('.hero-card .face.own')).toHaveCount(0);
   await look(page, '55-card-clubs');

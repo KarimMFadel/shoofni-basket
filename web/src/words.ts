@@ -15,6 +15,7 @@ import {
   type Mandate,
   type PhotoToReview,
   type Player,
+  type WholeCard,
 } from './api';
 
 export { siteName } from './name';
@@ -26,6 +27,15 @@ export type Words = Readonly<Record<string, string>>;
 export const by = (category: Player['category'], boy: string, girl: string) => (category === 'girls' ? girl : boy);
 
 export const modes = { device: t('زي الجهاز', 'Same as device'), dark: t('غامق', 'Dark'), light: t('فاتح', 'Light') } as const;
+
+/** Where a player may be found, if they wrote it. */
+export const sites: Record<NonNullable<WholeCard['social']>[number]['site'], string> = {
+  instagram: t('إنستجرام', 'Instagram'),
+  facebook: t('فيسبوك', 'Facebook'),
+  tiktok: t('تيك توك', 'TikTok'),
+  youtube: t('يوتيوب', 'YouTube'),
+  x: t('إكس', 'X'),
+};
 
 /** Nobody rates these yet, and who will isn't decided. The pages show their places, empty. */
 export const skills = [

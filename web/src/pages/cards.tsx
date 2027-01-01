@@ -9,7 +9,7 @@ import { Icon } from '../ui/icon';
 import { NotFound, Page, useSession } from '../ui/page';
 import { Box, Empty, Facts, Field, Go, Note, Pick, Select, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
-import { by, categories, days, errorText, governorateName, governorates, hands, positions, registrationName, skills } from '../words';
+import { by, categories, days, errorText, governorateName, governorates, hands, positions, registrationName, sites, skills } from '../words';
 import { DetailsForm } from './invitations';
 
 const texts = ['name', 'category', 'position', 'governorate', 'dominant_hand'] as const,
@@ -322,11 +322,25 @@ export function CardDetails() {
             </Note>
           )}
           <Box title={t('المكان في الملعب', 'Place on the court')}>
-            <Court at={c.position} also={c.second_position && [c.second_position]} />
+            <Court at={c.position} also={c.other_positions ?? []} />
           </Box>
           <Box title={t('المهارات', 'Skills')}>
             <Skills />
           </Box>
+          {!!c.social?.length && (
+            <Box title={t('السوشيال ميديا', 'Social media')}>
+              <ul className="social">
+                {c.social.map(({ site, handle, url }) => (
+                  <li key={site}>
+                    <a href={url} target="_blank" rel="noopener noreferrer nofollow">
+                      {sites[site]}
+                    </a>
+                    <bdi className="quiet">{handle}</bdi>
+                  </li>
+                ))}
+              </ul>
+            </Box>
+          )}
           {!c.mine && (
             <Go to={`/cards/${c.id}/report`} look="text bad">
               <Icon name="flag" />
@@ -359,7 +373,7 @@ export function CardDetails() {
         <Facts
           of={[
             [t('المركز', 'Position'), positions[c.position]],
-            [t('مركز تاني', 'Second position'), c.second_position && positions[c.second_position]],
+            [t(by(c.category, 'بيلعب كمان', 'بتلعب كمان'), 'Also plays'), c.other_positions?.map((p) => positions[p]).join(t('، ', ', '))],
             [t('السن', 'Age'), years(c.age)],
             [t('الطول', 'Height'), height(c.height_cm)],
             [t('الوزن', 'Weight'), c.weight_kg ? weight(c.weight_kg) : t('مش مكتوب', 'Not given')],
@@ -384,7 +398,7 @@ const shows = (n: Need, club: string, c: WholeCard) =>
   n.open &&
   n.club_id === club &&
   n.category === c.category &&
-  (n.position === c.position || n.position === c.second_position) &&
+  (n.position === c.position || !!c.other_positions?.includes(n.position)) &&
   n.min_age <= c.age &&
   c.age <= n.max_age &&
   (!n.min_height_cm || !c.height_cm || n.min_height_cm <= c.height_cm);
