@@ -13,6 +13,7 @@ import {
   type Decision,
   type Invitation,
   type Mandate,
+  type PhotoToReview,
   type Player,
 } from './api';
 
@@ -91,6 +92,13 @@ export const shownTo: Record<Player['shown_to'], string> = {
   nobody: t('مش ظاهر', 'Hidden'),
   coaches: t('ظاهر للمدربين بس', 'Visible to coaches only'),
   everyone: t('ظاهر لكل المشتركين', 'Visible to all members'),
+};
+type PhotoStatus = PhotoToReview['status'];
+export const photoTones: Record<PhotoStatus, Tone> = { in_review: 'wait', approved: 'good', rejected: 'bad' };
+export const photoStatuses: Record<PhotoStatus, string> = {
+  in_review: t('عند المراجع', 'In review'),
+  approved: t('المراجع وافق عليها', 'Accepted by the reviewer'),
+  rejected: t('المراجع رفضها', 'Not accepted by the reviewer'),
 };
 export const videoStatuses: Words = {
   uploading: t('الرفع ما كملش', 'Upload not finished'),
@@ -178,6 +186,8 @@ export const notices: Words = {
   report_closed: t('المراجع خلّص مراجعة بلاغك', 'The reviewer finished with your report'),
   player_published: t('المراجع وافق على الكارت، وبقى ظاهر', 'The card was approved, and is visible now'),
   player_sent_back: t('المراجع رجّع الكارت ومحتاج تعديل', 'The reviewer sent the card back for changes'),
+  photo_approved: t('المراجع وافق على الصورة', 'The photo was approved'),
+  photo_rejected: t('المراجع رفض الصورة. افتح الكارت وشوف السبب', "The photo wasn't accepted. Open the card to see why"),
   video_approved: t('المراجع وافق على الفيديو', 'The video was approved'),
   video_rejected: t('المراجع رفض فيديو. افتح الكارت وشوف السبب', "A video wasn't accepted. Open the card to see why"),
   video_failed: t('فيديو ما نفعش. افتح الكارت وشوف السبب', "A video didn't work. Open the card to see why"),
@@ -307,6 +317,10 @@ const errors: Words = {
   last_passkey: t('ده آخر مفتاح. ضيف واحد تاني قبل ما تمسحه.', 'This is the last passkey. Add another before you delete it.'),
   nobody_to_report: t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
   own_side: t('ما ينفعش تبلّغ عن نفسك أو عن كارتك.', "You can't report yourself or your own card."),
+  unreadable_photo: t('الصورة دي مش نوع نقدر نفتحه. جرّب صورة تانية.', "We can't open this kind of picture. Try another one."),
+  photo_too_big: t('الصورة كبيرة أوي. جرّب صورة تانية.', 'This picture is too big. Try another one.'),
+  too_many_photos: t('بعت صور كتير ورا بعض. استنى ربع ساعة وجرّب تاني.', 'That is too many photos at once. Wait 15 minutes and try again.'),
+  bad_clubs: t('راجع الأندية: كل نادي ليه اسم، والسنين مترتبة ومش في المستقبل.', 'Check the clubs: each needs a name, and years in order that are not in the future.'),
   too_many_cards: t('فتحت كروت كتير النهارده. جرّب تاني بكرة.', 'You opened many cards today. Try again tomorrow.'),
   too_many_searches: t('دوّرت كتير في وقت قصير. استنى شوية وجرّب تاني.', 'Too many searches in a short time. Wait a while and try again.'),
   too_many_reports: t(
@@ -364,6 +378,8 @@ export const auditWords: Words = {
   players: t('الكارت', 'Card'),
   consents: t('الموافقة', 'Consent'),
   videos: t('الفيديو', 'Video'),
+  photos: t('الصورة', 'Photo'),
+  photo: t('اتعرضت له الصورة', 'was shown the photo'),
   passkeys: t('مفتاح الدخول', 'Passkey'),
   reports: t('بلاغ', 'Report'),
   blocks: t('حظر', 'Block'),
@@ -391,6 +407,7 @@ export const auditWords: Words = {
   category: t('الفئة', 'category'),
   position: t('المركز', 'position'),
   second_position: t('المركز التاني', 'second position'),
+  clubs: t('الأندية', 'clubs'),
   height_cm: t('الطول', 'height'),
   weight_kg: t('الوزن', 'weight'),
   height_measured_on: t('تاريخ القياس', 'date measured'),

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Link, useLocation, useRevalidator } from 'react-router';
-import { ApiError, type Player } from '../api';
-import { height, latinDigits, weight, wireMonth } from '../format';
+import { ApiError, type PlayedFor, type Player } from '../api';
+import { comma, digits, height, latinDigits, weight, wireMonth } from '../format';
 import { t } from '../lang';
 import { by, days, errorText, governorateName, hands, positions, registrationName, sourceName, type Tone, type Words } from '../words';
 import { Court } from './art';
@@ -167,6 +167,7 @@ type CardOf = Pick<
   | 'weight_kg'
   | 'dominant_hand'
   | 'experience'
+  | 'clubs'
   | 'registration'
   | 'strengths'
   | 'improving'
@@ -177,11 +178,29 @@ type CardOf = Pick<
   | 'information_source'
 >;
 
+/** A club they played for, as they say it. */
+const ClubLine = ({ of: c }: { of: PlayedFor }) => (
+  <span className="club">
+    <b>{c.name}</b>
+    {comma}
+    {c.to_year
+      ? c.to_year === c.from_year
+        ? digits(c.from_year)
+        : t(`من ${digits(c.from_year)} لـ ${digits(c.to_year)}`, `${c.from_year} to ${c.to_year}`)
+      : t(`من ${digits(c.from_year)} ولسه فيه`, `since ${c.from_year}`)}
+    {c.team && comma + c.team}
+    {c.achievements && <span className="quiet">{c.achievements}</span>}
+  </span>
+);
+
 export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, ReactNode][] }) {
   return (
     <>
       <p className="quiet">
-        {t(`مصدر المعلومات: ${sourceName(c)}. احنا ما راجعناش الأرقام.`, `Source: ${sourceName(c).toLowerCase()}. We have not checked the numbers.`)}
+        {t(
+          `مصدر المعلومات: ${sourceName(c)}. احنا ما راجعناش الأرقام ولا الأندية.`,
+          `Source: ${sourceName(c).toLowerCase()}. We have not checked the numbers or the clubs.`,
+        )}
       </p>
       <Facts
         of={[
@@ -194,6 +213,7 @@ export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, Re
           [t('الوزن', 'Weight'), c.weight_kg && weight(c.weight_kg)],
           [t('الإيد الأساسية', 'Main hand'), c.dominant_hand && hands[c.dominant_hand]],
           [t(by(c.category, 'لعب فين', 'لعبت فين'), 'Played at'), c.experience],
+          [t('الأندية', 'Clubs'), !!c.clubs?.length && c.clubs.map((club, i) => <ClubLine key={i} of={club} />)],
           [t('القيد', 'Registration'), registrationName(c)],
           [t('أقوى حاجة', 'Strengths'), c.strengths?.join(t('، ', ', '))],
           [t(by(c.category, 'بيشتغل على', 'بتشتغل على'), 'Working on'), c.improving],

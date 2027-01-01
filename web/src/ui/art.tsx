@@ -6,7 +6,6 @@ import type { Player } from '../api';
 import { digits } from '../format';
 import { positions } from '../words';
 
-/** One drawing for every boy and one for every girl. It never guesses at a real child's looks. */
 /** The player's photo, or the drawing when there is none or its link has run out. The name is always beside it. */
 export function Face({ of, photo }: { of: Player['category']; photo?: string }) {
   const [broken, setBroken] = useState<string>();

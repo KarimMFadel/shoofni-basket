@@ -32,6 +32,8 @@ import { Page, useSession } from '../ui/page';
 import { accountNote, AccountTag } from './player-account';
 import { Act, Box, CardFacts, Check, Empty, Field, Form, Go, Note, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
+import { Clubs, clubDrafts, clubsToSend, clubsWrong } from '../ui/clubs';
+import { PhotoBox } from './photo-box';
 import {
   by,
   categories,
@@ -171,7 +173,7 @@ export function Players() {
           const next = own.find(waitsForMe) ?? own[0];
           return (
             <article key={p.id} className="box person">
-              <Face of={p.category} />
+              <Face of={p.category} photo={p.photos?.find((x) => x.status === 'approved')?.photo?.large} />
               <PlayerLine of={p} facts={facts(p)}>
                 <Status of={p} />
                 {next && (
@@ -343,7 +345,7 @@ export function PlayerPage() {
       }
     >
       <section className="box person">
-        <Face of={p.category} />
+        <Face of={p.category} photo={p.photos?.find((x) => x.status === 'approved')?.photo?.large} />
         <PlayerLine of={p} facts={facts(p)}>
           {shut ? <Tag tone="wait">{t('مش ظاهر', 'Hidden')}</Tag> : <Status of={p} />}
         </PlayerLine>
@@ -430,6 +432,7 @@ export function PlayerPage() {
           </ul>
         </Box>
       )}
+      <PhotoBox of={p} />
       <Box
         title={t('الفيديو', 'Video')}
         end={<span className="quiet">{t(`${minutes(limit - left)} من ${minutes(limit)}`, `${minutes(limit - left)} of ${minutes(limit)}`)}</span>}
@@ -613,6 +616,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     heightUnknown: !!old && old.height_cm === null,
     dominant_hand: old?.dominant_hand,
     experience: old?.experience ?? '',
+    clubs: clubDrafts(old?.clubs),
     registration: old?.registration,
     strength1: old?.strengths?.[0] ?? '',
     strength2: old?.strengths?.[1] ?? '',
@@ -648,8 +652,9 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     position: !f.position && t('اختار المركز', 'Choose the position'),
     height:
       !f.heightUnknown && !(Number.isInteger(tall) && tall >= 100 && tall <= 240) && t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240'),
-    weight: !!f.weight && !(Number.isInteger(heavy) && heavy >= 20 && heavy <= 200) && t('اكتب الوزن بالكيلو، من ٢٠ لـ ٢٠٠', 'Write the weight in kg, from 20 to 200'),
+    weight: !!f.weight && !(Number.isInteger(heavy) && heavy >= 10 && heavy <= 250) && t('اكتب الوزن بالكيلو، من ١٠ لـ ٢٥٠', 'Write the weight in kg, from 10 to 250'),
     experience: !f.experience.trim() && t('اكتب لعب فين، ولو أول مرة اكتب كده', "Write where they played, or that it's their first time"),
+    clubs: clubsWrong(f.clubs),
     registration: !f.registration && t('اختار حالة القيد', 'Choose the registration'),
     governorate: !f.governorate && t('اختار المحافظة', 'Choose the governorate'),
   };
@@ -671,6 +676,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
       weight_kg: heavy || undefined,
       dominant_hand: f.dominant_hand,
       experience: f.experience.trim(),
+      clubs: clubsToSend(f.clubs),
       registration: f.registration!,
       governorate: f.governorate,
       travel: f.travel.trim(),
@@ -839,6 +845,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
                   onChange={(v) => v && at('information_source').onChange(v)}
                 />
               </Box>
+              <Clubs {...at('clubs')} tried={tried} child={!adult} />
             </div>
             <div className="side">
               <Box title={t('المكان والمواعيد', 'Place and days')}>

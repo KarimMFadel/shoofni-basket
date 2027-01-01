@@ -942,6 +942,29 @@ progress::-moz-progress-bar {
 .face.own img {
   object-position: 50% 20%;
 }
+fieldset.one {
+  margin: 0;
+  padding: 0 0 var(--space-4);
+  border: 0;
+  border-block-end: 1px solid var(--border);
+}
+fieldset.one legend {
+  padding: 0;
+  font-weight: 700;
+}
+.club {
+  display: block;
+}
+.club .quiet {
+  display: block;
+}
+.photo {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 22rem;
+  border-radius: var(--corner);
+}
 .person {
   display: grid;
   grid-template-columns: 6.5rem minmax(0, 1fr);

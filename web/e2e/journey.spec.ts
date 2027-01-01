@@ -130,7 +130,7 @@ test('the reviewer sends the card back, then publishes it with its clip', async 
   await review.reload();
   await review.getByRole('button', { name: 'انشر الكارت' }).click();
   await review.getByRole('button', { name: 'اقبل الفيديو' }).click();
-  await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
+  await expect(review.getByRole('button', { name: /^(انشر الكارت|اقبل الفيديو)/ })).toHaveCount(0);
   await guardian.reload();
   await expect(guardian.getByText('ظاهر لكل المشتركين')).toBeVisible();
   await expect(guardian.getByText('المراجع وافق عليه')).toBeVisible(); // The clip.
@@ -338,7 +338,7 @@ test('the reviewer signs in on another phone with the passkey and handles the re
   await expect(guardian.getByRole('button', { name: 'ابعت الكارت للمراجعة' })).toBeHidden();
   await review.goto('/review');
   await review.getByRole('button', { name: 'انشر الكارت' }).click();
-  await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
+  await expect(review.getByRole('button', { name: /^(انشر الكارت|اقبل الفيديو)/ })).toHaveCount(0);
   await review.getByRole('link', { name: 'ردود المدربين' }).click();
   await expect(review.getByText(/رد وصلوا في وقتهم/)).toBeVisible();
   await look(review, '37-answers');

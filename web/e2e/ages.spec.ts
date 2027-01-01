@@ -209,6 +209,60 @@ test('the reviewer sends a player who looks younger back to wait for a guardian'
   await expect(guardian.getByText('بقى مسؤول عن حسابه بنفسه')).toBeVisible();
 });
 
+test('a photo is made smaller, waits for the reviewer and then shows, and clubs are written one by one', async () => {
+  const size = await adult.evaluate(() => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [3000, 2000];
+    const pen = c.getContext('2d')!;
+    pen.fillStyle = '#c60';
+    pen.fillRect(0, 0, 3000, 2000);
+    return c.toDataURL('image/png').split(',')[1]!;
+  });
+  await link(adult, 'كارتي').first().click();
+  const choose = adult.locator('input[type=file]');
+  await choose.setInputFiles({ name: 'note.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+  await expect(adult.getByText('الصورة دي مش نوع نقدر نفتحه')).toBeVisible();
+  const sent = adult.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/photo'));
+  await choose.setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(size, 'base64') });
+  expect((await sent).headers()['content-type']).toBe('application/octet-stream');
+  const photo = adult.getByRole('img', { name: 'صورة كرم' });
+  await expect(photo).toBeVisible();
+  await expect.poll(() => photo.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1080);
+  await look(adult, '95-photo-waits');
+
+  await checking.goto('/review');
+  await expect(checking.getByRole('img', { name: 'صورة كرم' })).toBeVisible();
+  await look(checking, '96-review-photo');
+  await button(checking, 'اقبل الصورة: صورة كرم').click();
+  await expect(button(checking, 'اقبل الصورة: صورة كرم')).toHaveCount(0);
+  await adult.reload();
+  await expect(adult.locator('.face.own')).toBeVisible();
+  await button(adult, 'امسح الصورة').click();
+  await answer(adult, 'امسح الصورة');
+  await expect(adult.locator('.face.own')).toHaveCount(0);
+
+  await link(adult, 'عدّل').click();
+  await button(adult, 'ضيف نادي').click();
+  await button(adult, 'احفظ الكارت').click();
+  await expect(adult.getByText('اكتب اسم النادي')).toBeVisible();
+  await adult.getByLabel('اسم النادي').fill('نادي الجزيرة التجريبي');
+  await adult.getByLabel('من سنة').fill('٢٠٢٠');
+  await adult.getByLabel('لسنة', { exact: true }).fill('2019');
+  await expect(adult.getByText('سنة الخروج قبل سنة الدخول')).toBeVisible();
+  await look(adult, '97-clubs');
+  await adult.getByLabel('لسنة', { exact: true }).fill('2023');
+  await button(adult, 'ضيف نادي').click();
+  const second = adult.getByRole('group', { name: 'نادي ٢' });
+  await second.getByLabel('اسم النادي').fill('نادي النيل التجريبي');
+  await second.getByLabel('من سنة').fill('2023');
+  await second.getByLabel('لسه في النادي ده').check();
+  await second.getByLabel('حقق إيه').fill('بطولة الجيزة');
+  await button(adult, 'احفظ الكارت').click();
+  await expect(adult.getByText('من ٢٠٢٠ لـ ٢٠٢٣')).toBeVisible();
+  await expect(adult.getByText('من ٢٠٢٣ ولسه فيه')).toBeVisible();
+  await look(adult, '98-clubs-on-card');
+});
+
 test('a yes to the older text leaves the card with coaches until a new one', async ({ browser }) => {
   const guardian = await signIn(browser, guardian1),
     [card] = (await (await guardian.request.get('/v1/players')).json()) as { id: string }[];

@@ -183,7 +183,7 @@ function PlayerCard({ of: c, to }: { of: Candidate; to: string }) {
   return (
     <article className="pc">
       <div className="im">
-        <Face of={c.category} />
+        <Face of={c.category} photo={c.photo?.large} />
         <span className="pos">{positions[c.position]}</span>
         {clip && (
           <span className="clip" aria-hidden="true">
@@ -401,7 +401,7 @@ export function CandidatePage() {
       }
       own={
         <div className="hero-card">
-          <Face of={c.category} />
+          <Face of={c.category} photo={c.photo?.large} />
           <div>
             <span className="pos">{positions[c.position]}</span>
             <p className="big" aria-hidden="true">
@@ -456,7 +456,7 @@ export function CandidatePage() {
           {!!others.length && <h2>{t('كمان مناسبين لاحتياجك', 'Also fit your need')}</h2>}
           {others.map((o) => (
             <Link key={o.id} to={`/needs/${need.id}/players/${o.id}`} className="box other">
-              <Face of={o.category} />
+              <Face of={o.category} photo={o.photo?.small} />
               <span>
                 <b>{o.first_name}</b>
                 <br />

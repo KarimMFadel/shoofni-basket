@@ -17,7 +17,11 @@ type Answer<O> = O extends { responses: { 200: { content: { 'application/json': 
 type Options<O> = (O extends { parameters: { path: infer P } } ? { path: P } : { path?: never }) &
   (O extends { parameters: { query?: infer Q } } ? { query?: Q } : { query?: never }) &
   (O extends { parameters: { header?: infer H } } ? { header?: H } : { header?: never }) &
-  (O extends { requestBody: { content: { 'application/json': infer B } } } ? { body: Omit<B, '$schema'> } : { body?: never });
+  (O extends { requestBody: { content: { 'application/json': infer B } } }
+    ? { body: Omit<B, '$schema'> }
+    : O extends { requestBody: { content: { 'application/octet-stream': unknown } } }
+      ? { body: Blob }
+      : { body?: never });
 type Args<O> = Record<string, never> extends Options<O> ? [Options<O>?] : [Options<O>];
 
 /** An answer from the server that isn't a success. `code` is stable. */
@@ -58,13 +62,14 @@ async function call<M extends Method, P extends PathsWith<M>>(method: M, path: P
   for (const [name, value] of Object.entries(ids ?? {})) url = url.replace(`{${name}}`, encodeURIComponent(String(value)));
   if (query) url += `?${new URLSearchParams(query)}`;
 
+  const file = body instanceof Blob;
   let response: Response, text: string;
   try {
     response = await fetch(url, {
       method: method.toUpperCase(),
-      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...header },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
+      headers: { ...(body === undefined ? {} : { 'Content-Type': file ? 'application/octet-stream' : 'application/json' }), ...header },
+      body: body === undefined || file ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(file ? 60_000 : 20_000),
     });
     text = await response.text();
   } catch {
@@ -89,6 +94,9 @@ export type PlayerInput = Omit<Schemas['PlayerInput'], '$schema'>;
 export type Consent = Schemas['Consent'];
 export type ConsentText = Schemas['ConsentText'];
 export type ConsentKind = Schemas['GrantRequestBody']['kind'];
+export type Photo = Schemas['Photo'];
+export type PlayedFor = Schemas['PlayedFor'];
+export type PhotoToReview = Schemas['PhotoToReview'];
 export type Video = Schemas['Video'];
 export type VideoInput = Omit<Schemas['VideoInput'], '$schema'>;
 export type Moment = Schemas['Moment'];
@@ -199,6 +207,8 @@ export const api = {
   changePlayer: (id: string, body: PlayerInput) => call('put', '/v1/players/{id}', { path: { id }, body }),
   deletePlayer: (id: string) => call('delete', '/v1/players/{id}', { path: { id } }),
   submitPlayer: (id: string) => call('post', '/v1/players/{id}/submit', { path: { id } }),
+  putPhoto: (id: string, photo: Blob) => call('put', '/v1/players/{id}/photo', { path: { id }, body: photo }),
+  deletePhoto: (id: string) => call('delete', '/v1/players/{id}/photo', { path: { id } }),
   consentTexts: () => all(call('get', '/v1/consent-texts')),
   grantConsent: (id: string, kind: ConsentKind, version: number, language: Lang) =>
     call('post', '/v1/players/{id}/consents', { path: { id }, body: { kind, version, language } }),
@@ -238,8 +248,8 @@ export const api = {
   cancelInvitation: (id: string, reason: string) => invitation(call('post', '/v1/invitations/{id}/cancel', { path: { id }, body: { reason } })),
 
   queue: async () => {
-    const { players, videos, adults_to_check, ...counts } = await call('get', '/v1/review/queue');
-    return { ...counts, players: players ?? [], videos: videos ?? [], adults_to_check: adults_to_check ?? [] };
+    const { players, videos, photos, adults_to_check, ...counts } = await call('get', '/v1/review/queue');
+    return { ...counts, players: players ?? [], videos: videos ?? [], photos: photos ?? [], adults_to_check: adults_to_check ?? [] };
   },
   /** Names the revision that was on the screen, so an edit since then is refused. */
   reviewPlayer: (p: Player, approve: boolean, reason = '') =>
@@ -250,6 +260,7 @@ export const api = {
   needsGuardian: (id: string, birth_date: string, note: string) => call('post', '/v1/review/people/{id}/needs-guardian', { path: { id }, body: { birth_date, note } }),
   correctBirthDate: (id: string, birth_date: string, note: string) => call('put', '/v1/review/people/{id}/birth-date', { path: { id }, body: { birth_date, note } }),
   reviewVideo: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
+  reviewPhoto: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/photos/{id}', { path: { id }, body: { approve, reason } }),
   trial: () => all(call('get', '/v1/review/trial')),
   reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],
   closeReport: (id: string, outcome: 'acted' | 'no_action', note: string) => call('post', '/v1/review/reports/{id}/close', { path: { id }, body: { outcome, note } }),

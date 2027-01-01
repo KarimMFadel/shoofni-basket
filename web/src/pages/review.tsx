@@ -12,6 +12,7 @@ import {
   type NeedNumbers,
   type Person,
   type PersonDetails,
+  type PhotoToReview,
   type PlayerToReview,
   type Report,
   type VideoToReview,
@@ -88,6 +89,25 @@ const Clip = ({ v, of }: { v: VideoToReview; of: string }) => (
       yes={t('اقبل الفيديو', 'Accept the video')}
       no={t('ارفض الفيديو', 'Reject the video')}
       send={(ok, why) => api.reviewVideo(v.id, ok, why)}
+    />
+  </>
+);
+
+const Picture = ({ p }: { p: PhotoToReview }) => (
+  <>
+    <h3>{t('الصورة', 'Photo')}</h3>
+    {p.photo && <img className="photo" src={p.photo.large} alt={t(`صورة ${p.first_name}`, `Photo of ${p.first_name}`)} />}
+    <p className="quiet">
+      {t(
+        'ارفضها لو فيها حد تاني، أو اسم مدرسة، أو عنوان، أو رقم تليفون، أو لبس مش مناسب.',
+        'Refuse it if it shows another person, a school name, an address, a phone number or unsuitable clothing.',
+      )}
+    </p>
+    <Decide
+      what={t(`صورة ${p.first_name}`, `${p.first_name}'s photo`)}
+      yes={t('اقبل الصورة', 'Accept the photo')}
+      no={t('ارفض الصورة', 'Reject the photo')}
+      send={(ok, why) => api.reviewPhoto(p.id, ok, why)}
     />
   </>
 );
@@ -235,15 +255,18 @@ export function Approvals() {
 
 /** Cards and clips waiting for a decision. A card's own clips are inside it. */
 export function Queue() {
-  const { players, videos, adults_to_check, open_reports, held_approvals } = useLoaderData<{
+  const { players, videos, photos, adults_to_check, open_reports, held_approvals } = useLoaderData<{
       adults_to_check: Person[];
       players: PlayerToReview[];
       videos: VideoToReview[];
+      photos: PhotoToReview[];
       open_reports: number;
       held_approvals: number;
     }>(),
     { revalidate } = useRevalidator();
-  const alone = videos.filter((v) => !players.some((p) => p.id === v.player_id));
+  const apart = (x: { player_id: string }) => !players.some((p) => p.id === x.player_id),
+    alone = videos.filter(apart),
+    pictures = photos.filter(apart);
   return (
     <Page title={t('المراجعة', 'Review')}>
       <div className="pair fit">
@@ -262,7 +285,7 @@ export function Queue() {
           {t(`حسابات مستنية قرارك: ${digits(held_approvals)}`, `Accounts waiting for your decision: ${digits(held_approvals)}`)}
         </Go>
       )}
-      {!players.length && !videos.length && !held_approvals && !adults_to_check.length && (
+      {!players.length && !videos.length && !photos.length && !held_approvals && !adults_to_check.length && (
         <Empty title={t('مفيش حاجة مستنية', 'Nothing is waiting')}>
           <p>{t('أي كارت أو فيديو جديد هيظهر هنا.', 'Any new card or video shows here.')}</p>
         </Empty>
@@ -320,11 +343,27 @@ export function Queue() {
             no={t('رجّعه للتعديل', 'Send back for changes')}
             send={(ok, why) => api.reviewPlayer(p, ok, why)}
           />
+          {photos
+            .filter((x) => x.player_id === p.id)
+            .map((x) => (
+              <Picture key={x.id} p={x} />
+            ))}
           {videos
             .filter((v) => v.player_id === p.id)
             .map((v) => (
               <Clip key={v.id} v={v} of={p.first_name} />
             ))}
+        </Box>
+      ))}
+      {!!pictures.length && (
+        <h2>
+          {t('صور لكروت اتراجعت قبل كده:', 'Photos for cards already reviewed:')} {digits(pictures.length)}
+        </h2>
+      )}
+      {pictures.map((x) => (
+        <Box key={x.id} title={t(`${x.first_name}، ${years(x.age)}`, `${x.first_name}, ${years(x.age)}`)}>
+          {x.adult && <SaysAdult />}
+          <Picture p={x} />
         </Box>
       ))}
       {!!alone.length && (
