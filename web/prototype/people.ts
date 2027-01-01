@@ -20,6 +20,7 @@ const words: [ar: string, en: string][] = [
   ['آدم', 'Adam'],
   ['فارس', 'Fares'],
   ['ليلى', 'Laila'],
+  ['جنى', 'Jana'],
   ['ياسين', 'Yassin'],
   ['أكاديمية ٣ مواسم، وفريق المدرسة', 'An academy for 3 seasons, and the school team'],
   ['نادي ٥ مواسم، ولعب دوري المحافظة', 'A club for 5 seasons, in the governorate league'],
@@ -73,10 +74,11 @@ export function inArabic<T>(sent: T): T {
 }
 
 const year = new Date().getFullYear();
+export type Picture = 'mariam' | 'seif' | 'habiba' | 'ziad' | 'omar' | 'nour' | 'adam' | 'fares' | 'laila' | 'jana';
 interface Person {
   age: number;
   /** A picture drawn for the site. It is nobody's. */
-  picture?: 'mariam' | 'seif' | 'habiba';
+  picture?: Picture;
   clips: number;
   card: Input;
 }
@@ -147,10 +149,11 @@ export const others: Person[] = [
     clips: 1,
     card: card({ first_name: 'حبيبة', category: 'girls', position: 'shooting_guard', height_cm: 158, weight_kg: 47, governorate: 'الجيزة', strengths: ['التسديد من برّه'] }),
   },
-  { age: 16, clips: 1, card: card({ first_name: 'زياد', category: 'boys', position: 'center', height_cm: 194, weight_kg: 82, governorate: 'كفر الشيخ', experience: 'مركز شباب ٤ مواسم', strengths: ['الطول', 'الريباوند'] }) },
-  { age: 17, clips: 1, card: card({ first_name: 'عمر', category: 'boys', position: 'shooting_guard', height_cm: 182, weight_kg: 74, governorate: 'إسكندرية', registration: 'registered', experience: 'نادي ٥ مواسم، ولعب دوري المحافظة', strengths: ['التسديد من برّه', 'الدفاع'] }) },
-  { age: 15, clips: 1, card: card({ first_name: 'نور', category: 'girls', position: 'center', height_cm: 176, weight_kg: 63, governorate: 'القاهرة', strengths: ['الريباوند', 'الدفاع'] }) },
-  { age: 13, clips: 0, card: card({ first_name: 'آدم', category: 'boys', position: 'point_guard', height_cm: 160, governorate: 'الشرقية', experience: 'أول سنة سلة', strengths: ['تحكم في الكورة'] }) },
-  { age: 16, clips: 1, card: card({ first_name: 'فارس', category: 'boys', position: 'small_forward', height_cm: 181, weight_kg: 70, governorate: 'القليوبية', dominant_hand: 'left', strengths: ['السرعة', 'التسديد'] }) },
-  { age: 19, clips: 1, card: card({ first_name: 'ليلى', category: 'girls', position: 'small_forward', height_cm: 172, weight_kg: 61, governorate: 'بورسعيد', registration: 'registered', experience: 'مركز شباب ٤ مواسم', strengths: ['الدفاع', 'السرعة'] }) },
+  { age: 19, picture: 'ziad', clips: 1, card: card({ first_name: 'زياد', category: 'boys', position: 'center', height_cm: 194, weight_kg: 82, governorate: 'كفر الشيخ', experience: 'مركز شباب ٤ مواسم', strengths: ['الطول', 'الريباوند'] }) },
+  { age: 17, picture: 'omar', clips: 1, card: card({ first_name: 'عمر', category: 'boys', position: 'shooting_guard', height_cm: 182, weight_kg: 74, governorate: 'إسكندرية', registration: 'registered', experience: 'نادي ٥ مواسم، ولعب دوري المحافظة', strengths: ['التسديد من برّه', 'الدفاع'] }) },
+  { age: 15, picture: 'nour', clips: 1, card: card({ first_name: 'نور', category: 'girls', position: 'center', height_cm: 176, weight_kg: 63, governorate: 'القاهرة', strengths: ['الريباوند', 'الدفاع'] }) },
+  { age: 13, picture: 'adam', clips: 0, card: card({ first_name: 'آدم', category: 'boys', position: 'point_guard', height_cm: 160, governorate: 'الشرقية', experience: 'أول سنة سلة', strengths: ['تحكم في الكورة'] }) },
+  { age: 16, picture: 'fares', clips: 1, card: card({ first_name: 'فارس', category: 'boys', position: 'small_forward', height_cm: 181, weight_kg: 70, governorate: 'القليوبية', dominant_hand: 'left', strengths: ['السرعة', 'التسديد'] }) },
+  { age: 20, picture: 'laila', clips: 1, card: card({ first_name: 'ليلى', category: 'girls', position: 'small_forward', height_cm: 172, weight_kg: 61, governorate: 'بورسعيد', registration: 'registered', experience: 'مركز شباب ٤ مواسم', strengths: ['الدفاع', 'السرعة'] }) },
+  { age: 13, picture: 'jana', clips: 1, card: card({ first_name: 'جنى', category: 'girls', position: 'point_guard', other_positions: ['shooting_guard'], second_position: 'shooting_guard', height_cm: 159, weight_kg: 48, governorate: 'إسكندرية', strengths: ['السرعة', 'رؤية الملعب'] }) },
 ];
