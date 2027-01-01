@@ -13,6 +13,9 @@
 - `internal/db/migrations`: schema and the access rules (`has_mandate`,
   `player_is_visible`, `need_shows_player`). A query that shows a player to a
   coach must go through them.
+- Outside a coach's need one rule decides who sees a card, a clip or a photo: `viewer_sees_player` (Go: `seesCard`). `cards_access` says
+  whether an account sees other families' cards at all. The answer is `Card` in `cards.go`, with fields of its own: never return `PlayerCard` to a viewer.
+  A yes counts for everyone only if its text has `consent_texts.everyone`.
 - `internal/db/queries`: plain SQL; sqlc writes the Go in `internal/db`. Never edit generated files.
 - `internal/api`: one file per area. Add operations only through `handle`, which sets who may call.
 - `internal/jobs`: video processing, erasing files, hourly clean-up. Insert jobs in the

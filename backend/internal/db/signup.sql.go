@@ -98,7 +98,7 @@ func (q *Queries) AccountsLongEnded(ctx context.Context, arg AccountsLongEndedPa
 
 const accountsOfGuardian = `-- name: AccountsOfGuardian :many
 SELECT a.id, a.birth_date, a.guardian_id, a.relation, a.held, a.created_at, a.approved_at, a.guardian_called_at, a.same_device, a.reviewer_note, a.told_soon_18, a.told_18, u.name, p.id AS player_id, coalesce(p.first_name, u.name)::text AS first_name, account_state(a.id)::text AS state,
-    c.id, c.player_id, c.kind, c.version, c.granted_by, c.granted_at, c.expires_at, c.withdrawn_at, c.language, c.account_id, t.kind, t.version, t.body_ar, t.valid_days, t.body_en
+    c.id, c.player_id, c.kind, c.version, c.granted_by, c.granted_at, c.expires_at, c.withdrawn_at, c.language, c.account_id, t.kind, t.version, t.body_ar, t.valid_days, t.body_en, t.everyone
 FROM player_accounts a JOIN users u ON u.id = a.id LEFT JOIN players p ON p.player_user_id = a.id
 JOIN consents c ON c.account_id = a.id AND c.withdrawn_at IS NULL JOIN consent_texts t ON t.kind = c.kind AND t.version = c.version
 WHERE a.guardian_id = $1::uuid AND a.id <> $1::uuid AND age_today(birth_of(a.id)) < 18 ORDER BY a.id
@@ -167,6 +167,7 @@ func (q *Queries) AccountsOfGuardian(ctx context.Context, guardianID uuid.UUID) 
 			&i.ConsentText.BodyAr,
 			&i.ConsentText.ValidDays,
 			&i.ConsentText.BodyEn,
+			&i.ConsentText.Everyone,
 		); err != nil {
 			return nil, err
 		}
@@ -243,7 +244,7 @@ func (q *Queries) ActsForClub(ctx context.Context, userID uuid.UUID) (bool, erro
 }
 
 const anyUserByPhone = `-- name: AnyUserByPhone :one
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link FROM users WHERE phone = $1::text
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link, may_see_cards FROM users WHERE phone = $1::text
 `
 
 // Also a suspended one, unlike UserByPhone.
@@ -261,6 +262,7 @@ func (q *Queries) AnyUserByPhone(ctx context.Context, phone string) (User, error
 		&i.CreatedAt,
 		&i.Language,
 		&i.ByLink,
+		&i.MaySeeCards,
 	)
 	return i, err
 }
@@ -320,7 +322,7 @@ func (q *Queries) BirthOf(ctx context.Context, accountID uuid.UUID) (time.Time, 
 }
 
 const cardOfAccount = `-- name: CardOfAccount :one
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18 FROM players WHERE player_user_id = $1::uuid FOR NO KEY UPDATE
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players WHERE player_user_id = $1::uuid FOR NO KEY UPDATE
 `
 
 func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Player, error) {
@@ -356,6 +358,7 @@ func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Playe
 		&i.GuardianCalledAt,
 		&i.ToldSoon18,
 		&i.Told18,
+		&i.WeightKg,
 	)
 	return i, err
 }

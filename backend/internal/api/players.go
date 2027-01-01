@@ -23,6 +23,7 @@ type PlayerCard struct {
 	SecondPosition    *string  `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
 	HeightCm          *int32   `json:"height_cm" required:"true" nullable:"true" minimum:"100" maximum:"240" doc:"null means not known"`
 	HeightMeasuredOn  *string  `json:"height_measured_on,omitempty" format:"date"`
+	WeightKg          *int32   `json:"weight_kg,omitempty" minimum:"10" maximum:"250" doc:"As the player or the guardian says it"`
 	DominantHand      *string  `json:"dominant_hand,omitempty" enum:"right,left,both"`
 	Experience        string   `json:"experience" maxLength:"500" doc:"Where they played, and in which seasons"`
 	Registration      string   `json:"registration" enum:"free,registered,unsure" doc:"As the player says it, not checked with the federation"`
@@ -46,6 +47,7 @@ type Player struct {
 	PlayerInput
 	Revision   int32     `json:"revision" doc:"Goes up with every edit. The reviewer sends back the one they read"`
 	Status     string    `json:"status" enum:"draft,in_review,published,rejected"`
+	ShownTo    string    `json:"shown_to" enum:"nobody,coaches,everyone" doc:"Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it"`
 	ReviewNote string    `json:"review_note"`
 	Synthetic  bool      `json:"synthetic" doc:"Made-up player. Always true for now"`
 	Consents   []Consent `json:"consents"`
@@ -220,7 +222,7 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			GuardianID: answers, PlayerUserID: account, GuardianCalledAt: called, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
-			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
+			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg,
 		})
 		if err != nil {
 			return err
@@ -298,7 +300,7 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 			ID: in.ID, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
-			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
+			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg,
 		})
 		return err
 	})
@@ -341,9 +343,13 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 	if err != nil {
 		return nil, err
 	}
+	shown, err := s.q.CardShownTo(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	return out(Player{
 		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout)},
-		Revision: p.Revision, Status: p.Status, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
+		Revision: p.Revision, Status: p.Status, ShownTo: shown, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
 		Consents: each(consents, showConsent),
 		Videos:   each(videos, showVideo), OwnAccount: p.PlayerUserID != nil, Adult: isAdult(p),
 	}), nil
@@ -356,7 +362,7 @@ func showConsent(c db.Consent) Consent {
 func showCard(p db.Player) PlayerCard {
 	return PlayerCard{
 		FirstName: p.FirstName, Category: p.Category, Position: p.Position, SecondPosition: p.SecondPosition,
-		HeightCm: p.HeightCm, HeightMeasuredOn: showDate(p.HeightMeasuredOn), DominantHand: p.DominantHand, Experience: p.Experience,
+		HeightCm: p.HeightCm, HeightMeasuredOn: showDate(p.HeightMeasuredOn), WeightKg: p.WeightKg, DominantHand: p.DominantHand, Experience: p.Experience,
 		Registration: p.Registration, Governorate: p.Governorate, Travel: p.Travel, TrainingDays: p.TrainingDays,
 		Strengths: p.Strengths, Improving: p.Improving, Stats: p.Stats, InformationSource: p.Source,
 	}

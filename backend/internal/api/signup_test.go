@@ -110,7 +110,7 @@ func (w *world) approval(secret string) obj {
 	var c code
 	device{w: w}.do("POST", "/guardian-requests/code", obj{"token": secret}, 200, &c)
 	return obj{"token": secret, "code": c.DevCode, "request_id": c.RequestID, "name": "ولي أمر", "relation": "mother",
-		"version": 1, "language": "ar", "client": "app"}
+		"version": 2, "language": "ar", "client": "app"}
 }
 
 // approve returns the guardian's device.
@@ -137,7 +137,7 @@ func (d device) addCard() (id string) {
 // publish does all that is left after the player's card: the second yes, a call, the review.
 func (w *world) publish(player, guardian device, id string) {
 	w.t.Helper()
-	guardian.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 200, nil)
+	guardian.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 200, nil)
 	player.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	reviewer := w.signIn(seed.Reviewer)
 	reviewer.do("POST", "/review/players/"+id+"/guardian-called", obj{"revision": w.count("SELECT revision FROM players WHERE id = $1", id)}, 204, nil)
@@ -220,7 +220,7 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 		AgreedIn            string `json:"agreed_in"`
 	}
 	g.do("GET", "/player-accounts", nil, 200, &accounts)
-	if a := accounts[0]; a.Agreed.Version != 1 || a.AgreedIn != "ar" {
+	if a := accounts[0]; a.Agreed.Version != 2 || a.AgreedIn != "ar" {
 		t.Fatalf("%+v", a)
 	}
 	if len(accounts) != 1 || accounts[0].State != "open" || accounts[0].Relation != "mother" || accounts[0].PlayerID != nil {
@@ -238,7 +238,7 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 	}
 	hidden("before the second yes")
 	p.refused("POST", "/players/"+id+"/submit", nil, 409, "consent_needed")
-	g.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 200, nil)
+	g.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 200, nil)
 	p.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	reviewer := w.signIn(seed.Reviewer)
 	var queue struct {
@@ -417,7 +417,7 @@ func TestOldLinksDoNothing(t *testing.T) {
 		for path, body := range map[string]obj{
 			"open": {"token": secret}, "code": {"token": secret}, "decline": {"token": secret},
 			"approve": {"token": secret, "code": "123456", "request_id": "00000000-0000-0000-0000-000000000000", "name": "x",
-				"relation": "father", "version": 1, "language": "ar", "client": "app"},
+				"relation": "father", "version": 2, "language": "ar", "client": "app"},
 		} {
 			device{w: w}.refused("POST", "/guardian-requests/"+path, body, 404, "link_over")
 		}
@@ -511,8 +511,8 @@ func TestWhatOnlyTheGuardianMayDo(t *testing.T) {
 	at := "/players/" + id
 	older := with(ownCard(), "birth_date", bornToday(16).Format(time.DateOnly))
 	p.refused("PUT", at, older, 403, "guardian_only")
-	p.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 403, "guardian_only")
-	p.refused("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 1, "language": "ar"}, 404, "not_found")
+	p.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 403, "guardian_only")
+	p.refused("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 2, "language": "ar"}, 404, "not_found")
 	p.refused("DELETE", "/player-accounts/"+p.me().ID, nil, 404, "not_found")
 
 	// open_account covers keeping clips, before the second yes.
@@ -799,7 +799,7 @@ func TestAgreementRunsOutAndIsRenewed(t *testing.T) {
 	w.sql("UPDATE consents SET expires_at = now() WHERE kind = 'open_account'")
 	p.refused("GET", "/players", nil, 403, "account_closed")
 	g.refused("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 9, "language": "ar"}, 409, "consent_text_changed")
-	g.do("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 1, "language": "en"}, 204, nil)
+	g.do("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 2, "language": "en"}, 204, nil)
 	p.addCard()
 }
 

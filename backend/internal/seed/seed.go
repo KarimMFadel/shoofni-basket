@@ -117,8 +117,13 @@ func Run(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 			if err := q.ApproveAccount(ctx, db.ApproveAccountParams{ID: u.ID, GuardianID: u.ID, Held: []string{}}); err != nil {
 				return err
 			}
-			if _, err := q.GrantOpenAccount(ctx, db.GrantOpenAccountParams{Kind: "open_own_account", AccountID: u.ID, GrantedBy: u.ID, Version: 1, Language: "ar"}); err != nil {
+			if _, err := q.GrantOpenAccount(ctx, db.GrantOpenAccountParams{Kind: "open_own_account", AccountID: u.ID, GrantedBy: u.ID, Version: 2, Language: "ar"}); err != nil {
 				return err
+			}
+			if a.phone == Adult { // the other one still waits for a reviewer's yes
+				if err := q.AllowCards(ctx, db.AllowCardsParams{ID: u.ID, Allow: true}); err != nil {
+					return err
+				}
 			}
 			if err := a.publish(ctx, q, u.ID, &u.ID, "show_own_profile"); err != nil {
 				return err
@@ -143,7 +148,7 @@ func (p profile) publish(ctx context.Context, q *db.Queries, guardian uuid.UUID,
 	if err != nil {
 		return err
 	}
-	if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: consent, Version: 1, Language: "ar", GrantedBy: guardian}); err != nil {
+	if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: consent, Version: 2, Language: "ar", GrantedBy: guardian}); err != nil {
 		return err
 	}
 	_, err = q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: row.ID, Status: "published", FromStatus: []string{"draft"}})

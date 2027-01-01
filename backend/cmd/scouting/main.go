@@ -51,6 +51,8 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 		MaxUploadBytes: int64(number("MAX_UPLOAD_MB", 200)) << 20, ReplyHours: number("REPLY_HOURS", 72),
 		// Many homes share one address on Egyptian mobile networks, so this is generous.
 		CodesPerAddress: number("CODES_PER_ADDRESS", 60), BehindProxy: os.Getenv("BEHIND_PROXY") == "yes",
+		// Karim was told that any adult can sign up, and hasn't decided. "no" lets every adult see the cards at once.
+		AdultsNeedCheck: env("ADULTS_NEED_CHECK", "yes") != "no", CardsPerDay: number("CARDS_PER_DAY", 200),
 		SignUpsPerAddress: number("SIGNUPS_PER_ADDRESS", 20),
 		// Proposals, not Karim's decisions.
 		Guardian: guardian.Rules{

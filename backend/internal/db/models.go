@@ -29,6 +29,13 @@ type Block struct {
 	CreatedAt  time.Time
 }
 
+type CardView struct {
+	ViewerID uuid.UUID
+	PlayerID uuid.UUID
+	Day      time.Time
+	At       time.Time
+}
+
 type Club struct {
 	ID            uuid.UUID
 	Name          string
@@ -56,6 +63,7 @@ type ConsentText struct {
 	BodyAr    string
 	ValidDays int32
 	BodyEn    string
+	Everyone  bool
 }
 
 type GuardianRequest struct {
@@ -212,6 +220,7 @@ type Player struct {
 	GuardianCalledAt *time.Time
 	ToldSoon18       *time.Time
 	Told18           *time.Time
+	WeightKg         *int32
 }
 
 type PlayerAccount struct {
@@ -286,6 +295,7 @@ type User struct {
 	CreatedAt   time.Time
 	Language    *string
 	ByLink      bool
+	MaySeeCards *bool
 }
 
 type Video struct {

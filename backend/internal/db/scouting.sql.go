@@ -819,7 +819,7 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 }
 
 const playersForNeed = `-- name: PlayersForNeed :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, r.decision, r.note AS response_note, r.updated_at AS responded_at,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
             AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club
 FROM needs n
@@ -877,6 +877,7 @@ func (q *Queries) PlayersForNeed(ctx context.Context, id uuid.UUID) ([]PlayersFo
 			&i.Player.GuardianCalledAt,
 			&i.Player.ToldSoon18,
 			&i.Player.Told18,
+			&i.Player.WeightKg,
 			&i.Decision,
 			&i.ResponseNote,
 			&i.RespondedAt,

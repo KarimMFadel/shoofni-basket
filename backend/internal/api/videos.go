@@ -84,7 +84,7 @@ func (s *Server) videoRoutes() {
 	handle(s, signedIn, "guardian", "complete-video", "POST", "/videos/{id}/complete", "All parts are uploaded; prepare the clip", s.completeVideo)
 	handle(s, signedIn, "guardian", "delete-video", "DELETE", "/videos/{id}", "Erase a clip", s.deleteVideo)
 	handle(s, signedIn, "video", "watch-video", "GET", "/videos/{id}/link",
-		"A link that stops working after 5 minutes. For the guardian, the reviewer, and coaches with an open need that shows this player", s.watchVideo)
+		"A link that stops working after 5 minutes. For the family, the reviewer, and for an approved clip everyone who sees the card", s.watchVideo)
 }
 
 func showVideo(v db.Video) Video {
@@ -328,9 +328,9 @@ func (s *Server) mayWatch(ctx context.Context, me db.User, v db.Video) error {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	ok, err := s.q.CoachMayWatch(ctx, db.CoachMayWatchParams{CoachID: me.ID, VideoID: v.ID})
-	if err == nil && !ok {
+	if v.Status != "approved" {
 		return errNotFound
 	}
+	_, err = s.seesCard(ctx, s.q, me.ID, v.PlayerID)
 	return err
 }

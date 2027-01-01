@@ -77,22 +77,6 @@ func (q *Queries) CloseReport(ctx context.Context, arg CloseReportParams) error 
 	return err
 }
 
-const coachSeesPlayer = `-- name: CoachSeesPlayer :one
-SELECT EXISTS (SELECT 1 FROM needs n WHERE n.coach_id = $1 AND need_shows_player(n.id, $2))
-`
-
-type CoachSeesPlayerParams struct {
-	CoachID  uuid.UUID
-	PlayerID uuid.UUID
-}
-
-func (q *Queries) CoachSeesPlayer(ctx context.Context, arg CoachSeesPlayerParams) (bool, error) {
-	row := q.db.QueryRow(ctx, coachSeesPlayer, arg.CoachID, arg.PlayerID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const countOpenReportsBy = `-- name: CountOpenReportsBy :one
 SELECT count(*) FROM reports WHERE reporter_id = $1 AND closed_at IS NULL
 `
@@ -437,7 +421,7 @@ func (q *Queries) TellReviewersAbout(ctx context.Context, arg TellReviewersAbout
 }
 
 const usersByID = `-- name: UsersByID :many
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link FROM users WHERE id = ANY($1::uuid[])
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link, may_see_cards FROM users WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) UsersByID(ctx context.Context, ids []uuid.UUID) ([]User, error) {
@@ -460,6 +444,7 @@ func (q *Queries) UsersByID(ctx context.Context, ids []uuid.UUID) ([]User, error
 			&i.CreatedAt,
 			&i.Language,
 			&i.ByLink,
+			&i.MaySeeCards,
 		); err != nil {
 			return nil, err
 		}

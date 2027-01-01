@@ -72,6 +72,7 @@ type Me struct {
 	Verified      bool      `json:"verified" doc:"A reviewer checked this person's identity"`
 	Mandates      []Mandate `json:"mandates" doc:"The clubs this person may act for now"`
 	PlayerAccount string    `json:"player_account,omitempty" enum:"waiting,held,open,closed" doc:"Only for a player who signed up. Until it is open, only /signup works. Left out for an adult player whose account is open: they may do all a guardian may, for their own card"`
+	Cards         string    `json:"cards" enum:"open,needs_check,shut" doc:"Whether I see other families' cards. needs_check: an adult waits for a reviewer. My own are always there"`
 	AdultPlayer   bool      `json:"adult_player" doc:"A player of 18 or older with an account of their own, and no guardian"`
 }
 
@@ -447,6 +448,9 @@ func (s *Server) showMe(ctx context.Context, u db.User) (Me, error) {
 		if !m.AdultPlayer || state != "open" {
 			m.PlayerAccount = state
 		}
+	}
+	if m.Cards, err = s.q.CardsAccess(ctx, db.CardsAccessParams{Viewer: u.ID, AdultsNeedCheck: s.cfg.AdultsNeedCheck}); err != nil {
+		return Me{}, err
 	}
 	if u.IsReviewer {
 		if m.ReviewerStep, err = s.reviewerStep(ctx, u); err != nil {

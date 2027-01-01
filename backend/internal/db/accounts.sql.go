@@ -318,7 +318,7 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 
 const insertUser = `-- name: InsertUser :one
 INSERT INTO users (phone, name, is_reviewer, verified_at, by_link)
-VALUES ($1::text, $2, $3, CASE WHEN $4::bool THEN now() END, $5) RETURNING id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link
+VALUES ($1::text, $2, $3, CASE WHEN $4::bool THEN now() END, $5) RETURNING id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link, may_see_cards
 `
 
 type InsertUserParams struct {
@@ -349,6 +349,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, e
 		&i.CreatedAt,
 		&i.Language,
 		&i.ByLink,
+		&i.MaySeeCards,
 	)
 	return i, err
 }
@@ -417,7 +418,7 @@ func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]No
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link FROM users WHERE erased_at IS NULL ORDER BY id DESC LIMIT 200
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link, may_see_cards FROM users WHERE erased_at IS NULL ORDER BY id DESC LIMIT 200
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -440,6 +441,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.CreatedAt,
 			&i.Language,
 			&i.ByLink,
+			&i.MaySeeCards,
 		); err != nil {
 			return nil, err
 		}
@@ -646,7 +648,7 @@ func (q *Queries) RevokeUserMandates(ctx context.Context, userID uuid.UUID) erro
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, u.by_link, (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, u.by_link, u.may_see_cards, (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL
 `
 
@@ -670,6 +672,7 @@ func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (SessionUse
 		&i.User.CreatedAt,
 		&i.User.Language,
 		&i.User.ByLink,
+		&i.User.MaySeeCards,
 		&i.SecondStep,
 		&i.Account,
 	)
@@ -781,7 +784,7 @@ func (q *Queries) UnsuspendUser(ctx context.Context, id uuid.UUID) (int64, error
 }
 
 const userByPhone = `-- name: UserByPhone :one
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link FROM users WHERE phone = $1::text AND suspended_at IS NULL
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link, may_see_cards FROM users WHERE phone = $1::text AND suspended_at IS NULL
 `
 
 func (q *Queries) UserByPhone(ctx context.Context, phone string) (User, error) {
@@ -798,6 +801,7 @@ func (q *Queries) UserByPhone(ctx context.Context, phone string) (User, error) {
 		&i.CreatedAt,
 		&i.Language,
 		&i.ByLink,
+		&i.MaySeeCards,
 	)
 	return i, err
 }

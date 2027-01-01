@@ -191,6 +191,9 @@ func (e Erasing) sendBack(ctx context.Context, a db.PlayerAccount, birth time.Ti
 	if err := e.Q.WithdrawOpenAccount(ctx, a.ID); err != nil {
 		return err
 	}
+	if err := e.Q.ForgetCardsYes(ctx, a.ID); err != nil {
+		return err
+	}
 	if err := e.Q.WaitForGuardian(ctx, a.ID); err != nil {
 		return err
 	}

@@ -110,7 +110,8 @@ func TestCoachReportsACard(t *testing.T) {
 	need := coach.need("center", nil)
 	player := coach.candidates(need)[0].ID
 	body := obj{"about": "player_card", "reason": "false_information", "player_id": player}
-	w.signIn(seed.Coach2).refused("POST", "/reports", body, 404, "not_found") // has no need that shows it
+	w.signIn(seed.Adult2).refused("POST", "/reports", body, 404, "not_found") // sees no cards yet
+	guardian.refused("POST", "/reports", body, 422, "own_side")
 	coach.do("POST", "/reports", body, 200, nil)
 	var reports []report
 	reviewer.do("GET", "/review/reports", nil, 200, &reports)

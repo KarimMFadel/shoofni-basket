@@ -90,7 +90,7 @@ func (q *Queries) ApprovedVideosOfPlayers(ctx context.Context, playerIds []uuid.
 }
 
 const cardsMadeBy = `-- name: CardsMadeBy :many
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18 FROM players WHERE guardian_id = $1 AND player_user_id IS NULL ORDER BY id
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players WHERE guardian_id = $1 AND player_user_id IS NULL ORDER BY id
 `
 
 // Without those of players who signed up themselves.
@@ -133,6 +133,7 @@ func (q *Queries) CardsMadeBy(ctx context.Context, guardianID uuid.UUID) ([]Play
 			&i.GuardianCalledAt,
 			&i.ToldSoon18,
 			&i.Told18,
+			&i.WeightKg,
 		); err != nil {
 			return nil, err
 		}
@@ -142,24 +143,6 @@ func (q *Queries) CardsMadeBy(ctx context.Context, guardianID uuid.UUID) ([]Play
 		return nil, err
 	}
 	return items, nil
-}
-
-const coachMayWatch = `-- name: CoachMayWatch :one
-SELECT EXISTS (
-    SELECT 1 FROM videos v JOIN needs n ON n.coach_id = $1
-    WHERE v.id = $2 AND v.status = 'approved' AND need_shows_player(n.id, v.player_id))
-`
-
-type CoachMayWatchParams struct {
-	CoachID uuid.UUID
-	VideoID uuid.UUID
-}
-
-func (q *Queries) CoachMayWatch(ctx context.Context, arg CoachMayWatchParams) (bool, error) {
-	row := q.db.QueryRow(ctx, coachMayWatch, arg.CoachID, arg.VideoID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const consentsOfPlayer = `-- name: ConsentsOfPlayer :many
@@ -209,7 +192,7 @@ func (q *Queries) CountFFmpegFailure(ctx context.Context, id uuid.UUID) (int32, 
 }
 
 const currentConsentTexts = `-- name: CurrentConsentTexts :many
-SELECT DISTINCT ON (kind) kind, version, body_ar, valid_days, body_en FROM consent_texts ORDER BY kind, version DESC
+SELECT DISTINCT ON (kind) kind, version, body_ar, valid_days, body_en, everyone FROM consent_texts ORDER BY kind, version DESC
 `
 
 func (q *Queries) CurrentConsentTexts(ctx context.Context) ([]ConsentText, error) {
@@ -227,6 +210,7 @@ func (q *Queries) CurrentConsentTexts(ctx context.Context) ([]ConsentText, error
 			&i.BodyAr,
 			&i.ValidDays,
 			&i.BodyEn,
+			&i.Everyone,
 		); err != nil {
 			return nil, err
 		}
@@ -414,9 +398,9 @@ func (q *Queries) HasConsent(ctx context.Context, arg HasConsentParams) (bool, e
 const insertPlayer = `-- name: InsertPlayer :one
 INSERT INTO players (guardian_id, first_name, birth_date, category, position, second_position, height_cm,
     height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days,
-    strengths, improving, stats, source, player_user_id, guardian_called_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
-RETURNING id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18
+    strengths, improving, stats, source, player_user_id, guardian_called_at, weight_kg)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+RETURNING id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg
 `
 
 type InsertPlayerParams struct {
@@ -440,6 +424,7 @@ type InsertPlayerParams struct {
 	Source           string
 	PlayerUserID     *uuid.UUID
 	GuardianCalledAt *time.Time
+	WeightKg         *int32
 }
 
 func (q *Queries) InsertPlayer(ctx context.Context, arg InsertPlayerParams) (Player, error) {
@@ -464,6 +449,7 @@ func (q *Queries) InsertPlayer(ctx context.Context, arg InsertPlayerParams) (Pla
 		arg.Source,
 		arg.PlayerUserID,
 		arg.GuardianCalledAt,
+		arg.WeightKg,
 	)
 	var i Player
 	err := row.Scan(
@@ -496,6 +482,7 @@ func (q *Queries) InsertPlayer(ctx context.Context, arg InsertPlayerParams) (Pla
 		&i.GuardianCalledAt,
 		&i.ToldSoon18,
 		&i.Told18,
+		&i.WeightKg,
 	)
 	return i, err
 }
@@ -564,7 +551,7 @@ func (q *Queries) InsertVideoLink(ctx context.Context, arg InsertVideoLinkParams
 }
 
 const lockMyPlayer = `-- name: LockMyPlayer :one
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18 FROM players p WHERE p.id = $1 AND is_family($2, p.guardian_id, p.player_user_id) FOR NO KEY UPDATE
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players p WHERE p.id = $1 AND is_family($2, p.guardian_id, p.player_user_id) FOR NO KEY UPDATE
 `
 
 type LockMyPlayerParams struct {
@@ -605,12 +592,13 @@ func (q *Queries) LockMyPlayer(ctx context.Context, arg LockMyPlayerParams) (Pla
 		&i.GuardianCalledAt,
 		&i.ToldSoon18,
 		&i.Told18,
+		&i.WeightKg,
 	)
 	return i, err
 }
 
 const lockPlayer = `-- name: LockPlayer :one
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18 FROM players WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockPlayer(ctx context.Context, id uuid.UUID) (Player, error) {
@@ -646,6 +634,7 @@ func (q *Queries) LockPlayer(ctx context.Context, id uuid.UUID) (Player, error) 
 		&i.GuardianCalledAt,
 		&i.ToldSoon18,
 		&i.Told18,
+		&i.WeightKg,
 	)
 	return i, err
 }
@@ -675,7 +664,7 @@ func (q *Queries) LockPlayersOf(ctx context.Context, who uuid.UUID) ([]uuid.UUID
 }
 
 const myPlayer = `-- name: MyPlayer :one
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18 FROM players p WHERE p.id = $1 AND is_family($2, p.guardian_id, p.player_user_id)
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players p WHERE p.id = $1 AND is_family($2, p.guardian_id, p.player_user_id)
 `
 
 type MyPlayerParams struct {
@@ -716,12 +705,13 @@ func (q *Queries) MyPlayer(ctx context.Context, arg MyPlayerParams) (Player, err
 		&i.GuardianCalledAt,
 		&i.ToldSoon18,
 		&i.Told18,
+		&i.WeightKg,
 	)
 	return i, err
 }
 
 const myPlayers = `-- name: MyPlayers :many
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18 FROM players p WHERE $1::uuid IN (p.guardian_id, p.player_user_id) AND is_family($1, p.guardian_id, p.player_user_id) ORDER BY p.id
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players p WHERE $1::uuid IN (p.guardian_id, p.player_user_id) AND is_family($1, p.guardian_id, p.player_user_id) ORDER BY p.id
 `
 
 func (q *Queries) MyPlayers(ctx context.Context, who uuid.UUID) ([]Player, error) {
@@ -763,6 +753,7 @@ func (q *Queries) MyPlayers(ctx context.Context, who uuid.UUID) ([]Player, error
 			&i.GuardianCalledAt,
 			&i.ToldSoon18,
 			&i.Told18,
+			&i.WeightKg,
 		); err != nil {
 			return nil, err
 		}
@@ -805,7 +796,7 @@ func (q *Queries) MyVideo(ctx context.Context, arg MyVideoParams) (Video, error)
 }
 
 const player = `-- name: Player :one
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18 FROM players WHERE id = $1
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players WHERE id = $1
 `
 
 func (q *Queries) Player(ctx context.Context, id uuid.UUID) (Player, error) {
@@ -841,12 +832,13 @@ func (q *Queries) Player(ctx context.Context, id uuid.UUID) (Player, error) {
 		&i.GuardianCalledAt,
 		&i.ToldSoon18,
 		&i.Told18,
+		&i.WeightKg,
 	)
 	return i, err
 }
 
 const playersInReview = `-- name: PlayersInReview :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, coalesce(a.relation, '')::text AS relation,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, coalesce(a.relation, '')::text AS relation,
     coalesce(a.same_device, false)::bool AS same_device
 FROM players p JOIN users g ON g.id = p.guardian_id LEFT JOIN player_accounts a ON a.id = p.player_user_id
 WHERE p.status = 'in_review' ORDER BY p.updated_at LIMIT 100
@@ -899,6 +891,7 @@ func (q *Queries) PlayersInReview(ctx context.Context) ([]PlayersInReviewRow, er
 			&i.Player.GuardianCalledAt,
 			&i.Player.ToldSoon18,
 			&i.Player.Told18,
+			&i.Player.WeightKg,
 			&i.GuardianName,
 			&i.GuardianPhone,
 			&i.Relation,
@@ -915,7 +908,7 @@ func (q *Queries) PlayersInReview(ctx context.Context) ([]PlayersInReviewRow, er
 }
 
 const playersOf = `-- name: PlayersOf :many
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18 FROM players WHERE $1::uuid IN (guardian_id, player_user_id) ORDER BY id
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg FROM players WHERE $1::uuid IN (guardian_id, player_user_id) ORDER BY id
 `
 
 // A guardian's players, or a player's own card.
@@ -958,6 +951,7 @@ func (q *Queries) PlayersOf(ctx context.Context, who uuid.UUID) ([]Player, error
 			&i.GuardianCalledAt,
 			&i.ToldSoon18,
 			&i.Told18,
+			&i.WeightKg,
 		); err != nil {
 			return nil, err
 		}
@@ -1051,10 +1045,10 @@ const updatePlayer = `-- name: UpdatePlayer :one
 UPDATE players SET first_name = $2, birth_date = $3, category = $4, position = $5, second_position = $6,
     height_cm = $7, height_measured_on = $8, dominant_hand = $9, experience = $10, registration = $11,
     governorate = $12, travel = $13, training_days = $14, strengths = $15, improving = $16, stats = $17,
-    source = $18, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END,
+    source = $18, weight_kg = $19, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END,
     guardian_called_at = CASE WHEN (first_name, birth_date, category) = ($2, $3, $4) THEN guardian_called_at END,
     revision = revision + 1, updated_at = now()
-WHERE id = $1 RETURNING id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18
+WHERE id = $1 RETURNING id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg
 `
 
 type UpdatePlayerParams struct {
@@ -1076,6 +1070,7 @@ type UpdatePlayerParams struct {
 	Improving        string
 	Stats            string
 	Source           string
+	WeightKg         *int32
 }
 
 // An edited card goes back to the reviewer before coaches see it again. With another name, birth
@@ -1100,6 +1095,7 @@ func (q *Queries) UpdatePlayer(ctx context.Context, arg UpdatePlayerParams) (Pla
 		arg.Improving,
 		arg.Stats,
 		arg.Source,
+		arg.WeightKg,
 	)
 	var i Player
 	err := row.Scan(
@@ -1132,6 +1128,7 @@ func (q *Queries) UpdatePlayer(ctx context.Context, arg UpdatePlayerParams) (Pla
 		&i.GuardianCalledAt,
 		&i.ToldSoon18,
 		&i.Told18,
+		&i.WeightKg,
 	)
 	return i, err
 }

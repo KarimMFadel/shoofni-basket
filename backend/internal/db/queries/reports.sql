@@ -54,9 +54,6 @@ WHERE i.id = @invitation_id AND u.is_reviewer AND u.suspended_at IS NULL;
 -- name: UsersByID :many
 SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
 
--- name: CoachSeesPlayer :one
-SELECT EXISTS (SELECT 1 FROM needs n WHERE n.coach_id = @coach_id AND need_shows_player(n.id, @player_id));
-
 -- name: SaveBlock :one
 INSERT INTO blocks (guardian_id, coach_id, club_id) VALUES ($1, $2, $3)
 ON CONFLICT ON CONSTRAINT one_block DO UPDATE SET created_at = blocks.created_at

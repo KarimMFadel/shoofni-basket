@@ -90,6 +90,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Players' cards, newest first. Unless /me says that cards is open, only those of my own family. Nobody learns how many there are */
+        get: operations["search-cards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One card with its approved clips. Kept on record, and limited for each account and day */
+        get: operations["open-card"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/consent-texts": {
         parameters: {
             query?: never;
@@ -899,6 +933,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/review/people/{id}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Let an adult see other families' cards, or shut any account out of them. A coach who is shut out still sees the players of their needs: revoke the mandate or suspend the account for that */
+        put: operations["allow-cards"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/review/people/{id}/needs-guardian": {
         parameters: {
             query?: never;
@@ -1230,7 +1281,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A link that stops working after 5 minutes. For the guardian, the reviewer, and coaches with an open need that shows this player */
+        /** A link that stops working after 5 minutes. For the family, the reviewer, and for an approved clip everyone who sees the card */
         get: operations["watch-video"];
         put?: never;
         post?: never;
@@ -1291,6 +1342,16 @@ export interface components {
              */
             version: number;
         };
+        AllowCardsRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AllowCardsRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description A player under 18 needs no yes: true only takes an earlier no back */
+            allow: boolean;
+        };
         ApproveRequestBody: {
             /**
              * Format: uri
@@ -1342,10 +1403,10 @@ export interface components {
         };
         AuditEntry: {
             /**
-             * @description watch: the actor was given a link to the clip
+             * @description watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day
              * @enum {string}
              */
-            action: "insert" | "update" | "delete" | "watch";
+            action: "insert" | "update" | "delete" | "watch" | "open";
             /** Format: uuid */
             actor_id: string | null;
             /** Format: date-time */
@@ -1463,6 +1524,61 @@ export interface components {
             /** @description How far they can travel */
             travel?: string;
             videos: components["schemas"]["Video"][] | null;
+            /**
+             * Format: int32
+             * @description As the player or the guardian says it
+             */
+            weight_kg?: number;
+        };
+        Card: {
+            /** Format: int64 */
+            age: number;
+            /** @enum {string} */
+            category: "boys" | "girls";
+            /**
+             * Format: int32
+             * @description How many approved clips there are
+             */
+            clips: number;
+            /**
+             * Format: int32
+             * @description Their length together
+             */
+            clips_ms: number;
+            /** @enum {string} */
+            dominant_hand?: "right" | "left" | "both";
+            first_name: string;
+            governorate: string;
+            /**
+             * Format: int32
+             * @description null means not known
+             */
+            height_cm: number | null;
+            /** @description The month, such as 2026-11 */
+            height_measured_in?: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            /** @enum {string} */
+            registration: "free" | "registered" | "unsure";
+            /** @enum {string} */
+            second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            strengths: string[] | null;
+            /** @description Made-up player. Always true for now */
+            synthetic: boolean;
+            /** Format: int32 */
+            weight_kg?: number;
+        };
+        CardClip: {
+            /** Format: int32 */
+            duration_ms: number;
+            /** Format: uuid */
+            id: string;
+            jersey: string;
+            moments: components["schemas"]["Moment"][] | null;
+            /** @enum {string} */
+            setting: "match" | "training";
         };
         CardGuardian: {
             /**
@@ -1478,6 +1594,20 @@ export interface components {
             relation?: "father" | "mother" | "other";
             /** @description Only a note: approved in a browser where a player signed up or is signed in. Families share phones */
             same_device: boolean;
+        };
+        CardPage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CardPage.json
+             */
+            readonly $schema?: string;
+            cards: components["schemas"]["Card"][] | null;
+            /**
+             * Format: uuid
+             * @description Send it as before for the next page. Left out on the last one
+             */
+            next?: string;
         };
         CloseReportRequestBody: {
             /**
@@ -1981,6 +2111,11 @@ export interface components {
             readonly $schema?: string;
             /** @description A player of 18 or older with an account of their own, and no guardian */
             adult_player: boolean;
+            /**
+             * @description Whether I see other families' cards. needs_check: an adult waits for a reviewer. My own are always there
+             * @enum {string}
+             */
+            cards: "open" | "needs_check" | "shut";
             /** Format: uuid */
             id: string;
             is_reviewer: boolean;
@@ -2280,6 +2415,11 @@ export interface components {
             readonly $schema?: string;
             /** @description The player signed up as 18 or older, or agreed for themselves since */
             adult_player: boolean;
+            /**
+             * @description Whether they see other families' cards
+             * @enum {string}
+             */
+            cards: "open" | "needs_check" | "shut";
             /** Format: uuid */
             id: string;
             is_reviewer: boolean;
@@ -2308,6 +2448,11 @@ export interface components {
             adult_player: boolean;
             /** @description Only for a player who signed up */
             birth_date?: string;
+            /**
+             * @description Whether they see other families' cards
+             * @enum {string}
+             */
+            cards: "open" | "needs_check" | "shut";
             /** @description Of a player who signed up, once somebody approved. Left out for an adult */
             guardian?: components["schemas"]["PersonsGuardian"];
             /** Format: uuid */
@@ -2393,6 +2538,11 @@ export interface components {
             revision: number;
             /** @enum {string} */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            /**
+             * @description Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it
+             * @enum {string}
+             */
+            shown_to: "nobody" | "coaches" | "everyone";
             /** @description The number, its season and its source */
             stats?: string;
             /** @enum {string} */
@@ -2404,6 +2554,11 @@ export interface components {
             /** @description How far they can travel */
             travel?: string;
             videos: components["schemas"]["Video"][] | null;
+            /**
+             * Format: int32
+             * @description As the player or the guardian says it
+             */
+            weight_kg?: number;
         };
         PlayerAccount: {
             /** @description The text the guardian agreed to, which may be older than the current one */
@@ -2478,6 +2633,11 @@ export interface components {
             training_days?: ("sat" | "sun" | "mon" | "tue" | "wed" | "thu" | "fri")[] | null;
             /** @description How far they can travel */
             travel?: string;
+            /**
+             * Format: int32
+             * @description As the player or the guardian says it
+             */
+            weight_kg?: number;
         };
         PlayerToReview: {
             /** @description The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do */
@@ -2527,6 +2687,11 @@ export interface components {
             revision: number;
             /** @enum {string} */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            /**
+             * @description Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it
+             * @enum {string}
+             */
+            shown_to: "nobody" | "coaches" | "everyone";
             /** @description The number, its season and its source */
             stats?: string;
             /** @enum {string} */
@@ -2538,6 +2703,11 @@ export interface components {
             /** @description How far they can travel */
             travel?: string;
             videos: components["schemas"]["Video"][] | null;
+            /**
+             * Format: int32
+             * @description As the player or the guardian says it
+             */
+            weight_kg?: number;
         };
         Problem: {
             /**
@@ -2721,6 +2891,8 @@ export interface components {
              * @example https://example.com/schemas/ReviewQueue.json
              */
             readonly $schema?: string;
+            /** @description Adults who can't see other families' cards before your yes, the longest waiting first. Answer with allow-cards */
+            adults_to_check: components["schemas"]["Person"][] | null;
             /**
              * Format: int32
              * @description Waiting in /review/approvals, without those of my own family
@@ -2904,6 +3076,60 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
             url: string;
+        };
+        WholeCard: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/WholeCard.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            age: number;
+            /** @enum {string} */
+            category: "boys" | "girls";
+            /**
+             * Format: int32
+             * @description How many approved clips there are
+             */
+            clips: number;
+            /**
+             * Format: int32
+             * @description Their length together
+             */
+            clips_ms: number;
+            /** @enum {string} */
+            dominant_hand?: "right" | "left" | "both";
+            experience: string;
+            first_name: string;
+            governorate: string;
+            /**
+             * Format: int32
+             * @description null means not known
+             */
+            height_cm: number | null;
+            /** @description The month, such as 2026-11 */
+            height_measured_in?: string;
+            /** Format: uuid */
+            id: string;
+            /** @description My own card or that of a player I answer for, as others see it */
+            mine: boolean;
+            /** @enum {string} */
+            position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            /** @enum {string} */
+            registration: "free" | "registered" | "unsure";
+            /** @enum {string} */
+            second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            strengths: string[] | null;
+            /** @description Made-up player. Always true for now */
+            synthetic: boolean;
+            /** @description Only for a coach with an open need that shows this player */
+            training_days?: string[] | null;
+            /** @description Only for a coach with an open need that shows this player */
+            travel?: string;
+            videos: components["schemas"]["CardClip"][] | null;
+            /** Format: int32 */
+            weight_kg?: number;
         };
     };
     responses: never;
@@ -3092,6 +3318,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "search-cards": {
+        parameters: {
+            query?: {
+                category?: "boys" | "girls";
+                /** @description As the first or the second position */
+                position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+                min_age?: number;
+                max_age?: number;
+                /** @description Leaves out players whose height isn't known */
+                min_height_cm?: number;
+                governorate?: string;
+                dominant_hand?: "right" | "left" | "both";
+                /** @description Part of the first name */
+                name?: string;
+                /** @description next of the page before this one */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "open-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WholeCard"];
+                };
             };
             /** @description Error */
             default: {
@@ -4882,6 +5182,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CorrectBirthDateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "allow-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowCardsRequestBody"];
             };
         };
         responses: {

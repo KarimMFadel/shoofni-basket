@@ -19,7 +19,7 @@ func (w *world) adultBody(phone string) obj {
 	w.t.Helper()
 	body := w.signUpBody(phone, "")
 	delete(body, "guardian_phone")
-	return with(with(body, "birth_date", day(bornToday(20))), "version", 1)
+	return with(with(body, "birth_date", day(bornToday(20))), "version", 2)
 }
 
 func (w *world) adult(n int) signedUp {
@@ -49,7 +49,7 @@ func (w *world) born(player device, birth time.Time) {
 // showSelf is an adult's own way to a published card.
 func (d signedUp) showSelf(id string) {
 	d.w.t.Helper()
-	d.do("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 1, "language": "ar"}, 200, nil)
+	d.do("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 2, "language": "ar"}, 200, nil)
 	d.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	d.w.signIn(seed.Reviewer).do("POST", "/review/players/"+id, obj{"approve": true, "revision": d.w.revision(id)}, 204, nil)
 }
@@ -76,7 +76,7 @@ func TestAnAdultNeedsNoGuardian(t *testing.T) {
 	at := "/players/" + id
 	p.refused("PUT", at, with(card(), "birth_date", day(bornToday(21))), 403, "reviewer_only")
 	p.refused("PUT", at, with(card(), "birth_date", day(bornToday(15))), 403, "reviewer_only")
-	p.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 422, "wrong_consent")
+	p.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 2, "language": "ar"}, 422, "wrong_consent")
 	p.refused("POST", at+"/submit", nil, 409, "consent_needed")
 	p.do("POST", at+"/videos", obj{"size_bytes": 10, "duration_ms": 1000, "setting": "match"}, 200, nil)
 	p.showSelf(id)
@@ -148,9 +148,9 @@ func TestUnder18NeedsAGuardianWhateverIsSent(t *testing.T) {
 	}
 	// A child can't agree for themselves later either.
 	p := w.signUp(7, stranger2)
-	p.refused("POST", "/signup/agree", obj{"version": 1, "language": "ar"}, 403, "guardian_only")
+	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 403, "guardian_only")
 	p.approve(nil)
-	p.refused("POST", "/signup/agree", obj{"version": 1, "language": "ar"}, 403, "guardian_only")
+	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 403, "guardian_only")
 }
 
 func TestAChildWhoThenSays18IsHeld(t *testing.T) {
@@ -286,7 +286,7 @@ func TestLooksUnder18(t *testing.T) {
 
 	// Everything is shut and hidden, and nothing is erased.
 	p.refused("GET", "/players/"+id, nil, 403, "guardian_approval_needed")
-	p.refused("POST", "/signup/agree", obj{"version": 1, "language": "ar"}, 403, "guardian_only")
+	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 403, "guardian_only")
 	p.refused("POST", "/signup/resend", nil, 422, "guardian_phone_needed")
 	if s := p.signup(); s.State != "waiting" || s.Adult || !s.PhoneNeeded || s.GuardianPhone != "" || s.ShareLink != "" || s.NextMessageAt != nil {
 		t.Fatalf("%+v", s)
@@ -338,8 +338,8 @@ func TestLooksUnder18(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	p.refused("POST", "/players/"+id+"/submit", nil, 409, "consent_needed")
-	p.refused("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 1, "language": "ar"}, 403, "guardian_only")
-	g.refused("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 1, "language": "ar"}, 422, "wrong_consent")
+	p.refused("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 2, "language": "ar"}, 403, "guardian_only")
+	g.refused("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 2, "language": "ar"}, 422, "wrong_consent")
 	w.publish(p.device, g, id)
 	if !sees(coach, coach.need("center", nil), id) {
 		t.Fatal("not shown with the guardian's yes")
@@ -439,7 +439,7 @@ func TestTurning18(t *testing.T) {
 			g.refused("GET", "/players/"+id, nil, 404, "not_found")
 			g.refused("DELETE", "/players/"+id, nil, 404, "not_found")
 			g.refused("DELETE", "/player-accounts/"+p.me().ID, nil, 404, "not_found")
-			g.refused("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 1, "language": "ar"}, 404, "not_found")
+			g.refused("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 2, "language": "ar"}, 404, "not_found")
 			g.refused("GET", "/invitations/"+i.ID, nil, 404, "not_found")
 			if raw := g.reads("/player-accounts"); raw != "[]\n" && raw != "[]" {
 				t.Fatalf("the former guardian reads %s", raw)
@@ -449,8 +449,8 @@ func TestTurning18(t *testing.T) {
 				t.Fatalf("%+v", s)
 			}
 
-			p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 409, "consent_text_changed")
-			p.do("POST", "/signup/agree", obj{"version": 1, "language": "ar"}, 200, nil)
+			p.refused("POST", "/signup/agree", obj{"version": 3, "language": "ar"}, 409, "consent_text_changed")
+			p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 200, nil)
 			if s := p.signup(); s.State != "open" || !s.Adult || s.OwnYesNeeded {
 				t.Fatalf("%+v", s)
 			}
@@ -460,7 +460,7 @@ func TestTurning18(t *testing.T) {
 			if told(g, "player_turned_18") != 1 || w.count("SELECT count(*) FROM invitations WHERE id = $1 AND state = 'cancelled'", i.ID) != 1 {
 				t.Fatal("the former guardian's part didn't end")
 			}
-			p.do("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 1, "language": "ar"}, 200, nil)
+			p.do("POST", "/players/"+id+"/consents", obj{"kind": "show_own_profile", "version": 2, "language": "ar"}, 200, nil)
 			if !sees(coach, need, id) {
 				t.Fatal("not shown after both yeses")
 			}
@@ -474,7 +474,7 @@ func TestTurning18(t *testing.T) {
 			if s := p.signup(); s.State != "closed" || !s.OwnYesNeeded || sees(coach, need, id) {
 				t.Fatalf("%+v", s)
 			}
-			p.do("POST", "/signup/agree", obj{"version": 1, "language": "ar"}, 200, nil)
+			p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 200, nil)
 			if !sees(coach, need, id) {
 				t.Fatal("not shown after renewing")
 			}
@@ -491,7 +491,7 @@ func TestAFormerGuardianLeaves(t *testing.T) {
 	w.born(p.device, bornToday(18))
 	g.do("DELETE", "/me", nil, 204, nil)
 	w.cleanUp()
-	p.do("POST", "/signup/agree", obj{"version": 1, "language": "ar"}, 200, nil)
+	p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 200, nil)
 	p.do("GET", "/players/"+id, nil, 200, nil)
 
 	// 18 while nobody had answered yet.
@@ -502,7 +502,7 @@ func TestAFormerGuardianLeaves(t *testing.T) {
 	if s := q.signup(); s.State != "waiting" || !s.OwnYesNeeded || s.ShareLink != "" {
 		t.Fatalf("%+v", s)
 	}
-	q.do("POST", "/signup/agree", obj{"version": 1, "language": "ar"}, 200, nil)
+	q.do("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 200, nil)
 	if s := q.signup(); s.State != "open" || !s.Adult {
 		t.Fatalf("%+v", s)
 	}

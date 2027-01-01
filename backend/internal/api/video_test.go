@@ -172,8 +172,7 @@ func TestVideoFromPhoneToCoach(t *testing.T) {
 	if res, err := http.Get(strings.Split(link.URL, "?")[0]); err != nil || res.StatusCode != 403 {
 		t.Fatalf("the file opens without a signed link: %v %v", res, err)
 	}
-	w.signIn(seed.Coach2).refused("GET", at+"/link", nil, 404, "not_found") // has no need that shows this player
-	w.signIn(seed.Officer).refused("GET", at+"/link", nil, 404, "not_found")
+	w.signIn(seed.Adult2).refused("GET", at+"/link", nil, 404, "not_found") // waits for a reviewer's yes
 	if len(coach.candidates(need)[0].Videos)+len(coach.candidates(need)[1].Videos)+len(coach.candidates(need)[2].Videos) != 1 {
 		t.Fatal("the clip is missing from the coach's list")
 	}

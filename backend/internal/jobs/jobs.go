@@ -34,7 +34,7 @@ type Deps struct {
 	WorkDir       string        // clips are prepared here. Nothing else may use it
 	Sender        Sender
 	Guardian      guardian.Rules
-	KeepLinksDays int     // how long to remember who was given a link to a clip
+	KeepLinksDays int     // how long to remember who opened a card or was given a link to a clip
 	limits        *limits // only tests set it
 }
 
@@ -189,6 +189,9 @@ func (w *cleanUp) rest(ctx context.Context) error {
 			return err
 		}
 		if err := q.DeleteOldVideoLinks(ctx, int32(w.KeepLinksDays)); err != nil {
+			return err
+		}
+		if err := q.DeleteOldCardViews(ctx, int32(w.KeepLinksDays)); err != nil {
 			return err
 		}
 		if err := q.DeleteOldKeys(ctx); err != nil {

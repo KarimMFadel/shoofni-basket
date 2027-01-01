@@ -53,9 +53,9 @@ func TestConsentKeepsTheLanguageThatWasRead(t *testing.T) {
 	at := "/players/" + p.ID + "/consents"
 	// The language is what was on the screen, not the account's setting.
 	guardian.do("PUT", "/me/language", obj{"language": "ar"}, 204, nil)
-	guardian.do("POST", at, obj{"kind": "show_profile", "version": 1, "language": "en"}, 200, nil)
+	guardian.do("POST", at, obj{"kind": "show_profile", "version": 2, "language": "en"}, 200, nil)
 	guardian.do("POST", at, obj{"kind": "ask_previous_club", "version": 1}, 200, nil) // an older app
-	guardian.refused("POST", at, obj{"kind": "show_profile", "version": 1, "language": "fr"}, 422, "invalid_request")
+	guardian.refused("POST", at, obj{"kind": "show_profile", "version": 2, "language": "fr"}, 422, "invalid_request")
 
 	var full struct {
 		Consents []struct{ Kind, Language string }

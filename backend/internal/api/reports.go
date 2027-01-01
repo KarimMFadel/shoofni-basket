@@ -177,7 +177,7 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 		switch b.About {
 		case "general":
 		case "player_card":
-			err = reportCard(ctx, q, me, *b.PlayerID, &row)
+			err = s.reportCard(ctx, q, me, *b.PlayerID, &row)
 		default:
 			err = s.reportInvitation(ctx, q, me, b, &row)
 		}
@@ -215,13 +215,13 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 	return out(showMyReport(report)), nil
 }
 
-func reportCard(ctx context.Context, q *db.Queries, me db.User, player uuid.UUID, row *db.InsertReportParams) error {
-	seen, err := q.CoachSeesPlayer(ctx, db.CoachSeesPlayerParams{CoachID: me.ID, PlayerID: player})
+func (s *Server) reportCard(ctx context.Context, q *db.Queries, me db.User, player uuid.UUID, row *db.InsertReportParams) error {
+	how, err := s.seesCard(ctx, q, me.ID, player)
 	if err != nil {
 		return err
 	}
-	if !seen {
-		return errNotFound
+	if how.AsFamily {
+		return invalid("own_side", "this is your own card")
 	}
 	p, err := q.Player(ctx, player)
 	row.PlayerID, row.AboutID, row.Involved = &p.ID, &p.GuardianID, append(row.Involved, p.GuardianID)

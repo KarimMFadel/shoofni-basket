@@ -20,6 +20,7 @@ type ReviewQueue struct {
 	HeldApprovals int32            `json:"held_approvals" doc:"Waiting in /review/approvals, without those of my own family"`
 	Videos        []VideoToReview  `json:"videos"`
 	OpenReports   int32            `json:"open_reports"`
+	AdultsToCheck []Person         `json:"adults_to_check" doc:"Adults who can't see other families' cards before your yes, the longest waiting first. Answer with allow-cards"`
 }
 
 type PlayerToReview struct {
@@ -107,6 +108,7 @@ type Person struct {
 	Suspended     bool      `json:"suspended"`
 	Mandates      []Mandate `json:"mandates" doc:"Current ones. One that ended or was revoked is not listed"`
 	PlayerAccount string    `json:"player_account,omitempty" enum:"waiting,held,open,closed" doc:"Only for a player who signed up"`
+	Cards         string    `json:"cards" enum:"open,needs_check,shut" doc:"Whether they see other families' cards"`
 	AdultPlayer   bool      `json:"adult_player" doc:"The player signed up as 18 or older, or agreed for themselves since"`
 }
 
@@ -173,7 +175,7 @@ type AuditEntry struct {
 	ActorID  *uuid.UUID `json:"actor_id"`
 	Entity   string     `json:"entity"`
 	EntityID uuid.UUID  `json:"entity_id"`
-	Action   string     `json:"action" enum:"insert,update,delete,watch" doc:"watch: the actor was given a link to the clip"`
+	Action   string     `json:"action" enum:"insert,update,delete,watch,open" doc:"watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day"`
 	Changed  []string   `json:"changed"`
 	State    string     `json:"state"`
 }
@@ -226,6 +228,13 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 		return nil, err
 	}
 	if queue.HeldApprovals, err = s.q.CountHeldFor(ctx, me.ID); err != nil {
+		return nil, err
+	}
+	adults, err := s.q.AdultsToCheck(ctx, s.cfg.AdultsNeedCheck)
+	if err != nil {
+		return nil, err
+	}
+	if queue.AdultsToCheck, err = s.showPeople(ctx, adults); err != nil {
 		return nil, err
 	}
 	videos, err := s.q.VideosInReview(ctx)
@@ -465,10 +474,17 @@ func (s *Server) showPeople(ctx context.Context, rows []db.User) ([]Person, erro
 	if err != nil {
 		return nil, err
 	}
+	access, err := s.q.CardsAccessAmong(ctx, db.CardsAccessAmongParams{Ids: ids, AdultsNeedCheck: s.cfg.AdultsNeedCheck})
+	if err != nil {
+		return nil, err
+	}
 	people := each(rows, showPerson)
 	at := map[uuid.UUID]int{}
 	for i, p := range people {
 		at[p.ID] = i
+	}
+	for _, a := range access {
+		people[at[a.ID]].Cards = a.Access
 	}
 	for _, a := range accounts {
 		people[at[a.ID]].PlayerAccount, people[at[a.ID]].AdultPlayer = a.State, a.Adult
@@ -507,7 +523,9 @@ func (s *Server) createPerson(ctx context.Context, me db.User, in *NewPersonRequ
 	if err != nil {
 		return nil, err
 	}
-	return out(showPerson(u)), nil
+	p := showPerson(u)
+	p.Cards, err = s.q.CardsAccess(ctx, db.CardsAccessParams{Viewer: u.ID, AdultsNeedCheck: s.cfg.AdultsNeedCheck})
+	return out(p), err
 }
 
 func found(n int64, err error) error {
@@ -629,6 +647,13 @@ func (s *Server) history(ctx context.Context, _ db.User, in *ByID) (*Out[[]Audit
 		return AuditEntry{a.At, a.ActorID, a.Entity, a.EntityID, a.Action, a.Changed, a.State}
 	}), each(links, func(l db.VideoLink) AuditEntry {
 		return AuditEntry{l.At, &l.ViewerID, "videos", l.VideoID, "watch", []string{}, ""}
+	})...)
+	views, err := s.q.CardViewsFor(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	list = append(list, each(views, func(v db.CardView) AuditEntry {
+		return AuditEntry{v.At, &v.ViewerID, "players", v.PlayerID, "open", []string{}, ""}
 	})...)
 	slices.SortStableFunc(list, func(a, b AuditEntry) int { return b.At.Compare(a.At) })
 	return out(list), nil

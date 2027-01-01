@@ -78,7 +78,7 @@ func TestStrangersSeeNothing(t *testing.T) {
 		d.refused("PUT", at, card(), 404, "not_found")
 		d.refused("DELETE", at, nil, 404, "not_found")
 		d.refused("POST", at+"/submit", nil, 404, "not_found")
-		d.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 1}, 404, "not_found")
+		d.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 2}, 404, "not_found")
 		d.refused("DELETE", at+"/consents/show_profile", nil, 404, "not_found")
 		d.refused("POST", at+"/videos", obj{"size_bytes": 10, "duration_ms": 1000, "setting": "match"}, 404, "not_found")
 	}

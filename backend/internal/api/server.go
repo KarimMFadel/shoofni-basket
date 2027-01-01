@@ -33,6 +33,8 @@ type Config struct {
 	CodesPerAddress   int // login codes in 15 minutes from one network address
 	SignUpsPerAddress int // the same for codes to sign up and to approve
 	Guardian          guardian.Rules
+	AdultsNeedCheck   bool     // an adult who is no verified coach or officer sees cards after a reviewer's yes
+	CardsPerDay       int      // other families' cards that one account may open
 	BehindProxy       bool     // read the visitor's address from X-Forwarded-For
 	WebDir            string   // the built website; empty serves only the API
 	VideoOrigin       string   // where browsers reach the video store
@@ -51,6 +53,8 @@ type Server struct {
 	keys   *webauthn.WebAuthn
 	codes  map[string]*addressLimit // by operation
 	mux    http.Handler
+
+	searches addressLimit // by account
 }
 
 func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, sender jobs.Sender, log *slog.Logger) (*Server, error) {
@@ -64,7 +68,8 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 		hc.DocsPath = ""
 	}
 	s := &Server{
-		cfg: cfg, pool: pool, q: db.New(pool), store: store, jobs: jobs, sender: sender, log: log,
+		searches: addressLimit{most: searchesAtOnce},
+		cfg:      cfg, pool: pool, q: db.New(pool), store: store, jobs: jobs, sender: sender, log: log,
 		api: humago.New(mux, hc), codes: map[string]*addressLimit{
 			"request-code": {most: cfg.CodesPerAddress}, "signup-code": {most: cfg.SignUpsPerAddress}, "guardian-code": {most: cfg.SignUpsPerAddress},
 		},
@@ -86,6 +91,7 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 	s.playerRoutes()
 	s.videoRoutes()
 	s.coachRoutes()
+	s.cardRoutes()
 	s.invitationRoutes()
 	s.reviewRoutes()
 	s.passkeyRoutes()
@@ -123,6 +129,9 @@ func (s *Server) OpenAPI() ([]byte, error) { return s.api.OpenAPI().YAML() }
 func secureHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if belongsToAPI(r.URL.Path) {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(w, r)

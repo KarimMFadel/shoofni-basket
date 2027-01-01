@@ -46,6 +46,22 @@ components:
         - version
         - language
       type: object
+    AllowCardsRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/AllowCardsRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        allow:
+          description: "A player under 18 needs no yes: true only takes an earlier no back"
+          type: boolean
+      required:
+        - allow
+      type: object
     ApproveRequestBody:
       additionalProperties: false
       properties:
@@ -131,12 +147,13 @@ components:
       additionalProperties: false
       properties:
         action:
-          description: "watch: the actor was given a link to the clip"
+          description: "watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day"
           enum:
             - insert
             - update
             - delete
             - watch
+            - open
           type: string
         actor_id:
           format: uuid
@@ -392,6 +409,12 @@ components:
           type:
             - array
             - "null"
+        weight_kg:
+          description: As the player or the guardian says it
+          format: int32
+          maximum: 250
+          minimum: 10
+          type: integer
       required:
         - id
         - age
@@ -408,6 +431,124 @@ components:
         - registration
         - governorate
         - information_source
+      type: object
+    Card:
+      additionalProperties: false
+      properties:
+        age:
+          format: int64
+          type: integer
+        category:
+          enum:
+            - boys
+            - girls
+          type: string
+        clips:
+          description: How many approved clips there are
+          format: int32
+          type: integer
+        clips_ms:
+          description: Their length together
+          format: int32
+          type: integer
+        dominant_hand:
+          enum:
+            - right
+            - left
+            - both
+          type: string
+        first_name:
+          type: string
+        governorate:
+          type: string
+        height_cm:
+          description: null means not known
+          format: int32
+          type:
+            - integer
+            - "null"
+        height_measured_in:
+          description: The month, such as 2026-11
+          type: string
+        id:
+          format: uuid
+          type: string
+        position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        registration:
+          enum:
+            - free
+            - registered
+            - unsure
+          type: string
+        second_position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        strengths:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        synthetic:
+          description: Made-up player. Always true for now
+          type: boolean
+        weight_kg:
+          format: int32
+          type: integer
+      required:
+        - id
+        - first_name
+        - age
+        - category
+        - position
+        - height_cm
+        - registration
+        - governorate
+        - strengths
+        - clips
+        - clips_ms
+        - synthetic
+      type: object
+    CardClip:
+      additionalProperties: false
+      properties:
+        duration_ms:
+          format: int32
+          type: integer
+        id:
+          format: uuid
+          type: string
+        jersey:
+          type: string
+        moments:
+          items:
+            $ref: "#/components/schemas/Moment"
+          type:
+            - array
+            - "null"
+        setting:
+          enum:
+            - match
+            - training
+          type: string
+      required:
+        - id
+        - duration_ms
+        - setting
+        - jersey
+        - moments
       type: object
     CardGuardian:
       additionalProperties: false
@@ -440,6 +581,29 @@ components:
         - phone
         - called_at
         - same_device
+      type: object
+    CardPage:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CardPage.json
+          format: uri
+          readOnly: true
+          type: string
+        cards:
+          items:
+            $ref: "#/components/schemas/Card"
+          type:
+            - array
+            - "null"
+        next:
+          description: Send it as before for the next page. Left out on the last one
+          format: uuid
+          type: string
+      required:
+        - cards
       type: object
     CloseReportRequestBody:
       additionalProperties: false
@@ -1403,6 +1567,13 @@ components:
         adult_player:
           description: A player of 18 or older with an account of their own, and no guardian
           type: boolean
+        cards:
+          description: "Whether I see other families' cards. needs_check: an adult waits for a reviewer. My own are always there"
+          enum:
+            - open
+            - needs_check
+            - shut
+          type: string
         id:
           format: uuid
           type: string
@@ -1450,6 +1621,7 @@ components:
         - is_reviewer
         - verified
         - mandates
+        - cards
         - adult_player
       type: object
     Meta:
@@ -1943,6 +2115,13 @@ components:
         adult_player:
           description: The player signed up as 18 or older, or agreed for themselves since
           type: boolean
+        cards:
+          description: Whether they see other families' cards
+          enum:
+            - open
+            - needs_check
+            - shut
+          type: string
         id:
           format: uuid
           type: string
@@ -1979,6 +2158,7 @@ components:
         - verified
         - suspended
         - mandates
+        - cards
         - adult_player
       type: object
     PersonDetails:
@@ -2003,6 +2183,13 @@ components:
           type: boolean
         birth_date:
           description: Only for a player who signed up
+          type: string
+        cards:
+          description: Whether they see other families' cards
+          enum:
+            - open
+            - needs_check
+            - shut
           type: string
         guardian:
           $ref: "#/components/schemas/PersonsGuardian"
@@ -2063,6 +2250,7 @@ components:
         - verified
         - suspended
         - mandates
+        - cards
         - adult_player
       type: object
     PersonsGuardian:
@@ -2192,6 +2380,13 @@ components:
             - power_forward
             - center
           type: string
+        shown_to:
+          description: "Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it"
+          enum:
+            - nobody
+            - coaches
+            - everyone
+          type: string
         stats:
           description: The number, its season and its source
           maxLength: 500
@@ -2240,10 +2435,17 @@ components:
           type:
             - array
             - "null"
+        weight_kg:
+          description: As the player or the guardian says it
+          format: int32
+          maximum: 250
+          minimum: 10
+          type: integer
       required:
         - id
         - revision
         - status
+        - shown_to
         - review_note
         - synthetic
         - consents
@@ -2427,6 +2629,12 @@ components:
           description: How far they can travel
           maxLength: 200
           type: string
+        weight_kg:
+          description: As the player or the guardian says it
+          format: int32
+          maximum: 250
+          minimum: 10
+          type: integer
       required:
         - birth_date
         - first_name
@@ -2535,6 +2743,13 @@ components:
             - power_forward
             - center
           type: string
+        shown_to:
+          description: "Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it"
+          enum:
+            - nobody
+            - coaches
+            - everyone
+          type: string
         stats:
           description: The number, its season and its source
           maxLength: 500
@@ -2583,11 +2798,18 @@ components:
           type:
             - array
             - "null"
+        weight_kg:
+          description: As the player or the guardian says it
+          format: int32
+          maximum: 250
+          minimum: 10
+          type: integer
       required:
         - guardian
         - id
         - revision
         - status
+        - shown_to
         - review_note
         - synthetic
         - consents
@@ -2930,6 +3152,13 @@ components:
           format: uri
           readOnly: true
           type: string
+        adults_to_check:
+          description: Adults who can't see other families' cards before your yes, the longest waiting first. Answer with allow-cards
+          items:
+            $ref: "#/components/schemas/Person"
+          type:
+            - array
+            - "null"
         held_approvals:
           description: Waiting in /review/approvals, without those of my own family
           format: int32
@@ -2954,6 +3183,7 @@ components:
         - held_approvals
         - videos
         - open_reports
+        - adults_to_check
       type: object
     ReviewRequestBody:
       additionalProperties: false
@@ -3301,6 +3531,126 @@ components:
         - url
         - expires_at
       type: object
+    WholeCard:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/WholeCard.json
+          format: uri
+          readOnly: true
+          type: string
+        age:
+          format: int64
+          type: integer
+        category:
+          enum:
+            - boys
+            - girls
+          type: string
+        clips:
+          description: How many approved clips there are
+          format: int32
+          type: integer
+        clips_ms:
+          description: Their length together
+          format: int32
+          type: integer
+        dominant_hand:
+          enum:
+            - right
+            - left
+            - both
+          type: string
+        experience:
+          type: string
+        first_name:
+          type: string
+        governorate:
+          type: string
+        height_cm:
+          description: null means not known
+          format: int32
+          type:
+            - integer
+            - "null"
+        height_measured_in:
+          description: The month, such as 2026-11
+          type: string
+        id:
+          format: uuid
+          type: string
+        mine:
+          description: My own card or that of a player I answer for, as others see it
+          type: boolean
+        position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        registration:
+          enum:
+            - free
+            - registered
+            - unsure
+          type: string
+        second_position:
+          enum:
+            - point_guard
+            - shooting_guard
+            - small_forward
+            - power_forward
+            - center
+          type: string
+        strengths:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        synthetic:
+          description: Made-up player. Always true for now
+          type: boolean
+        training_days:
+          description: Only for a coach with an open need that shows this player
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        travel:
+          description: Only for a coach with an open need that shows this player
+          type: string
+        videos:
+          items:
+            $ref: "#/components/schemas/CardClip"
+          type:
+            - array
+            - "null"
+        weight_kg:
+          format: int32
+          type: integer
+      required:
+        - experience
+        - videos
+        - mine
+        - id
+        - first_name
+        - age
+        - category
+        - position
+        - height_cm
+        - registration
+        - governorate
+        - strengths
+        - clips
+        - clips_ms
+        - synthetic
+      type: object
   securitySchemes:
     bearer:
       description: The app sends the token from login.
@@ -3476,6 +3826,137 @@ paths:
       summary: Unblock. Cancelled invitations stay cancelled
       tags:
         - report
+  /v1/cards:
+    get:
+      operationId: search-cards
+      parameters:
+        - explode: false
+          in: query
+          name: category
+          schema:
+            enum:
+              - boys
+              - girls
+            type: string
+        - description: As the first or the second position
+          explode: false
+          in: query
+          name: position
+          schema:
+            description: As the first or the second position
+            enum:
+              - point_guard
+              - shooting_guard
+              - small_forward
+              - power_forward
+              - center
+            type: string
+        - explode: false
+          in: query
+          name: min_age
+          schema:
+            format: int32
+            maximum: 100
+            minimum: 0
+            type: integer
+        - explode: false
+          in: query
+          name: max_age
+          schema:
+            default: 100
+            format: int32
+            maximum: 100
+            minimum: 0
+            type: integer
+        - description: Leaves out players whose height isn't known
+          explode: false
+          in: query
+          name: min_height_cm
+          schema:
+            description: Leaves out players whose height isn't known
+            format: int32
+            maximum: 240
+            minimum: 0
+            type: integer
+        - explode: false
+          in: query
+          name: governorate
+          schema:
+            maxLength: 40
+            type: string
+        - explode: false
+          in: query
+          name: dominant_hand
+          schema:
+            enum:
+              - right
+              - left
+              - both
+            type: string
+        - description: Part of the first name
+          explode: false
+          in: query
+          name: name
+          schema:
+            description: Part of the first name
+            maxLength: 40
+            type: string
+        - description: next of the page before this one
+          explode: false
+          in: query
+          name: before
+          schema:
+            description: next of the page before this one
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardPage"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Players' cards, newest first. Unless /me says that cards is open, only those of my own family. Nobody learns how many there are
+      tags:
+        - cards
+  /v1/cards/{id}:
+    get:
+      operationId: open-card
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WholeCard"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: One card with its approved clips. Kept on record, and limited for each account and day
+      tags:
+        - cards
   /v1/consent-texts:
     get:
       operationId: list-consent-texts
@@ -5090,6 +5571,37 @@ paths:
       summary: Correct the birth date of a player's own account. An adult that is under 18 goes through needs-guardian instead
       tags:
         - review
+  /v1/review/people/{id}/cards:
+    put:
+      operationId: allow-cards
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AllowCardsRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Let an adult see other families' cards, or shut any account out of them. A coach who is shut out still sees the players of their needs: revoke the mandate or suspend the account for that"
+      tags:
+        - review
   /v1/review/people/{id}/needs-guardian:
     post:
       operationId: needs-guardian
@@ -5667,7 +6179,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: A link that stops working after 5 minutes. For the guardian, the reviewer, and coaches with an open need that shows this player
+      summary: A link that stops working after 5 minutes. For the family, the reviewer, and for an approved clip everyone who sees the card
       tags:
         - video
   /v1/videos/{id}/upload:

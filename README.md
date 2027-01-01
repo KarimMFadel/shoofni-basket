@@ -157,6 +157,12 @@ With `SHOTS=folder` it also saves pictures of the screens.
   or because time ran out), an open report's note stays until a reviewer closes it, then goes too.
 - At most 10 open reports for one account, and in 7 days 20 from one phone, or 10 while its account isn't open.
   A keyed hash of the phone stays for those 7 days.
+- Everyone with an open account can search the cards and open them, if the family said yes to the current text. A yes to
+  the older text still means coaches whose need fits, and the guardian is asked for the new one. Nobody
+  sees a phone, a family name, a birth date or the guardian. Where and when a player trains is only for a coach whose need fits.
+- An adult who isn't a verified coach or officer sees other families' cards only after a reviewer's yes
+  (`ADULTS_NEED_CHECK`). A player under 18 whose guardian approved needs none. A reviewer can shut any account out.
+- Which cards an account opened is recorded with the day, and limited (`CARDS_PER_DAY`). Searching too fast is refused.
 - A guardian can block a coach, or a club with everyone who coaches for it, also through
   another club. The coach stops seeing the players, and open invitations are cancelled without saying why.
 - The history records who changed what, never the values, so it holds no copy of
@@ -181,7 +187,9 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `KEEP_ENDED_DAYS` | 90 | How long a player's account stays after the guardian's yes, or an adult's own, ran out, or ended at 18. A placeholder: Karim and the lawyer decide |
 | `LINK_KEY` | only in development | A secret of 32 characters or more. Makes the guardians' links. After a new one the links that are out stop working, and players share new ones |
 | `PHONE_KEY` | only in development | Another such secret, for the marks that stand for phones. Never change it: every no and every limit would be forgotten |
-| `KEEP_LINKS_DAYS` | 365 | How long to remember who was given a link to a clip. A placeholder: Karim and the lawyer decide |
+| `KEEP_LINKS_DAYS` | 365 | How long to remember who opened a card and who was given a link to a clip. A placeholder: Karim and the lawyer decide |
+| `ADULTS_NEED_CHECK` | yes | `no` lets every adult with an account see the cards without a reviewer. Waiting for Karim |
+| `CARDS_PER_DAY` | 200 | Other families' cards that one account may open in a day. A proposal |
 | `WORK_DIR` | a folder in the system's temporary one | Clips are prepared here. Leftovers are removed at start |
 | `BEHIND_PROXY` | empty | `yes` when a proxy sits in front and writes `X-Forwarded-For`. Without a proxy leave it empty, or visitors can fake their address |
 | `MIN_APP_VERSION` | 0.5.0 | Older apps must update. Before 0.5.0 they delete a player's card without saying that the account goes too |
