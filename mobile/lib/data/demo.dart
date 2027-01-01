@@ -224,7 +224,7 @@ class DemoBackend extends http.BaseClient {
     }
 
     final state = person['player_account'];
-    if (state != null && state != 'open' && !const {'auth', 'me', 'signup'}.contains(p.first)) {
+    if (state != null && state != 'open' && !const {'auth', 'me', 'signup', 'reports'}.contains(p.first)) {
       throw ApiError(403, state == 'closed' ? 'account_closed' : 'guardian_approval_needed');
     }
     final guardianOnly = p.first == 'blocks' && method != 'GET' || p.contains('consents') || p.contains('guardian-decision') || p.contains('cancel');
@@ -372,6 +372,7 @@ class DemoBackend extends http.BaseClient {
       case ('GET', ['reports']):
         return [for (final r in _reports.values.toList().reversed) if (r['_by'] == me) _public(r)];
       case ('POST', ['reports']):
+        if (body['about'] == 'general' && (body['note'] as String? ?? '').trim().isEmpty) throw const ApiError(422, 'note_needed');
         final i = _invitations[body['invitation_id']];
         final id = _id('r');
         final report = _reports[id] = {

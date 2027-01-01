@@ -205,6 +205,31 @@ void main() {
     expect(find.text(w('اتلغت')), findsOneWidget);
   });
 
+  inBoth('another name on a card warns that invitations may be cancelled', (tester) async {
+    late Line line;
+    await openApp(tester, line: (backend) => line = Line(backend));
+    await tester.choose('ولي أمر');
+    await tester.choose('ياسين');
+    await tester.choose('عدّل');
+    await tester.write('الاسم الأول', 'آدم');
+    Future<void> save() async {
+      await tester.tap(find.text(w('احفظ الكارت')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await save();
+    expect(find.text(w('تحفظ التغيير ده؟')), findsOneWidget);
+    await shot(tester, '46-change-warning');
+    final before = line.sent.length;
+    await tester.choose('رجوع');
+    expect(line.sent.length, before);
+    await save();
+    await tester.choose('احفظ');
+    expect(line.sent.length, before + 1);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
   inBoth('a guardian reports and blocks, and the coach sees only a cancelled invitation', (tester) async {
     await openApp(tester);
     await tester.choose('ولي أمر');

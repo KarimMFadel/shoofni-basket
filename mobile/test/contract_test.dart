@@ -148,6 +148,7 @@ void main() {
     // The guardian blocks: the coach sees neither the player nor why. Then all is undone.
     await api.report({'invitation_id': i.id, 'about': 'coach', 'reason': 'money', 'note': 'طلب فلوس', 'block': 'club'});
     expect((await api.reports()).single.reason, 'money');
+    await api.report({'about': 'general', 'reason': 'other', 'note': 'مشكلة'});
     await api.unblock((await api.blocks()).single.id);
     await enter('+201900000002');
     expect((await api.invitation(i.id)).endReason, 'no_longer_allowed');

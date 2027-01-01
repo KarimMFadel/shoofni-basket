@@ -1,7 +1,7 @@
 name: scouting
 description: Basketball scouting for guardians, coaches and club officers.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 0.5.0+5
+version: 0.5.1+6
 
 environment:
   sdk: ^3.14.4

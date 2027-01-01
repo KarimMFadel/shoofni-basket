@@ -66,7 +66,7 @@ Map<String, String> get accountStates => {'held': t('عند المراجع', 'In
 Map<String, String> get mandateKinds => {'coach': t('مدرب', 'Coach'), 'officer': t('إداري', 'Club officer')};
 Map<String, String> get reportAbout => {
   'coach': t('المدرب', 'The coach'), 'officer': t('إداري النادي', 'The club officer'), 'guardian': t('ولي الأمر', 'The guardian'), 'invitation': t('تفاصيل الدعوة', 'The invitation details'),
-  'player_card': t('كارت لاعب', 'A player card'), //
+  'player_card': t('كارت لاعب', 'A player card'), 'general': t('حاجة عامة', 'Something general'), //
 };
 Map<String, String> get reportReasons => {
   'money': t('طلب فلوس', 'Asked for money'),
@@ -177,6 +177,7 @@ Map<String, String> get _errors => {
   'last_reviewer': t('إنت آخر مراجع. لازم يبقى فيه مراجع تاني الأول.', 'You are the last reviewer. There must be another one first.'),
   'question_missing': t('اكتب المعلومة اللي محتاجها.', 'Write what you need to know.'),
   'nobody_to_report': t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
+  'note_needed': t('اكتب اللي حصل.', 'Tell us what happened.'),
   'own_side': t('ما ينفعش تبلّغ عن نفسك.', "You can't report yourself."),
   'too_many_reports': t('عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.', 'You have 10 open reports. Wait for the reviewer to answer them. If there is danger, call 16000.'),
   'invalid_request': t('فيه بيانات مش مظبوطة. راجعها وجرّب تاني.', 'Some details are not right. Check them and try again.'),

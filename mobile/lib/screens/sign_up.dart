@@ -215,7 +215,14 @@ class _WaitingState extends State<Waiting> {
   late final _session = context.session;
   late final Timer _again;
   Future<void> Function()? _reload; // While our message is on its way.
-  late final _back = AppLifecycleListener(onResume: () => _session.look());
+  late final _back = AppLifecycleListener(onResume: _look);
+
+  /// Not while another page is open on top: a new state closes it, and a report half written would be lost.
+  void _look() {
+    if (!ModalRoute.of(context)!.isCurrent) return;
+    _session.look();
+    _reload?.call();
+  }
 
   @override
   void initState() {
@@ -223,10 +230,7 @@ class _WaitingState extends State<Waiting> {
     _back;
     // An answer changes the account, and then the whole app shows the next page.
     _again = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden && WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) {
-        _session.look();
-        _reload?.call();
-      }
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden && WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) _look();
     });
   }
 
@@ -259,7 +263,7 @@ class _WaitingState extends State<Waiting> {
               if (now.state != 'waiting') unawaited(session.look()); // Answered this very moment.
               return now;
             },
-            wayOut: Column(spacing: 12, children: [_signOut(context), _cancel(context), const Danger()]),
+            wayOut: Column(spacing: 12, children: [_signOut(context), _cancel(context), const Danger(), ...reportButtons(context)]),
             builder: (context, signUp, reload) {
               _reload = signUp.messageOnItsWay ? reload : null;
               return _Request(signUp, reload);
@@ -282,7 +286,7 @@ class _WaitingState extends State<Waiting> {
 
   Widget _plain(BuildContext context, Widget note, {Widget? steps, bool erase = false}) => RefreshIndicator(
         onRefresh: _session.look,
-        child: Screen(children: [note, if (steps != null) Box(children: [steps]), _signOut(context), if (erase) _cancel(context), const Danger()]),
+        child: Screen(children: [note, if (steps != null) Box(children: [steps]), _signOut(context), if (erase) _cancel(context), const Danger(), ...reportButtons(context)]),
       );
 }
 
@@ -390,6 +394,7 @@ class _Request extends StatelessWidget {
       _signOut(context),
       _cancel(context),
       const Danger(),
+      ...reportButtons(context),
     ]);
   }
 }

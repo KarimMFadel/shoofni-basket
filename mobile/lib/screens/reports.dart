@@ -30,7 +30,14 @@ class Danger extends StatelessWidget {
       );
 }
 
-/// A report about someone in an invitation, about its details, or about a player's card.
+/// Everyone signed in can report, also a player whose account isn't open.
+List<Widget> reportButtons(BuildContext context) => [
+      OutlinedButton.icon(
+          onPressed: () => context.open<void>(const ReportScreen.general()), icon: const Icon(Icons.flag_outlined), label: Text(t('بلّغ عن مشكلة', 'Report a problem'))),
+      TextButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: Text(_myReports(context))),
+    ];
+
+/// A report about someone in an invitation, about its details, about a player's card, or about anything else.
 class ReportScreen extends StatefulWidget {
   ReportScreen.invitation(Invitation i, {super.key})
       : target = {'invitation_id': i.id},
@@ -46,6 +53,12 @@ class ReportScreen extends StatefulWidget {
       : target = {'player_id': player},
         abouts = const ['player_card'],
         reasons = const ['false_information', 'impersonation', 'inappropriate_content', 'other'],
+        mayBlock = false;
+
+  const ReportScreen.general({super.key})
+      : target = const {},
+        abouts = const ['general'],
+        reasons = const ['behaviour', 'money', 'inappropriate_content', 'impersonation', 'false_information', 'other'],
         mayBlock = false;
 
   final Json target;
@@ -72,7 +85,10 @@ class _ReportScreenState extends State<ReportScreen> {
 
   String? get _aboutError => _about == null ? t('اختار البلاغ عن إيه', 'Choose what the report is about') : null;
   String? get _reasonError => _reason == null ? t('اختار السبب', 'Choose the reason') : null;
-  String? get _noteError => _reason == 'other' && _note.text.trim().isEmpty ? t('اكتب اللي حصل', 'Tell us what happened') : null;
+  /// Without an invitation or a card, the reviewer has only these words.
+  bool get _general => _about == 'general';
+  bool get _noteNeeded => _general || _reason == 'other';
+  String? get _noteError => _noteNeeded && _note.text.trim().isEmpty ? t('اكتب اللي حصل', 'Tell us what happened') : null;
 
   Future<void> _send() async {
     setState(() => _tried = true);
@@ -97,7 +113,8 @@ class _ReportScreenState extends State<ReportScreen> {
       return Scaffold(
         appBar: AppBar(title: Text(t('البلاغ وصل', 'We have your report'))),
         body: Screen(key: const ValueKey('sent'), children: [
-          Text(t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته. $_whoKnows', 'The reviewer will read it, and you will get a notification when they finish. $_whoKnows')),
+          Text(t('المراجع هيقراه، ولما يخلّص هتلاقي البلاغ مقفول في «${_myReports(context)}».', 'The reviewer will read it. When they finish, it is marked closed in “${_myReports(context)}”.')),
+          Text(_whoKnows),
           if (_block != null) Text(t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'They are blocked too, and open invitations with them are cancelled.')),
           const Danger(),
           OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: Text(_myReports(context))),
@@ -125,7 +142,7 @@ class _ReportScreenState extends State<ReportScreen> {
                 value: _reason,
                 onChanged: (v) => setState(() => _reason = v),
                 error: _tried ? _reasonError : null),
-            Labeled(_reason == 'other' ? t('إيه اللي حصل', 'What happened') : t('إيه اللي حصل (اختياري)', 'What happened (optional)'),
+            Labeled(_noteNeeded ? t('إيه اللي حصل', 'What happened') : t('إيه اللي حصل (اختياري)', 'What happened (optional)'),
                 child: TextField(
                     controller: _note,
                     minLines: 3,
@@ -134,6 +151,7 @@ class _ReportScreenState extends State<ReportScreen> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                         hintText: t('اكتب اللي شفته أو اتقالك، وإمتى', 'What you saw or were told, and when'), counterText: '', errorText: _tried ? _noteError : null))),
+            if (_general) Text(t('أي مراجع عندنا ممكن يقرا اللي هتكتبه.', 'Any of our reviewers may read what you write.'), style: context.text.bodySmall),
           ]),
           if (widget.mayBlock)
             Box(children: [
@@ -201,21 +219,33 @@ class MyReportsScreen extends StatelessWidget {
   const MyReportsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final player = context.session.me!.isPlayer;
+    return Scaffold(
         appBar: AppBar(title: Text(_myReports(context))),
         body: Loader<(List<MyReport>, List<Block>)>(
           load: (api) async {
-            final a = api.reports(), b = api.blocks();
+            final a = api.reports();
+            if (player) return (await a, const <Block>[]); // Players don't block, and may not ask while their account isn't open.
+            final b = api.blocks();
             await Future.wait([a, b]);
             return (await a, await b);
           },
           builder: (context, data, reload) {
             final (reports, blocks) = data;
+            final more = OutlinedButton.icon(
+                onPressed: () async {
+                  await context.open<void>(const ReportScreen.general());
+                  if (context.mounted) await reload();
+                },
+                icon: const Icon(Icons.flag_outlined),
+                label: Text(t('بلّغ عن مشكلة', 'Report a problem')));
             if (reports.isEmpty && blocks.isEmpty) {
-              return Screen(children: [const Danger(), Text(context.session.me!.isPlayer ? t('مفيش بلاغات', 'No reports') : t('مفيش بلاغات ولا حظر', 'No reports or blocks'), style: context.text.titleMedium), Text(t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press “Report a problem”.'))]);
+              return Screen(children: [const Danger(), Text(player ? t('مفيش بلاغات', 'No reports') : t('مفيش بلاغات ولا حظر', 'No reports or blocks'), style: context.text.titleMedium), Text(t('لو المشكلة في دعوة، بلّغ من صفحة الدعوة نفسها.', 'If the problem is about an invitation, report it from the invitation.')), more]);
             }
             return Screen(children: [
               const Danger(),
+              more,
               if (reports.isNotEmpty) Text(t('بلاغاتي', 'My reports'), style: context.text.titleMedium),
               if (reports.isNotEmpty)
                 LineBox(children: [
@@ -243,4 +273,5 @@ class MyReportsScreen extends StatelessWidget {
           },
         ),
       );
+  }
 }

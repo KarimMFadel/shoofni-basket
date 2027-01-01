@@ -103,6 +103,18 @@ class _PlayerFormState extends State<PlayerForm> {
       'stats': _value('stats'),
       'information_source': _source,
     };
+    final old = _old;
+    if (old != null && old.status != 'draft' && (old.firstName != card['first_name'] || wireDate(old.birthDate) != card['birth_date'] || old.category != _category)) {
+      final yes = await sure(context,
+          title: t('تحفظ التغيير ده؟', 'Save this change?'),
+          body: _mine
+              ? t('غيّرت الاسم أو الفئة. ممكن المراجع يحتاج يكلّم ولي أمرك تاني، وساعتها الدعوات بتتلغي، حتى اللي اتوافق عليها.',
+                  'You changed the name or the category. The reviewer may need to call your guardian again, and then the invitations are cancelled, also the accepted ones.')
+              : t('غيّرت الاسم أو تاريخ الميلاد أو الفئة. ممكن المراجع يحتاج يكلّمك تاني، وساعتها الدعوات بتتلغي، حتى اللي وافقت عليها.',
+                  'You changed the name, the date of birth or the category. The reviewer may need to call you again, and then the invitations are cancelled, also the ones you accepted.'),
+          yes: t('احفظ', 'Save'));
+      if (!yes || !mounted) return;
+    }
     try {
       final saved = _old == null ? await api.createPlayer(card) : await api.changePlayer(_old.id, card);
       navigator.pop(saved.id);

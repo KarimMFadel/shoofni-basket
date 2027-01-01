@@ -7,7 +7,7 @@ import 'media.dart';
 import 'uploads.dart';
 
 /// Must be the version in pubspec.yaml. A test compares them.
-const appVersion = '0.5.0';
+const appVersion = '0.5.1';
 
 enum Stage { starting, offline, tooOld, signedOut, signedIn }
 

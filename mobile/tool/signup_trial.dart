@@ -34,6 +34,10 @@ void main() {
     await expectLater(player.correctGuardianPhone('+20190004$n'), refuses('already_corrected'));
     await expectLater(player.players(), refuses('guardian_approval_needed'));
 
+    await player.report({'about': 'general', 'reason': 'other', 'note': 'تجربة'});
+    expect((await player.reports()).single.about, 'general');
+    await expectLater(player.report({'about': 'general', 'reason': 'other', 'note': ' '}), refuses('note_needed'));
+
     // What the website does with the shared link.
     final token = wait.shareLink!.split('#')[1];
     Future<Json> site(String step, Json body) async {

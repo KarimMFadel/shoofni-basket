@@ -239,6 +239,35 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
   });
 
+  inBoth('a player whose account is not open reports a problem, and an answer meanwhile does not take the page away', (tester) async {
+    late _AsPlayer line;
+    await openApp(tester, line: (backend) => line = _AsPlayer(backend, 'held'));
+    await tester.choose('ولي أمر');
+    await tester.choose('بلّغ عن مشكلة');
+    expect(find.text(w('إنت في خطر دلوقتي؟')), findsOneWidget);
+    await tester.choose('تصرف مش مناسب');
+    await tester.choose('ابعت البلاغ');
+    expect(line.sent.where((x) => x.$1 == 'reports'), isEmpty); // The words are needed.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.write('إيه اللي حصل', 'حد بيبعتلي رسايل');
+    await shot(tester, '45-general-report');
+    line.state = 'open';
+    await tester.pump(const Duration(seconds: 25));
+    await tester.pumpAndSettle();
+    await tester.choose('ابعت البلاغ');
+    expect(line.sent.last.$1, 'reports');
+    expect(line.sent.last.$2, {'about': 'general', 'reason': 'behaviour', 'note': 'حد بيبعتلي رسايل'});
+    await tester.choose('بلاغاتي');
+    expect(find.text(w('تصرف مش مناسب')), findsOneWidget);
+    await tester.goBack();
+    await tester.goBack();
+    await tester.pump(const Duration(seconds: 25));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
   inBoth('a state this version does not know opens nothing', (tester) async {
     await openApp(tester, line: (backend) => _AsPlayer(backend, 'paused'));
     await tester.choose('ولي أمر');
@@ -486,7 +515,7 @@ class _Opened extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
 /// The made-up guardian's own pages, as the server shows them to a player.
 class _AsPlayer extends Line {
   _AsPlayer(super.backend, [this.state = 'open']);
-  final String state;
+  String state;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
