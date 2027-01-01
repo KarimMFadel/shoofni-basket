@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useLoaderData, useNavigate, useSearchParams } from 'react-router';
-import { api, type Card, type CardPage, type CardSearch, type Invitation, type Need, type WholeCard } from '../api';
+import { Link, useLoaderData, useNavigate, useRevalidator, useSearchParams } from 'react-router';
+import { api, ApiError, type Card, type CardPage, type CardSearch, type Invitation, type Need, type WholeCard } from '../api';
 import { digits, height, minutes, weight, wireMonth, years } from '../format';
 import { t } from '../lang';
 import { Court, Face } from '../ui/art';
 import { say } from '../ui/ask';
+import { useDraft } from '../ui/draft';
 import { Icon } from '../ui/icon';
 import { NotFound, Page, useSession } from '../ui/page';
 import { Act, Box, Empty, Facts, Field, Go, Note, Pick, Select, showFirstProblem, Tag } from '../ui/parts';
+import { SocialLinks } from '../ui/social';
 import { Watch } from '../ui/watch';
-import { by, categories, days, governorateName, governorates, hands, positions, registrationName, sites, skills } from '../words';
+import { by, categories, days, governorateName, governorates, hands, positions, registrationName, skills } from '../words';
 import { DetailsForm } from './invitations';
 
 const texts = ['name', 'category', 'position', 'governorate', 'dominant_hand'] as const,
@@ -342,16 +344,7 @@ export function CardDetails() {
           </Box>
           {!!c.social?.length && (
             <Box title={t('السوشيال ميديا', 'Social media')}>
-              <ul className="social">
-                {c.social.map(({ site, handle, url }) => (
-                  <li key={site}>
-                    <a href={url} target="_blank" rel="noopener noreferrer nofollow">
-                      {sites[site]}
-                    </a>
-                    <bdi className="quiet">{handle}</bdi>
-                  </li>
-                ))}
-              </ul>
+              <SocialLinks of={c.social} />
             </Box>
           )}
           {!c.mine && (
@@ -419,18 +412,26 @@ const shows = (n: Need, club: string, c: WholeCard) =>
   c.age <= n.max_age &&
   (!n.min_height_cm || !c.height_cm || n.min_height_cm <= c.height_cm);
 
+const liveTo = (all: Invitation[], player: string) =>
+  all.find((i) => i.as === 'coach' && i.player?.id === player && !i.over && ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state));
+
 /**
  * An invitation straight from the card. The server ties each one to a need, which
  * is what lets the coach see the player, so one is found or made from the card
- * when the invitation is sent, and not before.
+ * when the invitation is sent, and not before. The answer to a press can be lost,
+ * so the next press looks first for what the one before it left behind.
  */
 export function InviteFromCard() {
   const { c, needs, invitations } = useLoaderData<{ c: WholeCard; needs: Need[]; invitations: Invitation[] }>(),
     clubs = useSession().me!.mandates?.filter((m) => m.kind === 'coach') ?? [],
-    navigate = useNavigate();
-  const [club, setClub] = useState(clubs[0]?.club_id ?? '');
+    navigate = useNavigate(),
+    { revalidate } = useRevalidator(),
+    pressed = useRef(false),
+    made = useRef<Need[]>([]),
+    chosen = useDraft(`invite-club:${c.id}`, { club: clubs[0]?.club_id ?? '' }),
+    club = clubs.find((m) => m.club_id === chosen.value.club)?.club_id ?? clubs[0]?.club_id ?? '';
   if (!clubs.length || c.mine) return <NotFound />;
-  const live = invitations.find((i) => i.as === 'coach' && i.player?.id === c.id && !i.over && ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state)),
+  const live = liveTo(invitations, c.id),
     adult = c.age >= 18;
   return (
     <Page title={t(`دعوة ${c.first_name}`, `Invite ${c.first_name}`)} back={`/cards/${c.id}`} full docked={!live}>
@@ -442,17 +443,35 @@ export function InviteFromCard() {
         <>
           {clubs.length > 1 && (
             <Box>
-              <Select label={t('النادي', 'Club')} options={Object.fromEntries(clubs.map((m) => [m.club_id, m.club_name]))} value={club} onChange={setClub} />
+              <Select label={t('النادي', 'Club')} options={Object.fromEntries(clubs.map((m) => [m.club_id, m.club_name]))} value={club} onChange={(club) => chosen.setValue({ club })} />
             </Box>
           )}
           <DetailsForm
             name={`invite-card:${c.id}`}
             adult={adult}
             send={async (details) => {
-              const need =
-                needs.find((n) => shows(n, club, c)) ??
-                (await api.createNeed({ club_id: club, category: c.category, position: c.position, min_age: c.age, max_age: c.age, note: '' }));
-              const sent = await api.invite(need.id, c.id, details);
+              const before = pressed.current && liveTo(await api.invitations(), c.id);
+              pressed.current = true;
+              if (before) {
+                chosen.forget();
+                say(t('دعوتك كانت وصلت من أول مرة. راجع تفاصيلها.', 'Your first try had already gone through. Check its details.'));
+                return navigate(`/invitations/${before.id}`, { replace: true });
+              }
+              let need = [...made.current, ...needs].find((n) => shows(n, club, c));
+              if (!need) {
+                need = await api.createNeed({ club_id: club, category: c.category, position: c.position, min_age: c.age, max_age: c.age, note: '' });
+                made.current.push(need);
+              }
+              let sent;
+              try {
+                sent = await api.invite(need.id, c.id, details);
+              } catch (e) {
+                if (!(e instanceof ApiError) || e.status !== 404) throw e;
+                made.current = []; // The player or the need changed meanwhile.
+                await revalidate();
+                throw new ApiError(404, 'cannot_invite');
+              }
+              chosen.forget();
               say(adult ? t(by(c.category, 'الدعوة راحت للاعب', 'الدعوة راحت للاعبة'), 'The invitation went to the player') : t('الدعوة راحت لولي الأمر', 'The invitation went to the guardian'));
               await navigate(`/invitations/${sent.id}`, { replace: true });
             }}

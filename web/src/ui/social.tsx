@@ -85,7 +85,7 @@ export const SocialLinks = ({ of, remove }: { of: Social[]; remove?: (site: Site
     {of.map(({ site, handle, url }) => (
       <li key={site}>
         <a href={url} target="_blank" rel="noopener noreferrer nofollow">
-          {names[site]}
+          {names[site] ?? site}
         </a>
         <bdi className="quiet">{handle}</bdi>
         {remove && (

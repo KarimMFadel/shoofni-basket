@@ -326,6 +326,10 @@ const errors: Words = {
   last_reviewer: t('إنت آخر مراجع. لازم يبقى فيه مراجع تاني الأول.', 'You are the last reviewer. There must be another one first.'),
   question_missing: t('اكتب المعلومة اللي محتاجها.', 'Write what you need to know.'),
   invalid_request: t('فيه بيانات مش مظبوطة. راجعها وجرّب تاني.', 'Some details are not right. Check them and try again.'),
+  cannot_invite: t(
+    'اللاعب ده مش متاح لدعوة من النادي ده دلوقتي. حدّثنا الكارت، فراجعه وجرّب تاني.',
+    "This player can't be invited from this club right now. We loaded the card again, so check it and try again.",
+  ),
   not_found: t('الحاجة دي ما بقتش متاحة. ممكن تكون اتمسحت أو اتقفلت.', 'This is no longer available. It may have been deleted or closed.'),
   forbidden: t('الصفحة دي مش متاحة لحسابك.', "This page isn't available to your account."),
   phone_taken: t('الرقم ده عنده حساب قبل كده.', 'This number already has an account.'),

@@ -1487,6 +1487,11 @@ fieldset.one legend {
   }
 }
 
+.social a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
 .social li {
   display: flex;
   flex-wrap: wrap;
