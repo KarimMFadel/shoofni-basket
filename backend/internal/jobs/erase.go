@@ -99,7 +99,7 @@ func (e Erasing) Refuse(ctx context.Context, a db.PlayerAccount) error {
 	if empty {
 		return e.User(ctx, *a.GuardianID)
 	}
-	if err := e.Q.RefuseUser(ctx, *a.GuardianID); err != nil {
+	if err := e.Q.RefuseUser(ctx, db.RefuseUserParams{ID: *a.GuardianID, ApprovedAt: *a.ApprovedAt}); err != nil {
 		return err
 	}
 	return e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "account_refused"})

@@ -742,6 +742,16 @@ func TestARefusalIsRemembered(t *testing.T) {
 	if needed() != 1 {
 		t.Fatal("the refused child took the place of another")
 	}
+	// The same, but while the approval still waits.
+	old = w.signIn(seed.Guardian2)
+	old.do("GET", "/players", nil, 200, &cards)
+	q = w.signUp(5, seed.Guardian2)
+	q.held()
+	old.do("PUT", "/players/"+cards[0].ID, ownCard(), 200, nil)
+	reviewer.do("POST", "/review/approvals/"+q.me().ID, obj{"approve": false}, 204, nil)
+	if needed() != 1 {
+		t.Fatal("the child took the place of another before the refusal")
+	}
 
 	// The same phones again, or either of them with another.
 	a := w.signUp(3, stranger1)

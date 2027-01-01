@@ -619,11 +619,17 @@ func (q *Queries) ReadNotifications(ctx context.Context, userID uuid.UUID) error
 }
 
 const refuseUser = `-- name: RefuseUser :exec
-UPDATE users SET refused_at = now() WHERE id = $1
+UPDATE users SET refused_at = least(refused_at, $1::timestamptz) WHERE id = $2
 `
 
-func (q *Queries) RefuseUser(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, refuseUser, id)
+type RefuseUserParams struct {
+	ApprovedAt time.Time
+	ID         uuid.UUID
+}
+
+// From when the refused approval was given, so that a card changed while it waited counts too.
+func (q *Queries) RefuseUser(ctx context.Context, arg RefuseUserParams) error {
+	_, err := q.db.Exec(ctx, refuseUser, arg.ApprovedAt, arg.ID)
 	return err
 }
 

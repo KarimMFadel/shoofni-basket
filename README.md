@@ -197,3 +197,14 @@ Its name, CourtScout, is temporary. It was tried in Chrome only, not on an iPhon
 
 SMS or WhatsApp codes, push notifications, backups.
 The consent texts are drafts for the lawyer to replace.
+
+Before real families:
+- The `open_account` text should also say that the guardian gets an account that stays, that the reviewer sees
+  both phones and may call, that the yes lasts 365 days, and what remains after erasure.
+- Withdrawing erases the proof that a yes was given. The lawyer says what to keep and how long.
+- A reviewer can send an account with a false guardian back to waiting. The guardian is warned before the yes runs out.
+- A daily ceiling and an alarm for paid messages.
+- The sign-up form doesn't show which age passes.
+
+Before a store release: terms accepted before the first upload, a privacy policy, a published contact and a
+web page for deletion.
