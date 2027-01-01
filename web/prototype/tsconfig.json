@@ -2,5 +2,5 @@
   "extends": "../tsconfig.json",
   "compilerOptions": { "allowArbitraryExtensions": true, "types": ["vite/client"] },
   "include": ["."],
-  "exclude": ["vite.config.ts", "texts.ts"]
+  "exclude": ["one-file.ts", "vite.config.ts", "texts.ts"]
 }
