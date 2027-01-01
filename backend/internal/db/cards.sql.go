@@ -78,9 +78,11 @@ func (q *Queries) CardShownTo(ctx context.Context, player uuid.UUID) (string, er
 }
 
 const cardViewsFor = `-- name: CardViewsFor :many
+
 SELECT viewer_id, player_id, day, at, opened FROM card_views WHERE $1::uuid IN (viewer_id, player_id) ORDER BY at DESC LIMIT 200
 `
 
+// the time it was opened stays
 func (q *Queries) CardViewsFor(ctx context.Context, id uuid.UUID) ([]CardView, error) {
 	rows, err := q.db.Query(ctx, cardViewsFor, id)
 	if err != nil {
@@ -239,7 +241,7 @@ func (q *Queries) SaveCardView(ctx context.Context, arg SaveCardViewParams) erro
 const savePhotoViews = `-- name: SavePhotoViews :exec
 INSERT INTO card_views (viewer_id, player_id, day, opened)
 SELECT $1, unnest($2::uuid[]), (now() AT TIME ZONE 'Africa/Cairo')::date, false
-ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = now()
+ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = CASE WHEN card_views.opened THEN card_views.at ELSE now() END
 `
 
 type SavePhotoViewsParams struct {
@@ -260,20 +262,22 @@ FROM players p
 WHERE p.status = 'published'
   AND ($2::uuid IS NULL OR p.id < $2)
   AND ($3::text = '' OR p.category = $3)
-  AND ($4::text = '' OR plays(p.position, p.other_positions, $4))
-  AND age_today(p.birth_date) BETWEEN $5::int AND $6::int
-  AND ($7::int = 0 OR p.height_cm IS NULL OR p.height_cm >= $7)
-  AND ($8::text = '' OR p.governorate = $8)
-  AND ($9::text = '' OR p.dominant_hand = $9)
-  AND ($10::text = '' OR strpos(plain_name(p.first_name), plain_name($10)) > 0)
-  AND viewer_sees_player($1, p.id, $11)
-ORDER BY p.id DESC LIMIT $12
+  AND (NOT $4::bool OR $1 IN (p.guardian_id, p.player_user_id))
+  AND ($5::text = '' OR plays(p.position, p.other_positions, $5))
+  AND age_today(p.birth_date) BETWEEN $6::int AND $7::int
+  AND ($8::int = 0 OR p.height_cm IS NULL OR p.height_cm >= $8)
+  AND ($9::text = '' OR p.governorate = $9)
+  AND ($10::text = '' OR p.dominant_hand = $10)
+  AND ($11::text = '' OR strpos(plain_name(p.first_name), plain_name($11)) > 0)
+  AND viewer_sees_player($1, p.id, $12)
+ORDER BY p.id DESC LIMIT $13
 `
 
 type SearchCardsParams struct {
 	Viewer          uuid.UUID
 	Before          *uuid.UUID
 	Category        string
+	OnlyOwn         bool
 	Position        string
 	MinAge          int32
 	MaxAge          int32
@@ -298,6 +302,7 @@ func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]Sea
 		arg.Viewer,
 		arg.Before,
 		arg.Category,
+		arg.OnlyOwn,
 		arg.Position,
 		arg.MinAge,
 		arg.MaxAge,
@@ -369,6 +374,21 @@ SELECT social_shown($1)::bool
 
 func (q *Queries) SocialShown(ctx context.Context, player uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, socialShown, player)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const wasShutOut = `-- name: WasShutOut :one
+SELECT (EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND u.may_see_cards = false)
+    OR EXISTS (SELECT 1 FROM blocks b WHERE b.coach_id = $1
+        OR EXISTS (SELECT 1 FROM mandates m WHERE m.user_id = $1 AND m.club_id = b.club_id
+                   AND m.valid_until > b.created_at AND (m.revoked_at IS NULL OR m.revoked_at > b.created_at))))::bool
+`
+
+// Whether a reviewer shut somebody out, or a family blocked them or a club they acted for then.
+func (q *Queries) WasShutOut(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, wasShutOut, id)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err

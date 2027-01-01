@@ -25,7 +25,7 @@ type PlayerCard struct {
 	SecondPosition    *string     `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center" deprecated:"true" doc:"The first of other_positions, for older apps. Ignored next to other_positions"`
 	HeightCm          *int32      `json:"height_cm" required:"true" nullable:"true" minimum:"50" maximum:"240" doc:"null means not known"`
 	HeightMeasuredOn  *string     `json:"height_measured_on,omitempty" format:"date"`
-	WeightKg          *int32      `json:"weight_kg,omitempty" minimum:"2" maximum:"250" doc:"As the player or the guardian says it"`
+	WeightKg          Weight      `json:"weight_kg,omitzero"`
 	DominantHand      *string     `json:"dominant_hand,omitempty" enum:"right,left,both"`
 	Experience        string      `json:"experience" maxLength:"500" doc:"Where they played, and in which seasons"`
 	Clubs             []PlayedFor `json:"clubs,omitempty" maxItems:"10" doc:"As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it"`
@@ -230,7 +230,7 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			GuardianID: answers, PlayerUserID: account, GuardianCalledAt: called, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			OtherPositions: otherPositions(b.PlayerCard, nil), HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
-			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg, Clubs: clubs, Social: social,
+			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg.Kg, Clubs: clubs, Social: social,
 		})
 		if err != nil {
 			return err
@@ -304,6 +304,10 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 				return err
 			}
 		}
+		weight := before.WeightKg
+		if b.WeightKg.Sent {
+			weight = b.WeightKg.Kg
+		}
 		clubs := before.Clubs
 		if b.Clubs != nil { // apps of before the list don't send it
 			if clubs, err = json.Marshal(b.Clubs); err != nil {
@@ -320,7 +324,7 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 			ID: in.ID, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			OtherPositions: otherPositions(b.PlayerCard, before.OtherPositions), HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
-			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg, Clubs: clubs, Social: social,
+			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: weight, Clubs: clubs, Social: social,
 		})
 		if err != nil {
 			return err
@@ -406,7 +410,7 @@ func showCard(p db.Player) PlayerCard {
 	return PlayerCard{
 		Clubs:     playedFor(p),
 		FirstName: p.FirstName, Category: p.Category, Position: p.Position, OtherPositions: p.OtherPositions, SecondPosition: second(p),
-		HeightCm: p.HeightCm, HeightMeasuredOn: showDate(p.HeightMeasuredOn), WeightKg: p.WeightKg, DominantHand: p.DominantHand, Experience: p.Experience,
+		HeightCm: p.HeightCm, HeightMeasuredOn: showDate(p.HeightMeasuredOn), WeightKg: Weight{Kg: p.WeightKg}, DominantHand: p.DominantHand, Experience: p.Experience,
 		Registration: p.Registration, Governorate: p.Governorate, Travel: p.Travel, TrainingDays: p.TrainingDays,
 		Strengths: p.Strengths, Improving: p.Improving, Stats: p.Stats, InformationSource: p.Source,
 	}
@@ -503,7 +507,10 @@ func (s *Server) withdrawConsent(ctx context.Context, me db.User, in *WithdrawRe
 		if err := rightKind(p, in.Kind); err != nil {
 			return err
 		}
-		return s.erasing(tx, q).EndConsent(ctx, p, in.Kind)
+		if err := s.erasing(tx, q).EndConsent(ctx, p, in.Kind); err != nil {
+			return err
+		}
+		return q.NoTextFor(ctx, me.ID)
 	})
 }
 

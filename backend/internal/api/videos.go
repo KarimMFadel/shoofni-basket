@@ -82,7 +82,7 @@ func (s *Server) videoRoutes() {
 	handle(s, signedIn, "guardian", "start-video", "POST", "/players/{id}/videos", "Start uploading a clip straight to storage", s.startVideo)
 	handle(s, signedIn, "guardian", "get-upload", "GET", "/videos/{id}/upload", "The parts still missing, with fresh links", s.getUpload)
 	handle(s, signedIn, "guardian", "complete-video", "POST", "/videos/{id}/complete", "All parts are uploaded; prepare the clip", s.completeVideo)
-	handle(s, signedIn, "guardian", "delete-video", "DELETE", "/videos/{id}", "Erase a clip", s.deleteVideo)
+	handle(s, evenClosed, "guardian", "delete-video", "DELETE", "/videos/{id}", "Erase a clip", s.deleteVideo)
 	handle(s, signedIn, "video", "watch-video", "GET", "/videos/{id}/link",
 		"A link that stops working after 5 minutes. For the family, the reviewer, and for an approved clip everyone who sees the card", s.watchVideo)
 }
@@ -135,7 +135,7 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 			v, err = q.MyVideo(ctx, db.MyVideoParams{ID: *earlier, Who: me.ID})
 			return err
 		}
-		if err := mayKeepFiles(ctx, q, p); err != nil {
+		if err := mayKeepFiles(ctx, q, p, 1); err != nil {
 			return err
 		}
 		used, err := q.VideoUsage(ctx, db.VideoUsageParams{PlayerID: in.ID, ExceptID: id})
@@ -323,22 +323,12 @@ func (s *Server) mayWatch(ctx context.Context, me db.User, v db.Video) error {
 	return err
 }
 
-// mayKeepFiles is asked before a clip or a photo of a player is stored.
-func mayKeepFiles(ctx context.Context, q *db.Queries, p db.Player) error {
-	agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: p.ID, Kind: jobs.ShowKind(p)})
-	if err != nil {
-		return err
-	}
-	// The yes to the account already covers keeping the files of a player who signed up.
-	if !agreed && p.PlayerUserID != nil {
-		state, err := q.AccountState(ctx, *p.PlayerUserID)
-		if err != nil {
-			return err
-		}
-		agreed = state == "open"
-	}
-	if !agreed {
+// mayKeepFiles is asked before a clip or a photo of a player is stored. The yes to the account already
+// covers the files of a player who signed up. since is the first version of the texts that names the kind of file.
+func mayKeepFiles(ctx context.Context, q *db.Queries, p db.Player, since int32) error {
+	agreed, err := q.FilesAgreed(ctx, db.FilesAgreedParams{PlayerID: p.ID, ShowKind: jobs.ShowKind(p), Since: since})
+	if err == nil && !agreed {
 		return conflict("consent_needed", "the guardian must agree to show the profile first")
 	}
-	return nil
+	return err
 }

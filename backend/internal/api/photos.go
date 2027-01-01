@@ -52,6 +52,7 @@ type PhotoRequest struct {
 
 var (
 	errTooManyPhotos = fail(http.StatusTooManyRequests, "too_many_photos", "wait 15 minutes before sending another photo")
+	errBusy          = fail(http.StatusServiceUnavailable, "busy", "other photos are being prepared; try again in a moment")
 	errBadPhoto      = invalid("unreadable_photo", "send a JPEG, PNG or WebP picture")
 	errBigPhoto      = invalid("photo_too_big", "shrink the photo before sending it")
 )
@@ -62,7 +63,7 @@ func (s *Server) photoRoutes() {
 		func(op *huma.Operation) {
 			op.MaxBodyBytes, op.BodyReadTimeout = maxPhotoBytes, 25*time.Second
 		})
-	handle(s, signedIn, "guardian", "delete-photo", "DELETE", "/players/{id}/photo", "Erase the card's photo, and one that waits for the reviewer", s.deletePhoto)
+	handle(s, evenClosed, "guardian", "delete-photo", "DELETE", "/players/{id}/photo", "Erase the card's photo, and one that waits for the reviewer", s.deletePhoto)
 	handle(s, reviewer, "review", "review-photo", "POST", "/review/photos/{id}",
 		"Approve a photo or refuse it. Refuse one with another person, a school's name, an address, a phone or unsuitable clothing. An approved one can still be refused, which erases it", s.reviewPhoto)
 }
@@ -73,33 +74,37 @@ func (s *Server) putPhoto(ctx context.Context, me db.User, in *PhotoRequest) (*O
 	if err != nil {
 		return nil, err
 	}
-	if err := mayKeepFiles(ctx, s.q, p); err != nil {
+	if err := mayKeepFiles(ctx, s.q, p, photoNamed); err != nil {
 		return nil, err
 	}
 	if !s.photos.allow(me.ID.String(), time.Now()) {
 		return nil, errTooManyPhotos
 	}
-	select { // one at a time, as a large picture takes hundreds of megabytes while it is open
-	case s.preparing <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	copies, err := photo.Prepare(in.RawBody)
-	<-s.preparing
+	copies, err := s.prepare(ctx, in.RawBody)
 	switch {
+	case errors.Is(err, errBusy), ctx.Err() != nil:
+		return nil, err
 	case errors.Is(err, photo.ErrTooBig):
 		return nil, errBigPhoto
 	case err != nil:
 		return nil, errBadPhoto
 	}
 	id := uuid.NewV7()
+	// A withdrawal may have erased the files before the last one arrived, and then nobody looks again.
+	erase := func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if _, err := s.jobs.Insert(ctx, jobs.EraseFiles{Prefix: jobs.PhotoPrefix(in.ID, id)}, nil); err != nil {
+			s.log.ErrorContext(ctx, "the files of a photo that failed may stay in storage", "photo", id, "error", err)
+		}
+	}
 	// The row comes first, so the hourly job finds the files if the server stops in between.
 	if err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
 		p, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
 		if err != nil {
 			return err
 		}
-		if err := mayKeepFiles(ctx, q, p); err != nil { // again, as it may have been withdrawn meanwhile
+		if err := mayKeepFiles(ctx, q, p, photoNamed); err != nil { // again, as it may have been withdrawn meanwhile
 			return err
 		}
 		return q.InsertPhoto(ctx, db.InsertPhotoParams{ID: id, PlayerID: in.ID})
@@ -108,6 +113,7 @@ func (s *Server) putPhoto(ctx context.Context, me db.User, in *PhotoRequest) (*O
 	}
 	for size, file := range copies {
 		if err := s.store.Put(ctx, jobs.PhotoKey(in.ID, id, size), file, "image/jpeg"); err != nil {
+			erase()
 			return nil, err
 		}
 	}
@@ -134,6 +140,7 @@ func (s *Server) putPhoto(ctx context.Context, me db.User, in *PhotoRequest) (*O
 		}
 		return err
 	}); err != nil {
+		erase()
 		return nil, err
 	}
 	if gone {
@@ -141,6 +148,24 @@ func (s *Server) putPhoto(ctx context.Context, me db.User, in *PhotoRequest) (*O
 	}
 	f, err := s.showPhoto(ctx, db.Photo{ID: id, PlayerID: in.ID, Status: "in_review"})
 	return out(f), err
+}
+
+// photoNamed is the first version of each yes whose text names a photo.
+const photoNamed = 2
+
+// prepare opens one picture at a time, as a large one takes hundreds of megabytes while it is open.
+func (s *Server) prepare(ctx context.Context, raw []byte) (map[string][]byte, error) {
+	wait := time.NewTimer(10 * time.Second)
+	defer wait.Stop()
+	select {
+	case s.preparing <- struct{}{}:
+	case <-wait.C:
+		return nil, errBusy
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-s.preparing }()
+	return photo.Prepare(raw)
 }
 
 func (s *Server) deletePhoto(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
@@ -238,7 +263,7 @@ func (s *Server) recordPhotos(ctx context.Context, viewer uuid.UUID, players []u
 	return s.q.SavePhotoViews(ctx, db.SavePhotoViewsParams{ViewerID: viewer, PlayerIds: players})
 }
 
-func (s *Server) photosToReview(ctx context.Context) ([]PhotoToReview, error) {
+func (s *Server) photosToReview(ctx context.Context, me uuid.UUID) ([]PhotoToReview, error) {
 	rows, err := s.q.PhotosInReview(ctx)
 	if err != nil {
 		return nil, err
@@ -252,5 +277,22 @@ func (s *Server) photosToReview(ctx context.Context) ([]PhotoToReview, error) {
 		age := ageToday(r.BirthDate)
 		list[i] = PhotoToReview{r.Photo.PlayerID, r.FirstName, age, r.OwnGuardian && age >= guardian.Adult, r.PlayerUserID, f}
 	}
-	return list, nil
+	if len(rows) == 0 {
+		return list, nil
+	}
+	return list, s.q.SavePhotoViews(ctx, db.SavePhotoViewsParams{ViewerID: me, PlayerIds: each(rows, func(r db.PhotosInReviewRow) uuid.UUID { return r.Photo.PlayerID })})
+}
+
+// recordOwnPhotos is for a reviewer, who reads cards as the family does.
+func (s *Server) recordOwnPhotos(ctx context.Context, me uuid.UUID, players []Player) error {
+	var seen []uuid.UUID
+	for _, p := range players {
+		if slices.ContainsFunc(p.Photos, func(f OwnPhoto) bool { return f.Photo != nil }) {
+			seen = append(seen, p.ID)
+		}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	return s.q.SavePhotoViews(ctx, db.SavePhotoViewsParams{ViewerID: me, PlayerIds: seen})
 }

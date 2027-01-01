@@ -100,6 +100,7 @@ func TestSocialNames(t *testing.T) {
 		names("instagram", "@seif"), names("instagram", "https://evil.example/x"), names("instagram", "a/b"), names("instagram", "a?b=c"),
 		names("facebook", "profile.php"), names("x", "a.b"), names("tiktok", "سيف"), names("youtube", "a b c"), names("youtube", "../"), names("instagram", ".."),
 		names("instagram", "one", "instagram", "two"),
+		names("instagram", "01012345678"), names("x", "010_1234_5678"), names("youtube", "٠١٠١٢٣٤٥٦٧٨"), names("facebook", "201012345678"), names("youtube", "\u3164\u3164\u3164"),
 	} {
 		p.refused("PUT", at, bad, 422, "bad_social")
 	}

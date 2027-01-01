@@ -20,6 +20,12 @@ WHERE id = $1 RETURNING *;
 -- Only for taking a name off, which needs no reviewer.
 UPDATE players SET social = $2, updated_at = now() WHERE id = $1;
 
+-- name: FilesAgreed :one
+SELECT EXISTS (SELECT 1 FROM players p JOIN consents c ON c.withdrawn_at IS NULL AND c.expires_at > now() AND c.version >= @since::int
+        AND (c.player_id = p.id AND c.kind = @show_kind
+          OR c.account_id = p.player_user_id AND account_state(p.player_user_id) = 'open')
+    WHERE p.id = @player_id);
+
 -- name: PlayersOf :many
 -- A guardian's players, or a player's own card.
 SELECT * FROM players WHERE @who::uuid IN (guardian_id, player_user_id) ORDER BY id;

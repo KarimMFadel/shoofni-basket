@@ -194,20 +194,43 @@ WHERE n.id IN (SELECT latest.id FROM needs latest ORDER BY latest.id DESC LIMIT 
 GROUP BY n.id, u.name, c.name ORDER BY n.id DESC;
 
 -- name: InvitationTextsDue :many
--- News for whoever answers for the player, unless they already read it on the site. The latest for each invitation.
+-- News for whoever answers for the player, unless they already read it on the site. The latest for each
+-- invitation. At most so many a day for one person, and a cancellation is outside that count: it always
+-- goes to a family that was told of the invitation or answered it, and never to one that wasn't.
 WITH due AS (
     UPDATE notifications n SET text_queued_at = now() FROM invitations i JOIN players p ON p.id = i.player_id
     WHERE n.invitation_id = i.id AND n.user_id = p.guardian_id AND n.text_queued_at IS NULL AND n.read_at IS NULL
       AND n.kind IN ('invitation_received', 'invitation_changed', 'invitation_cancelled') AND n.created_at > now() - interval '1 day'
-    RETURNING n.id, n.user_id, i.id AS invitation_id, n.kind)
-SELECT DISTINCT ON (d.user_id, d.invitation_id) d.user_id, d.invitation_id, d.kind FROM due d
-WHERE (SELECT count(*) FROM notifications o WHERE o.user_id = d.user_id AND o.text_queued_at > now() - interval '1 day') < @most::int
-ORDER BY d.user_id, d.invitation_id, d.id DESC;
+    RETURNING n.id, n.user_id, i.id AS invitation_id, n.kind, i.guardian_decided_at),
+latest AS (SELECT DISTINCT ON (user_id, invitation_id) * FROM due ORDER BY user_id, invitation_id, id DESC),
+placed AS (
+    SELECT l.*, l.kind = 'invitation_cancelled' AS off, row_number() OVER (PARTITION BY l.user_id, l.kind = 'invitation_cancelled' ORDER BY l.id) AS place,
+        (SELECT count(*) FROM notifications o WHERE o.user_id = l.user_id AND o.texted AND o.kind <> 'invitation_cancelled'
+            AND o.text_queued_at > now() - interval '1 day') AS today
+    FROM latest l)
+SELECT x.id, x.user_id, x.invitation_id::uuid AS invitation_id, x.kind FROM placed x
+WHERE CASE WHEN x.off THEN x.guardian_decided_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM notifications o WHERE o.user_id = x.user_id AND o.invitation_id = x.invitation_id AND (o.texted OR o.read_at IS NOT NULL))
+    ELSE x.today + x.place <= @most::int END
+ORDER BY x.id;
+
+-- name: Texted :exec
+UPDATE notifications SET texted = true WHERE id = ANY(@ids::uuid[]);
+
+-- name: NoTextFor :exec
+-- Somebody who just withdrew or blocked knows that the invitations are off. now() is the same in the whole transaction.
+UPDATE notifications SET text_queued_at = now() WHERE user_id = $1 AND kind = 'invitation_cancelled' AND text_queued_at IS NULL AND created_at = now();
 
 -- name: InvitationText :one
--- If it is still true. One that ended because the family withdrew needs no message to them.
+-- If it is still true and nothing newer was queued: after an outage only the last word goes out. A
+-- cancellation goes to whoever had answered, also when their yes has ended since.
 SELECT g.phone::text AS phone, coalesce(g.language, 'ar')::text AS language
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN users g ON g.id = p.guardian_id
 WHERE i.id = @invitation_id AND g.id = @user_id AND g.phone IS NOT NULL AND g.suspended_at IS NULL AND i.shown_to_guardian AND i.starts_at > now()
-  AND CASE WHEN @kind::text = 'invitation_cancelled' THEN i.state = 'cancelled' AND i.ended_by <> 'guardian' AND family_agrees(p.id, i.coach_id, i.club_id)
-      ELSE i.state = 'awaiting_guardian' END;
+  AND @kind::text = (SELECT n.kind FROM notifications n WHERE n.user_id = g.id AND n.invitation_id = i.id AND n.texted ORDER BY n.id DESC LIMIT 1)
+  AND CASE WHEN @kind::text = 'invitation_cancelled' THEN i.state = 'cancelled' AND i.ended_by <> 'guardian'
+      ELSE i.state = 'awaiting_guardian' AND is_family(g.id, p.guardian_id, p.player_user_id) END;
+
+-- name: LiveInvitation :one
+SELECT EXISTS (SELECT 1 FROM invitations WHERE coach_id = @coach_id AND player_id = @player_id AND over_at IS NULL AND starts_at > now()
+    AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted'));

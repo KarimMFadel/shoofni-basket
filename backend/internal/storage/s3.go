@@ -125,7 +125,9 @@ func (s *S3) FinishUpload(ctx context.Context, key, uploadID string, parts []Par
 
 // Link opens one file to whoever holds it, until ttl passes.
 func (s *S3) Link(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	out, err := s.links.PresignGetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: &key}, s3.WithPresignExpires(ttl))
+	out, err := s.links.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: &s.bucket, Key: &key, ResponseCacheControl: aws.String("no-store"), // a shared phone must not keep it after the link ends
+	}, s3.WithPresignExpires(ttl))
 	if err != nil {
 		return "", err
 	}

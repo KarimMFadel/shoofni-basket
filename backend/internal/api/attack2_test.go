@@ -34,6 +34,7 @@ func TestBlockedCoachWhoIsAlsoAnOfficer(t *testing.T) {
 	first, _, _ := confirmedFor(a, officer, player)
 	g.do("POST", "/blocks", obj{"invitation_id": first.ID, "who": "coach"}, 200, nil)
 	b.do("GET", "/invitations/"+earlier.ID, nil, 200, &earlier)
+	b.do("POST", "/invitations/"+earlier.ID+"/cancel", obj{}, 200, nil) // only one may be open
 	told := a.kinds()
 	b.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", b.need("center", nil)), "player_id", player), 200, &later)
 	if a.kinds() != told {

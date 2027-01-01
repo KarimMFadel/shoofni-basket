@@ -105,7 +105,7 @@ func (s *Server) reportRoutes() {
 			rows, err := s.q.ReportsBy(ctx, me.ID)
 			return out(each(rows, showMyReport)), err
 		})
-	handle(s, signedIn, "report", "create-block", "POST", "/blocks",
+	handle(s, evenClosed, "report", "create-block", "POST", "/blocks",
 		"Guardian: shut out a coach or a club. They stop seeing my players, and open invitations are cancelled without saying why", s.createBlock)
 	handle(s, signedIn, "report", "list-blocks", "GET", "/blocks", "Who I blocked",
 		func(ctx context.Context, me db.User, _ *Empty) (*Out[[]Block], error) {
@@ -289,7 +289,10 @@ func block(ctx context.Context, q *db.Queries, me db.User, r db.InvitationsForRo
 	if err != nil {
 		return b, err
 	}
-	return b, jobs.RecheckInvitations(ctx, q, nil)
+	if err := jobs.RecheckInvitations(ctx, q, nil); err != nil {
+		return b, err
+	}
+	return b, q.NoTextFor(ctx, me.ID)
 }
 
 func (s *Server) createBlock(ctx context.Context, me db.User, in *BlockRequest) (*Out[Block], error) {

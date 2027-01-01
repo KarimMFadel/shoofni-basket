@@ -230,6 +230,7 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	w.born(grown.device, bornToday(18))
 	back.addCardAt(20)
 	w.signIn(seed.Reviewer).do("POST", "/review/people/"+back.me().ID+"/needs-guardian", obj{"birth_date": bornToday(15).Format(time.DateOnly), "note": "x"}, 204, nil)
+	w.sql(part(t, "00024_cards_review", "down"))
 	w.sql(part(t, "00023_positions_and_social", "down"))
 	w.sql(part(t, "00021_invitation_messages", "down"))
 	w.sql(part(t, "00020_terms_and_marketing", "down"))
@@ -297,6 +298,7 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	w.sql(part(t, "00020_terms_and_marketing", "up"))
 	w.sql(part(t, "00021_invitation_messages", "up"))
 	w.sql(part(t, "00023_positions_and_social", "up"))
+	w.sql(part(t, "00024_cards_review", "up"))
 	for _, p := range []signedUp{waiting, held, open} {
 		p.refused("GET", "/me", nil, 401, "signed_out")
 	}
@@ -883,6 +885,7 @@ func TestSameDeviceNoLongerHolds(t *testing.T) {
 	p, q := w.signUp(1, stranger1), w.signUp(2, stranger2)
 	g := p.approve(nil)
 	q.approve(nil)
+	w.sql(part(t, "00024_cards_review", "down"))
 	w.sql(part(t, "00023_positions_and_social", "down"))
 	w.sql(part(t, "00021_invitation_messages", "down"))
 	w.sql(part(t, "00020_terms_and_marketing", "down"))
@@ -907,6 +910,7 @@ func TestSameDeviceNoLongerHolds(t *testing.T) {
 	w.sql(part(t, "00021_invitation_messages", "up"))
 	w.sql(part(t, "00022_terms_2", "up"))
 	w.sql(part(t, "00023_positions_and_social", "up"))
+	w.sql(part(t, "00024_cards_review", "up"))
 	w.sql("INSERT INTO terms_accepted (user_id, version, language) SELECT id, $1, 'ar' FROM users", liveTerms)
 	if p.signup().State != "open" || q.signup().State != "held" {
 		t.Fatalf("%+v %+v", p.signup(), q.signup())

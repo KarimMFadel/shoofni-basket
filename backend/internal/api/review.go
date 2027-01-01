@@ -74,12 +74,14 @@ type ReviewPlayerRequest struct {
 // PersonDetails is where the reviewer finds a player or an invitation without a report.
 type PersonDetails struct {
 	Person
-	Players      []Player           `json:"players" doc:"As a guardian, or the player's own card"`
-	Accounts     []PlayerAccount    `json:"accounts" doc:"Players' own accounts that this person approved"`
-	Guardian     *PersonsGuardian   `json:"guardian,omitempty" doc:"Of a player who signed up, once somebody approved. Left out for an adult"`
-	BirthDate    *string            `json:"birth_date,omitempty" doc:"Only for a player who signed up"`
-	ReviewerNote string             `json:"reviewer_note,omitempty" doc:"Why a reviewer last changed the birth date or sent the account back to wait"`
-	Invitations  []InvitationToRead `json:"invitations" doc:"On any side, newest first"`
+	// Without it nobody could tell why a new account starts without the cards.
+	ShutOutBefore bool               `json:"shut_out_before" doc:"An erased account on this phone was shut out of the cards, or a family had blocked it. This one sees none until a reviewer allows it"`
+	Players       []Player           `json:"players" doc:"As a guardian, or the player's own card"`
+	Accounts      []PlayerAccount    `json:"accounts" doc:"Players' own accounts that this person approved"`
+	Guardian      *PersonsGuardian   `json:"guardian,omitempty" doc:"Of a player who signed up, once somebody approved. Left out for an adult"`
+	BirthDate     *string            `json:"birth_date,omitempty" doc:"Only for a player who signed up"`
+	ReviewerNote  string             `json:"reviewer_note,omitempty" doc:"Why a reviewer last changed the birth date or sent the account back to wait"`
+	Invitations   []InvitationToRead `json:"invitations" doc:"On any side, newest first"`
 }
 
 type PersonsGuardian struct {
@@ -257,13 +259,16 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 		}
 		queue.Players = append(queue.Players, PlayerToReview{p.Body, CardGuardian{r.Player.GuardianID, r.GuardianName, r.GuardianPhone, r.Player.GuardianCalledAt, r.SameDevice, r.Relation}})
 	}
+	if err := s.recordOwnPhotos(ctx, me.ID, each(queue.Players, func(p PlayerToReview) Player { return p.Player })); err != nil {
+		return nil, err
+	}
 	if queue.OpenReports, err = s.q.CountOpenReportsFor(ctx, me.ID); err != nil {
 		return nil, err
 	}
 	if queue.HeldApprovals, err = s.q.CountHeldFor(ctx, me.ID); err != nil {
 		return nil, err
 	}
-	if queue.Photos, err = s.photosToReview(ctx); err != nil {
+	if queue.Photos, err = s.photosToReview(ctx, me.ID); err != nil {
 		return nil, err
 	}
 	adults, err := s.q.AdultsToCheck(ctx, s.cfg.AdultsNeedCheck)
@@ -438,7 +443,7 @@ func (s *Server) listPeople(ctx context.Context, _ db.User, _ *Empty) (*Out[[]Pe
 	return out(people), err
 }
 
-func (s *Server) getPerson(ctx context.Context, _ db.User, in *ByID) (*Out[PersonDetails], error) {
+func (s *Server) getPerson(ctx context.Context, me db.User, in *ByID) (*Out[PersonDetails], error) {
 	users, err := s.q.UsersByID(ctx, []uuid.UUID{in.ID})
 	if err != nil {
 		return nil, err
@@ -450,7 +455,11 @@ func (s *Server) getPerson(ctx context.Context, _ db.User, in *ByID) (*Out[Perso
 	if err != nil {
 		return nil, err
 	}
-	d := PersonDetails{Person: people[0], Players: []Player{}, Accounts: []PlayerAccount{}}
+	before, err := s.shutOutBefore(ctx, s.q, users[0])
+	if err != nil {
+		return nil, err
+	}
+	d := PersonDetails{ShutOutBefore: before, Person: people[0], Players: []Player{}, Accounts: []PlayerAccount{}}
 	players, err := s.q.PlayersOf(ctx, in.ID)
 	if err != nil {
 		return nil, err
@@ -461,6 +470,9 @@ func (s *Server) getPerson(ctx context.Context, _ db.User, in *ByID) (*Out[Perso
 			return nil, err
 		}
 		d.Players = append(d.Players, p.Body)
+	}
+	if err := s.recordOwnPhotos(ctx, me.ID, d.Players); err != nil {
+		return nil, err
 	}
 	if d.PlayerAccount == "" {
 		accounts, err := s.listAccounts(ctx, users[0], nil)
@@ -560,7 +572,7 @@ func (s *Server) createPerson(ctx context.Context, me db.User, in *NewPersonRequ
 		if err := q.ForgetMarks(ctx, db.ForgetMarksParams{Kind: "suspended", PhoneHash: s.cfg.Guardian.HidePhone(in.Body.Phone)}); err != nil {
 			return err
 		}
-		u, err = q.InsertUser(ctx, db.InsertUserParams{Phone: in.Body.Phone, Name: in.Body.Name})
+		u, err = s.newUser(ctx, q, db.InsertUserParams{Phone: in.Body.Phone, Name: in.Body.Name})
 		return err
 	})
 	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "23505" {

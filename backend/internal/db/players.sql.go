@@ -284,6 +284,26 @@ func (q *Queries) DeleteVideosOfPlayer(ctx context.Context, playerID uuid.UUID) 
 	return items, nil
 }
 
+const filesAgreed = `-- name: FilesAgreed :one
+SELECT EXISTS (SELECT 1 FROM players p JOIN consents c ON c.withdrawn_at IS NULL AND c.expires_at > now() AND c.version >= $1::int
+        AND (c.player_id = p.id AND c.kind = $2
+          OR c.account_id = p.player_user_id AND account_state(p.player_user_id) = 'open')
+    WHERE p.id = $3)
+`
+
+type FilesAgreedParams struct {
+	Since    int32
+	ShowKind string
+	PlayerID uuid.UUID
+}
+
+func (q *Queries) FilesAgreed(ctx context.Context, arg FilesAgreedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, filesAgreed, arg.Since, arg.ShowKind, arg.PlayerID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const finishVideo = `-- name: FinishVideo :execrows
 UPDATE videos SET status = 'in_review', duration_ms = $1 WHERE id = $2 AND status = 'processing'
 `

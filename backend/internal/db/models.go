@@ -161,6 +161,7 @@ type Notification struct {
 	CreatedAt    time.Time
 	NeedID       *uuid.UUID
 	TextQueuedAt *time.Time
+	Texted       bool
 }
 
 type Passkey struct {

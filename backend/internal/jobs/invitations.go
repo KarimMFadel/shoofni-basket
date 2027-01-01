@@ -22,7 +22,7 @@ func (TextFamilies) Kind() string { return "text_families" }
 
 func (TextFamilies) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 1} }
 
-// maxTexts is for one person in a day, whatever coaches do.
+// maxTexts is for one person in a day, whatever coaches do. Cancellations come on top.
 const maxTexts = 10
 
 type textFamilies struct {
@@ -36,13 +36,18 @@ func (w *textFamilies) Work(ctx context.Context, _ *river.Job[TextFamilies]) err
 		if err != nil {
 			return err
 		}
+		var ids []uuid.UUID
 		for _, d := range due {
+			ids = append(ids, d.ID)
 			args := TextFamily{Message: d.Kind, UserID: d.UserID, InvitationID: d.InvitationID}
 			if _, err := river.ClientFromContext[pgx.Tx](ctx).InsertTx(ctx, tx, args, nil); err != nil {
 				return err
 			}
 		}
-		return nil
+		if len(ids) == 0 {
+			return nil
+		}
+		return q.Texted(ctx, ids)
 	})
 }
 

@@ -30,7 +30,7 @@ var socialSites = map[string]struct {
 	"instagram": {regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`), "https://www.instagram.com/"},
 	"facebook":  {regexp.MustCompile(`^[A-Za-z0-9.]{5,50}$`), "https://www.facebook.com/"}, // a number is an account too
 	"tiktok":    {regexp.MustCompile(`^[A-Za-z0-9._]{2,24}$`), "https://www.tiktok.com/@"},
-	"youtube":   {regexp.MustCompile(`^[\p{L}\p{M}\p{N}._·-]{3,30}$`), "https://www.youtube.com/@"},
+	"youtube":   {regexp.MustCompile(`^[A-Za-z0-9À-ɏء-ي٠-٩._·-]{3,30}$`), "https://www.youtube.com/@"},
 	"x":         {regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`), "https://x.com/"},
 }
 
@@ -42,11 +42,23 @@ func checkSocial(in []Social) error {
 		}
 		seen[s.Site] = true
 		// Without a letter or a digit, or as a page such as profile.php, it is no account.
-		if !socialSites[s.Site].name.MatchString(s.Handle) || strings.Trim(s.Handle, "._·-") == "" || strings.HasSuffix(strings.ToLower(s.Handle), ".php") {
+		if !socialSites[s.Site].name.MatchString(s.Handle) || strings.Trim(s.Handle, "._·-") == "" || strings.HasSuffix(strings.ToLower(s.Handle), ".php") || looksLikePhone(s) {
 			return invalid("bad_social", "the name of the "+s.Site+" account only, without @ or a link")
 		}
 	}
 	return nil
+}
+
+var (
+	separators = strings.NewReplacer(".", "", "_", "", "-", "", "·", "", "٠", "0", "١", "1", "٢", "2", "٣", "3", "٤", "4", "٥", "5", "٦", "6", "٧", "7", "٨", "8", "٩", "9")
+	mobile     = regexp.MustCompile(`^(00)?2?0?1[0125][0-9]{8}$`)
+	onlyDigits = regexp.MustCompile(`^[0-9]{7,}$`)
+)
+
+// looksLikePhone refuses a name that is a phone number. On Facebook a long number is an account.
+func looksLikePhone(s Social) bool {
+	name := separators.Replace(s.Handle)
+	return mobile.MatchString(name) || s.Site != "facebook" && onlyDigits.MatchString(name)
 }
 
 func keepSocial(in []Social) ([]byte, error) {

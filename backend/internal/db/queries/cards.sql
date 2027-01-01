@@ -28,6 +28,7 @@ FROM players p
 WHERE p.status = 'published'
   AND (sqlc.narg('before')::uuid IS NULL OR p.id < sqlc.narg('before'))
   AND (@category::text = '' OR p.category = @category)
+  AND (NOT @only_own::bool OR @viewer IN (p.guardian_id, p.player_user_id))
   AND (@position::text = '' OR plays(p.position, p.other_positions, @position))
   AND age_today(p.birth_date) BETWEEN @min_age::int AND @max_age::int
   AND (@min_height_cm::int = 0 OR p.height_cm IS NULL OR p.height_cm >= @min_height_cm)
@@ -36,6 +37,13 @@ WHERE p.status = 'published'
   AND (@name::text = '' OR strpos(plain_name(p.first_name), plain_name(@name)) > 0)
   AND viewer_sees_player(@viewer, p.id, @adults_need_check)
 ORDER BY p.id DESC LIMIT @most;
+
+-- name: WasShutOut :one
+-- Whether a reviewer shut somebody out, or a family blocked them or a club they acted for then.
+SELECT (EXISTS (SELECT 1 FROM users u WHERE u.id = @id AND u.may_see_cards = false)
+    OR EXISTS (SELECT 1 FROM blocks b WHERE b.coach_id = @id
+        OR EXISTS (SELECT 1 FROM mandates m WHERE m.user_id = @id AND m.club_id = b.club_id
+                   AND m.valid_until > b.created_at AND (m.revoked_at IS NULL OR m.revoked_at > b.created_at))))::bool;
 
 -- name: HowSeen :one
 -- In which ways somebody sees a card right now. A coach whose need fits sees more of it.
@@ -62,7 +70,7 @@ ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = now(), opened = true;
 -- name: SavePhotoViews :exec
 INSERT INTO card_views (viewer_id, player_id, day, opened)
 SELECT @viewer_id, unnest(@player_ids::uuid[]), (now() AT TIME ZONE 'Africa/Cairo')::date, false
-ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = now();
+ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = CASE WHEN card_views.opened THEN card_views.at ELSE now() END; -- the time it was opened stays
 
 -- name: CardViewsFor :many
 SELECT * FROM card_views WHERE @id::uuid IN (viewer_id, player_id) ORDER BY at DESC LIMIT 200;

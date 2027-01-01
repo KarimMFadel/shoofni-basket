@@ -121,7 +121,7 @@ func (s *Server) invitationRoutes() {
 	handle(s, signedIn, "invitation", "club-decision", "POST", "/invitations/{id}/club-decision", "Nothing waits for the club any more, so this always answers invitation_changed. Kept for older apps", s.clubDecision,
 		func(op *huma.Operation) { op.Deprecated = true })
 	handle(s, signedIn, "invitation", "guardian-decision", "POST", "/invitations/{id}/guardian-decision", "Guardian: accept or decline", s.guardianDecision)
-	handle(s, signedIn, "invitation", "cancel-invitation", "POST", "/invitations/{id}/cancel", "Guardian, coach or officer: call it off", s.cancelInvitation)
+	handle(s, evenClosed, "invitation", "cancel-invitation", "POST", "/invitations/{id}/cancel", "Guardian, coach or officer: call it off", s.cancelInvitation)
 }
 
 func showInvitation(r db.InvitationsForRow) Invitation {
@@ -228,6 +228,8 @@ func checkHandover(handover string, age int) (string, error) {
 	return handover, nil
 }
 
+var errInvited = conflict("already_invited", "this player already has an open invitation from you")
+
 func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Out[Invitation], error) {
 	b := in.Body
 	if err := checkDetails(&b.InvitationDetails); err != nil {
@@ -269,12 +271,18 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 		if err := q.EndPastInvitation(ctx, db.EndPastInvitationParams{NeedID: n.ID, PlayerID: b.PlayerID}); err != nil {
 			return err
 		}
+		// Whatever the need: a lost answer and a second press, or two tabs, must not give the family two.
+		if live, err := q.LiveInvitation(ctx, db.LiveInvitationParams{CoachID: me.ID, PlayerID: b.PlayerID}); err != nil {
+			return err
+		} else if live {
+			return errInvited
+		}
 		i, err = q.InsertInvitation(ctx, db.InsertInvitationParams{
 			NeedID: n.ID, PlayerID: b.PlayerID, CoachID: me.ID, ClubID: n.ClubID,
 			StartsAt: b.StartsAt, Venue: b.Venue, Handover: handover, CostNote: b.CostNote,
 		})
 		if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.ConstraintName == "one_live_invitation" {
-			return conflict("already_invited", "this player already has an open invitation for this need")
+			return errInvited
 		}
 		if err != nil {
 			return err

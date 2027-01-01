@@ -62,7 +62,7 @@
   than 4 players, or has a player's account of 18 or over. Until then a new guardian can add no card. A no, or 30 days
   without an answer, erases the player's account, and the guardian's if the approval made it. For 90 days, the next approval
   with either phone waits for a reviewer too. An approval in a browser where any player signed up or is signed in is only noted
-  for the reviewer, and signs nobody in there. Nobody publishes a card or clip of their own family. The guardian's own club never sees the player.
+  for the reviewer, and signs nobody in there. Nobody publishes a card or clip of their own family. The guardian's own club never finds the player among its needs, and can't invite them.
 - Codes to a phone that may be a stranger's are counted by marks that outlive the request: 6 in a day and 12
   in 7 days, apart for the shared link and the link we sent. So that a stranger can't use these up, a player
   who asked for fewer than 2 codes to that guardian in 7 days still gets one, and so does an address that
@@ -107,3 +107,8 @@
   another club. The coach stops seeing the players, and open invitations are cancelled without saying why.
 - The history records who changed what, never the values, so it holds no copy of
   a child's data.
+- An account that was shut out of the cards, or that a family blocked, leaves a mark when it is erased. For `KEEP_DECLINED_DAYS`, a new account on
+  that phone starts shut out, until a reviewer allows it. Somebody shut out doesn't get in through a child's account either.
+- No clip or photo is stored without a live yes that names it.
+- A coach has one live invitation to a player, whatever the need. One person gets at most 10 messages a day about invitations; the cancellation of
+  one they know of always goes out on top.

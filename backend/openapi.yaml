@@ -471,11 +471,13 @@ components:
             - array
             - "null"
         weight_kg:
-          description: As the player or the guardian says it
+          description: As the player or the guardian says it. null means not known. Left out of a change, it stays as it was
           format: int32
           maximum: 250
           minimum: 2
-          type: integer
+          type:
+            - integer
+            - "null"
       required:
         - id
         - age
@@ -549,7 +551,7 @@ components:
             - "null"
         photo:
           $ref: "#/components/schemas/Photo"
-          description: Left out when there is no approved one
+          description: Left out when there is no approved one. In a list both links open the small copy
         position:
           enum:
             - point_guard
@@ -2502,11 +2504,15 @@ components:
         reviewer_note:
           description: Why a reviewer last changed the birth date or sent the account back to wait
           type: string
+        shut_out_before:
+          description: An erased account on this phone was shut out of the cards, or a family had blocked it. This one sees none until a reviewer allows it
+          type: boolean
         suspended:
           type: boolean
         verified:
           type: boolean
       required:
+        - shut_out_before
         - players
         - accounts
         - invitations
@@ -2834,11 +2840,13 @@ components:
             - array
             - "null"
         weight_kg:
-          description: As the player or the guardian says it
+          description: As the player or the guardian says it. null means not known. Left out of a change, it stays as it was
           format: int32
           maximum: 250
           minimum: 2
-          type: integer
+          type:
+            - integer
+            - "null"
       required:
         - id
         - revision
@@ -3064,11 +3072,13 @@ components:
           maxLength: 200
           type: string
         weight_kg:
-          description: As the player or the guardian says it
+          description: As the player or the guardian says it. null means not known. Left out of a change, it stays as it was
           format: int32
           maximum: 250
           minimum: 2
-          type: integer
+          type:
+            - integer
+            - "null"
       required:
         - birth_date
         - first_name
@@ -3279,11 +3289,13 @@ components:
             - array
             - "null"
         weight_kg:
-          description: As the player or the guardian says it
+          description: As the player or the guardian says it. null means not known. Left out of a change, it stays as it was
           format: int32
           maximum: 250
           minimum: 2
-          type: integer
+          type:
+            - integer
+            - "null"
       required:
         - guardian
         - id
@@ -4155,7 +4167,7 @@ components:
             - "null"
         photo:
           $ref: "#/components/schemas/Photo"
-          description: Left out when there is no approved one
+          description: Left out when there is no approved one. In a list both links open the small copy
         position:
           enum:
             - point_guard

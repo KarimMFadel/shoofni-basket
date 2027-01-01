@@ -370,8 +370,9 @@ const invitationText = `-- name: InvitationText :one
 SELECT g.phone::text AS phone, coalesce(g.language, 'ar')::text AS language
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN users g ON g.id = p.guardian_id
 WHERE i.id = $1 AND g.id = $2 AND g.phone IS NOT NULL AND g.suspended_at IS NULL AND i.shown_to_guardian AND i.starts_at > now()
-  AND CASE WHEN $3::text = 'invitation_cancelled' THEN i.state = 'cancelled' AND i.ended_by <> 'guardian' AND family_agrees(p.id, i.coach_id, i.club_id)
-      ELSE i.state = 'awaiting_guardian' END
+  AND $3::text = (SELECT n.kind FROM notifications n WHERE n.user_id = g.id AND n.invitation_id = i.id AND n.texted ORDER BY n.id DESC LIMIT 1)
+  AND CASE WHEN $3::text = 'invitation_cancelled' THEN i.state = 'cancelled' AND i.ended_by <> 'guardian'
+      ELSE i.state = 'awaiting_guardian' AND is_family(g.id, p.guardian_id, p.player_user_id) END
 `
 
 type InvitationTextParams struct {
@@ -385,7 +386,8 @@ type InvitationTextRow struct {
 	Language string
 }
 
-// If it is still true. One that ended because the family withdrew needs no message to them.
+// If it is still true and nothing newer was queued: after an outage only the last word goes out. A
+// cancellation goes to whoever had answered, also when their yes has ended since.
 func (q *Queries) InvitationText(ctx context.Context, arg InvitationTextParams) (InvitationTextRow, error) {
 	row := q.db.QueryRow(ctx, invitationText, arg.InvitationID, arg.UserID, arg.Kind)
 	var i InvitationTextRow
@@ -398,19 +400,30 @@ WITH due AS (
     UPDATE notifications n SET text_queued_at = now() FROM invitations i JOIN players p ON p.id = i.player_id
     WHERE n.invitation_id = i.id AND n.user_id = p.guardian_id AND n.text_queued_at IS NULL AND n.read_at IS NULL
       AND n.kind IN ('invitation_received', 'invitation_changed', 'invitation_cancelled') AND n.created_at > now() - interval '1 day'
-    RETURNING n.id, n.user_id, i.id AS invitation_id, n.kind)
-SELECT DISTINCT ON (d.user_id, d.invitation_id) d.user_id, d.invitation_id, d.kind FROM due d
-WHERE (SELECT count(*) FROM notifications o WHERE o.user_id = d.user_id AND o.text_queued_at > now() - interval '1 day') < $1::int
-ORDER BY d.user_id, d.invitation_id, d.id DESC
+    RETURNING n.id, n.user_id, i.id AS invitation_id, n.kind, i.guardian_decided_at),
+latest AS (SELECT DISTINCT ON (user_id, invitation_id) id, user_id, invitation_id, kind, guardian_decided_at FROM due ORDER BY user_id, invitation_id, id DESC),
+placed AS (
+    SELECT l.id, l.user_id, l.invitation_id, l.kind, l.guardian_decided_at, l.kind = 'invitation_cancelled' AS off, row_number() OVER (PARTITION BY l.user_id, l.kind = 'invitation_cancelled' ORDER BY l.id) AS place,
+        (SELECT count(*) FROM notifications o WHERE o.user_id = l.user_id AND o.texted AND o.kind <> 'invitation_cancelled'
+            AND o.text_queued_at > now() - interval '1 day') AS today
+    FROM latest l)
+SELECT x.id, x.user_id, x.invitation_id::uuid AS invitation_id, x.kind FROM placed x
+WHERE CASE WHEN x.off THEN x.guardian_decided_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM notifications o WHERE o.user_id = x.user_id AND o.invitation_id = x.invitation_id AND (o.texted OR o.read_at IS NOT NULL))
+    ELSE x.today + x.place <= $1::int END
+ORDER BY x.id
 `
 
 type InvitationTextsDueRow struct {
+	ID           uuid.UUID
 	UserID       uuid.UUID
 	InvitationID uuid.UUID
 	Kind         string
 }
 
-// News for whoever answers for the player, unless they already read it on the site. The latest for each invitation.
+// News for whoever answers for the player, unless they already read it on the site. The latest for each
+// invitation. At most so many a day for one person, and a cancellation is outside that count: it always
+// goes to a family that was told of the invitation or answered it, and never to one that wasn't.
 func (q *Queries) InvitationTextsDue(ctx context.Context, most int32) ([]InvitationTextsDueRow, error) {
 	rows, err := q.db.Query(ctx, invitationTextsDue, most)
 	if err != nil {
@@ -420,7 +433,12 @@ func (q *Queries) InvitationTextsDue(ctx context.Context, most int32) ([]Invitat
 	items := []InvitationTextsDueRow{}
 	for rows.Next() {
 		var i InvitationTextsDueRow
-		if err := rows.Scan(&i.UserID, &i.InvitationID, &i.Kind); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.InvitationID,
+			&i.Kind,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -732,6 +750,23 @@ func (q *Queries) InvitationsToRecheck(ctx context.Context, playerIds []uuid.UUI
 	return items, nil
 }
 
+const liveInvitation = `-- name: LiveInvitation :one
+SELECT EXISTS (SELECT 1 FROM invitations WHERE coach_id = $1 AND player_id = $2 AND over_at IS NULL AND starts_at > now()
+    AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted'))
+`
+
+type LiveInvitationParams struct {
+	CoachID  uuid.UUID
+	PlayerID uuid.UUID
+}
+
+func (q *Queries) LiveInvitation(ctx context.Context, arg LiveInvitationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, liveInvitation, arg.CoachID, arg.PlayerID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const liveInvitationsOfPlayer = `-- name: LiveInvitationsOfPlayer :many
 SELECT id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at, ended_by, over_at, deciders FROM invitations
 WHERE player_id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
@@ -947,6 +982,16 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 	return items, nil
 }
 
+const noTextFor = `-- name: NoTextFor :exec
+UPDATE notifications SET text_queued_at = now() WHERE user_id = $1 AND kind = 'invitation_cancelled' AND text_queued_at IS NULL AND created_at = now()
+`
+
+// Somebody who just withdrew or blocked knows that the invitations are off. now() is the same in the whole transaction.
+func (q *Queries) NoTextFor(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, noTextFor, userID)
+	return err
+}
+
 const playersForNeed = `-- name: PlayersForNeed :many
 SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, p.no_marketing, p.other_positions, p.social, r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
@@ -1081,6 +1126,15 @@ func (q *Queries) SaveResponse(ctx context.Context, arg SaveResponseParams) (Res
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const texted = `-- name: Texted :exec
+UPDATE notifications SET texted = true WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) Texted(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, texted, ids)
+	return err
 }
 
 const trialNumbers = `-- name: TrialNumbers :many

@@ -1705,9 +1705,9 @@ export interface components {
             videos: components["schemas"]["Video"][] | null;
             /**
              * Format: int32
-             * @description As the player or the guardian says it
+             * @description As the player or the guardian says it. null means not known. Left out of a change, it stays as it was
              */
-            weight_kg?: number;
+            weight_kg?: number | null;
         };
         Card: {
             /** Format: int64 */
@@ -1739,7 +1739,7 @@ export interface components {
             id: string;
             /** @description In the player's own order */
             other_positions: ("point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center")[] | null;
-            /** @description Left out when there is no approved one */
+            /** @description Left out when there is no approved one. In a list both links open the small copy */
             photo?: components["schemas"]["Photo"];
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
@@ -2769,6 +2769,8 @@ export interface components {
             players: components["schemas"]["Player"][] | null;
             /** @description Why a reviewer last changed the birth date or sent the account back to wait */
             reviewer_note?: string;
+            /** @description An erased account on this phone was shut out of the cards, or a family had blocked it. This one sees none until a reviewer allows it */
+            shut_out_before: boolean;
             suspended: boolean;
             verified: boolean;
         };
@@ -2913,9 +2915,9 @@ export interface components {
             videos: components["schemas"]["Video"][] | null;
             /**
              * Format: int32
-             * @description As the player or the guardian says it
+             * @description As the player or the guardian says it. null means not known. Left out of a change, it stays as it was
              */
-            weight_kg?: number;
+            weight_kg?: number | null;
         };
         PlayerAccount: {
             /** @description The text the guardian agreed to, which may be older than the current one */
@@ -3002,9 +3004,9 @@ export interface components {
             travel?: string;
             /**
              * Format: int32
-             * @description As the player or the guardian says it
+             * @description As the player or the guardian says it. null means not known. Left out of a change, it stays as it was
              */
-            weight_kg?: number;
+            weight_kg?: number | null;
         };
         PlayerToReview: {
             /** @description The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do */
@@ -3088,9 +3090,9 @@ export interface components {
             videos: components["schemas"]["Video"][] | null;
             /**
              * Format: int32
-             * @description As the player or the guardian says it
+             * @description As the player or the guardian says it. null means not known. Left out of a change, it stays as it was
              */
-            weight_kg?: number;
+            weight_kg?: number | null;
         };
         Problem: {
             /**
@@ -3535,7 +3537,7 @@ export interface components {
             mine: boolean;
             /** @description In the player's own order */
             other_positions: ("point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center")[] | null;
-            /** @description Left out when there is no approved one */
+            /** @description Left out when there is no approved one. In a list both links open the small copy */
             photo?: components["schemas"]["Photo"];
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";

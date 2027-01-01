@@ -314,7 +314,7 @@ const errors: Words = {
   ),
   no_mandate: t('محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.', 'This needs a checked identity and a current club authorisation. Contact the reviewer.'),
   own_invitation: t('حد غير المدرب لازم يأكد الدعوة عن النادي.', 'Someone other than the coach must confirm the invitation for the club.'),
-  already_invited: t('اللاعب ده عنده دعوة مفتوحة لنفس الاحتياج.', 'This player already has an open invitation for the same need.'),
+  already_invited: t('اللاعب ده عنده دعوة مفتوحة منك.', 'This player already has an open invitation from you.'),
   invitation_changed: t(
     'الدعوة اتغيّرت وإنت فاتحها. راجع التفاصيل الجديدة قبل ما ترد.',
     'The invitation changed while you had it open. Check the new details before you answer.',
@@ -340,6 +340,7 @@ const errors: Words = {
   nobody_to_report: t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
   own_side: t('ما ينفعش تبلّغ عن نفسك أو عن كارتك.', "You can't report yourself or your own card."),
   unreadable_photo: t('الصورة دي مش نوع نقدر نفتحه. جرّب صورة تانية.', "We can't open this kind of picture. Try another one."),
+  busy: t('السيرفر بيجهّز صور تانية دلوقتي. جرّب كمان شوية.', 'Other photos are being prepared right now. Try again in a moment.'),
   photo_too_big: t('الصورة كبيرة أوي. جرّب صورة تانية.', 'This picture is too big. Try another one.'),
   too_many_photos: t('بعت صور كتير ورا بعض. استنى ربع ساعة وجرّب تاني.', 'That is too many photos at once. Wait 15 minutes and try again.'),
   bad_social: t('راجع أسماء حسابات السوشيال ميديا.', 'Check the names of the social media accounts.'),

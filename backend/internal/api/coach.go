@@ -159,8 +159,10 @@ func (s *Server) listCandidates(ctx context.Context, me db.User, in *ByID) (*Out
 	if err != nil {
 		return nil, err
 	}
-	if err := s.recordPhotos(ctx, me.ID, withPhoto, photos); err != nil {
-		return nil, err
+	if len(rows) > 0 { // a whole card, with or without a photo
+		if err := s.q.SavePhotoViews(ctx, db.SavePhotoViewsParams{ViewerID: me.ID, PlayerIds: each(rows, func(r db.PlayersForNeedRow) uuid.UUID { return r.Player.ID })}); err != nil {
+			return nil, err
+		}
 	}
 	byPlayer := map[uuid.UUID][]Video{}
 	for _, v := range videos {

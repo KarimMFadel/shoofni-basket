@@ -708,7 +708,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
       height_cm,
       // Measuring again starts today; an unchanged height keeps its old date.
       height_measured_on: height_cm === null ? undefined : (height_cm === old?.height_cm && old.height_measured_on) || wireDate(new Date()),
-      weight_kg: heavy || undefined,
+      weight_kg: heavy || null,
       dominant_hand: f.dominant_hand,
       experience: f.experience.trim(),
       clubs: clubsToSend(f.clubs),

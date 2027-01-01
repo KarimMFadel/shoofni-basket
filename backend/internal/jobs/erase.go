@@ -193,6 +193,10 @@ func (e Erasing) BackToWaiting(ctx context.Context, a db.PlayerAccount, birth ti
 			if err != nil {
 				return err
 			}
+			// What was blocked for the child stays blocked, and goes on to the next guardian.
+			if _, err := e.Q.CarryBlocks(ctx, db.CarryBlocksParams{GuardianID: u.ID, AccountID: a.ID}); err != nil {
+				return err
+			}
 			// Only the child's phone: this player is about to get a guardian of their own.
 			if err := e.markRefused(ctx, u.ID); err != nil {
 				return err
@@ -326,7 +330,7 @@ func (e Erasing) User(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// forgetPhone leaves only a mark for an account that a reviewer stopped, so that erasing
+// forgetPhone leaves only a mark for an account that was stopped or shut out, so that erasing
 // it and signing up again isn't a way back in.
 func (e Erasing) forgetPhone(ctx context.Context, id uuid.UUID) error {
 	users, err := e.Q.UsersByID(ctx, []uuid.UUID{id})
@@ -335,6 +339,15 @@ func (e Erasing) forgetPhone(ctx context.Context, id uuid.UUID) error {
 	}
 	if users[0].SuspendedAt != nil {
 		if err := e.Q.Mark(ctx, db.MarkParams{Kind: "suspended", PhoneHash: e.Rules.HidePhone(*users[0].Phone)}); err != nil {
+			return err
+		}
+	}
+	shut, err := e.Q.WasShutOut(ctx, id)
+	if err != nil {
+		return err
+	}
+	if shut {
+		if err := e.Q.Mark(ctx, db.MarkParams{Kind: "shut_out", PhoneHash: e.Rules.HidePhone(*users[0].Phone)}); err != nil {
 			return err
 		}
 	}

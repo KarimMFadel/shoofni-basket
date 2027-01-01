@@ -284,6 +284,13 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 		return nil, err
 	}
 	// From here the caller has proved that the phone is theirs, so it may be told about it.
+	// What the browser or device said before is kept apart from the rest, or an error below would undo
+	// it and the next try would pass without the browser.
+	if from, _ := ctx.Value(cameFromKey{}).(cameFrom); b.Under18Before || from.minor {
+		if err := s.q.Mark(ctx, db.MarkParams{Kind: "minor", PhoneHash: rules.HidePhone(b.Phone)}); err != nil {
+			return nil, err
+		}
+	}
 	if !adult { // kept whatever happens next: trying again as an adult waits for a reviewer
 		if err := s.q.Mark(ctx, rules.SaidUnder18(b.Phone, birth)); err != nil {
 			return nil, err
@@ -330,7 +337,7 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 				return fail(http.StatusForbidden, "signup_refused", "this phone can't open an account now")
 			}
 		}
-		if me, err = q.InsertUser(ctx, db.InsertUserParams{Phone: b.Phone, Name: name}); err != nil {
+		if me, err = s.newUser(ctx, q, db.InsertUserParams{Phone: b.Phone, Name: name}); err != nil {
 			return err
 		}
 		if err := q.SetLanguage(ctx, db.SetLanguageParams{ID: me.ID, Language: b.Language}); err != nil {
@@ -344,8 +351,7 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 			if err := s.acceptTerms(ctx, q, me.ID, b.TermsVersion, b.Language); err != nil {
 				return err
 			}
-			from, _ := ctx.Value(cameFromKey{}).(cameFrom)
-			if err := s.openAdult(ctx, q, me, b.Under18Before || from.minor, b.Version, b.Language); err != nil {
+			if err := s.openAdult(ctx, q, me, b.Version, b.Language); err != nil {
 				return err
 			}
 			return s.startSession(ctx, q, me, b.Client, res)
@@ -392,13 +398,8 @@ func (s *Server) saidUnder18(client string, err error) error {
 
 // openAdult makes a new account its own guardian, with the yes the player just gave. A phone,
 // browser or device that lately said under 18, or that a reviewer refused, waits for a reviewer.
-func (s *Server) openAdult(ctx context.Context, q *db.Queries, me db.User, minorHere bool, version int32, language string) error {
+func (s *Server) openAdult(ctx context.Context, q *db.Queries, me db.User, version int32, language string) error {
 	rules, held := s.cfg.Guardian, []string{}
-	if minorHere { // or the next try would pass, without the browser
-		if err := q.Mark(ctx, db.MarkParams{Kind: "minor", PhoneHash: rules.HidePhone(*me.Phone)}); err != nil {
-			return err
-		}
-	}
 	for _, m := range []struct {
 		kind, reason string
 	}{{"minor", "said_under_18"}, {"refused", "refused_before"}} {
@@ -764,7 +765,7 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*A
 		}
 		me, err = q.AnyUserByPhone(ctx, phone)
 		if errors.Is(err, pgx.ErrNoRows) {
-			if me, err = q.InsertUser(ctx, db.InsertUserParams{Phone: phone, Name: b.Name, ByLink: true}); err != nil {
+			if me, err = s.newUser(ctx, q, db.InsertUserParams{Phone: phone, Name: b.Name, ByLink: true}); err != nil {
 				return err
 			}
 			if err := q.SetLanguage(ctx, db.SetLanguageParams{ID: me.ID, Language: b.Language}); err != nil {

@@ -34,7 +34,7 @@ type Card struct {
 	Strengths        []string  `json:"strengths"`
 	Clips            int32     `json:"clips" doc:"How many approved clips there are"`
 	ClipsMs          int32     `json:"clips_ms" doc:"Their length together"`
-	Photo            *Photo    `json:"photo,omitempty" doc:"Left out when there is no approved one"`
+	Photo            *Photo    `json:"photo,omitempty" doc:"Left out when there is no approved one. In a list both links open the small copy"`
 	Synthetic        bool      `json:"synthetic" doc:"Made-up player. Always true for now"`
 }
 
@@ -120,8 +120,13 @@ func (s *Server) searchCards(ctx context.Context, me db.User, in *SearchRequest)
 		}
 		before = &id
 	}
+	access, err := s.q.CardsAccess(ctx, db.CardsAccessParams{Viewer: me.ID, AdultsNeedCheck: s.cfg.AdultsNeedCheck})
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.q.SearchCards(ctx, db.SearchCardsParams{
-		Viewer: me.ID, AdultsNeedCheck: s.cfg.AdultsNeedCheck, Before: before, Category: in.Category, Position: in.Position, MinAge: in.MinAge, MaxAge: in.MaxAge,
+		OnlyOwn: access != "open", // the rule would say no to each of the others, one by one
+		Viewer:  me.ID, AdultsNeedCheck: s.cfg.AdultsNeedCheck, Before: before, Category: in.Category, Position: in.Position, MinAge: in.MinAge, MaxAge: in.MaxAge,
 		MinHeightCm: in.MinHeightCm, Governorate: in.Governorate, Hand: in.Hand, Name: in.Name, Most: cardsOnPage + 1,
 	})
 	if err != nil {
@@ -147,7 +152,9 @@ func (s *Server) searchCards(ctx context.Context, me db.User, in *SearchRequest)
 	}
 	page.Cards = each(rows, func(r db.SearchCardsRow) Card {
 		c := cardOf(r.Player, r.Clips, r.ClipsMs)
-		c.Photo = photos[c.ID]
+		if f := photos[c.ID]; f != nil { // the large ones only with the card, whose openings are limited
+			c.Photo = &Photo{f.Small, f.Small}
+		}
 		return c
 	})
 	return out(page), nil
@@ -243,10 +250,19 @@ func (s *Server) allowCards(ctx context.Context, me db.User, in *AllowCardsReque
 		if _, err := q.LockUser(ctx, in.ID); err != nil {
 			return err
 		}
+		people, err := q.UsersByID(ctx, []uuid.UUID{in.ID})
+		if err != nil {
+			return err
+		}
 		access := db.CardsAccessParams{Viewer: in.ID, AdultsNeedCheck: s.cfg.AdultsNeedCheck}
 		before, err := q.CardsAccess(ctx, access)
 		if err != nil {
 			return err
+		}
+		if in.Body.Allow && len(people) == 1 && people[0].Phone != nil { // a reviewer who lets them in knows
+			if err := q.ForgetMarks(ctx, db.ForgetMarksParams{Kind: "shut_out", PhoneHash: s.cfg.Guardian.HidePhone(*people[0].Phone)}); err != nil {
+				return err
+			}
 		}
 		if err := q.AllowCards(ctx, db.AllowCardsParams{ID: in.ID, Allow: in.Body.Allow}); err != nil {
 			return err
@@ -257,4 +273,27 @@ func (s *Server) allowCards(ctx context.Context, me db.User, in *AllowCardsReque
 		}
 		return q.InsertNotification(ctx, db.InsertNotificationParams{UserID: in.ID, Kind: "cards_opened"})
 	})
+}
+
+// newUser makes an account. On the phone of one that was shut out it starts shut out too.
+func (s *Server) newUser(ctx context.Context, q *db.Queries, in db.InsertUserParams) (db.User, error) {
+	u, err := q.InsertUser(ctx, in)
+	if err != nil {
+		return u, err
+	}
+	before, err := s.shutOutBefore(ctx, q, u)
+	if err != nil || !before {
+		return u, err
+	}
+	no := false
+	u.MaySeeCards = &no
+	return u, q.AllowCards(ctx, db.AllowCardsParams{ID: u.ID, Allow: no})
+}
+
+func (s *Server) shutOutBefore(ctx context.Context, q *db.Queries, u db.User) (bool, error) {
+	if u.Phone == nil {
+		return false, nil
+	}
+	n, err := q.CountMarks(ctx, db.CountMarksParams{Kind: "shut_out", PhoneHash: s.cfg.Guardian.HidePhone(*u.Phone), Days: int32(s.cfg.Guardian.DeclinedDays)})
+	return n > 0, err
 }

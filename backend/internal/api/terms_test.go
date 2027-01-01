@@ -143,11 +143,11 @@ func TestTheFamilyGetsAMessageAboutAnInvitation(t *testing.T) {
 	w := newWorld(t)
 	p, g, card, _ := w.shownChild(1, stranger1)
 	coach := w.signIn(seed.Coach)
-	before := len(w.phones.texts(stranger1))
+	before := len(w.invitationTexts(stranger1))
 	messages := func(want int, words string) {
 		t.Helper()
 		w.textFamilies()
-		got := w.phones.texts(stranger1)[before:]
+		got := w.invitationTexts(stranger1)[before:]
 		if len(got) != want || want > 0 && !strings.Contains(got[want-1], words) {
 			t.Fatalf("%d messages: %v", len(got), got)
 		}
@@ -180,4 +180,14 @@ func TestTheFamilyGetsAMessageAboutAnInvitation(t *testing.T) {
 	coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", card), 200, &i)
 	g.do("DELETE", "/players/"+card+"/consents/show_profile", nil, 204, nil)
 	messages(3, "")
+}
+
+// invitationTexts leaves out the messages about the account, which may still be on their way.
+func (w *world) invitationTexts(phone string) (list []string) {
+	for _, text := range w.phones.texts(phone) {
+		if strings.Contains(text, "/invitations/") {
+			list = append(list, text)
+		}
+	}
+	return list
 }

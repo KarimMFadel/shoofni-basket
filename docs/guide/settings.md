@@ -40,3 +40,5 @@ each thing to create): player, clip, need, report and invitation.
 Never run an older program on a newer database: it would take a player who waits for a guardian for
 an adult. The program refuses this from migration 9 on. With the newer program stopped, undo its migrations first
 (from its `backend` folder: `go run github.com/pressly/goose/v3/cmd/goose@latest -dir internal/db/migrations postgres "$DATABASE_URL" down`, once for each). That erases players whom nobody approved, and stops the others, adults too.
+Undoing 15 forgets the photos but leaves their files in storage under `players/`: delete those by hand. Undoing 20 forgets who asked for
+no marketing, and undoing 14 who was shut out of the cards.

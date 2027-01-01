@@ -154,7 +154,7 @@ Map<String, String> get _errors => {
   'age_not_accepted': t('السن لازم يكون من ٦ لـ ١٧ سنة.', 'The age must be from 6 to 17.'),
   'no_mandate': t('محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.', 'This needs a checked identity and a current club authorisation. Contact the reviewer.'),
   'own_invitation': t('حد غير المدرب لازم يأكد الدعوة عن النادي.', 'Someone other than the coach must confirm the invitation for the club.'),
-  'already_invited': t('اللاعب ده عنده دعوة مفتوحة لنفس الاحتياج.', 'This player already has an open invitation for the same need.'),
+  'already_invited': t('اللاعب ده عنده دعوة مفتوحة منك.', 'This player already has an open invitation from you.'),
   'invitation_changed': t('الدعوة اتغيّرت وإنت فاتحها. راجع التفاصيل الجديدة قبل ما ترد.', 'The invitation changed while you had it open. Check the new details before you answer.'),
   'time_has_passed': t('الميعاد لازم يكون لسه ما جاش.', 'The time must be in the future.'),
   'time_too_far': t('الميعاد لازم يكون في خلال سنة.', 'The time must be within a year.'),

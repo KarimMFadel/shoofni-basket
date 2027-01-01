@@ -23,16 +23,22 @@ var (
 // maxPixels is looked up before the picture is opened, as a small file can claim to be huge.
 const maxPixels = 25_000_000
 
+// maxSide, because shrinking works on whole rows and columns: a picture one pixel wide took gigabytes.
+const maxSide = 10_000
+
+// maxScans is for a JPEG, whose every scan goes over the whole picture again. Cameras write about ten.
+const maxScans = 50
+
 // Sizes are the longest sides of the copies.
 var Sizes = map[string]int{"small": 320, "large": 1080}
 
 // Prepare reads only JPEG, PNG and WebP. The copies hold nothing but pixels: no place, time or phone.
 func Prepare(raw []byte) (map[string][]byte, error) {
-	about, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	about, kind, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || about.Width <= 0 || about.Height <= 0 {
 		return nil, ErrUnreadable
 	}
-	if int64(about.Width)*int64(about.Height) > maxPixels {
+	if int64(about.Width)*int64(about.Height) > maxPixels || max(about.Width, about.Height) > maxSide || kind == "jpeg" && bytes.Count(raw, []byte{0xFF, 0xDA}) > maxScans {
 		return nil, ErrTooBig
 	}
 	full, _, err := image.Decode(bytes.NewReader(raw))
