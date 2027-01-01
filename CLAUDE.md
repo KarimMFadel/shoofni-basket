@@ -4,6 +4,9 @@
 - Never store or test with a real child's data. Do not remove the
   `made_up_players_only` check without Karim's explicit word after legal review.
 - Do not deploy, open accounts or spend without Karim's approval.
+- What Karim decided is in `docs/decisions/README.md`. Add a new decision there in the same change that
+  follows it, and keep it apart from Youssef's opinions and from proposals Karim has not confirmed.
+- This repository is public. Keep phone numbers, emails, real people's details, private links and keys out of it.
 
 ## Backend
 
