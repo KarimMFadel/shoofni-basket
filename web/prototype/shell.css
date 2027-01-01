@@ -41,6 +41,17 @@
   border-block-start: 1px solid var(--border);
   padding-block: 0.5rem;
 }
+#bar .hint {
+  max-width: 75rem;
+  margin-inline: auto;
+  padding: 0.25rem 1rem 0.5rem;
+  color: var(--wait);
+}
+@media (max-width: 40rem) {
+  #bar.touring {
+    position: static;
+  }
+}
 #bar .message {
   max-width: none;
   padding-block: 0.625rem;

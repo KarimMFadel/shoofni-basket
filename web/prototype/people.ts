@@ -63,6 +63,15 @@ export function inEnglish<T>(answer: T): T {
   return answer;
 }
 
+const arabic = new Map(words.map(([ar, en]) => [en, ar]));
+/** What the English form sends back, so that saving it doesn't put English in the Arabic site. */
+export function inArabic<T>(sent: T): T {
+  if (typeof sent === 'string') return (arabic.get(sent) ?? sent) as T;
+  if (Array.isArray(sent)) return sent.map(inArabic) as T;
+  if (sent && Object.getPrototypeOf(sent) === Object.prototype) return Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, inArabic(v)])) as T;
+  return sent;
+}
+
 const year = new Date().getFullYear();
 interface Person {
   age: number;
