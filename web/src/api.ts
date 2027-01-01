@@ -179,6 +179,8 @@ export const api = {
   block: (invitation_id: string, who: Block['who']) => call('post', '/v1/blocks', { body: { invitation_id, who } }),
   unblock: (id: string) => call('delete', '/v1/blocks/{id}', { path: { id } }),
 
+  acceptTerms: (version: number, language: Lang) => call('post', '/v1/terms/accept', { body: { version, language } }),
+
   /** The player's side of the sign-up. `mySignUp` gives null once nobody can answer any more. */
   signUpCode: (phone: string, language: Lang) => call('post', '/v1/signup/code', { body: { phone, language } }),
   signUp: (body: Omit<Schemas['SignUpRequestBody'], '$schema'>) => call('post', '/v1/signup', { body }),
@@ -189,7 +191,7 @@ export const api = {
     }),
   correctGuardianPhone: (guardian_phone: string) => call('put', '/v1/signup/guardian-phone', { body: { guardian_phone } }),
   resend: () => call('post', '/v1/signup/resend'),
-  agreeMyself: (version: number, language: Lang) => call('post', '/v1/signup/agree', { body: { version, language } }),
+  agreeMyself: (version: number, terms_version: number, language: Lang) => call('post', '/v1/signup/agree', { body: { version, terms_version, language } }),
 
   /** The guardian's side, by the secret in the link. */
   openRequest: (token: string) => call('post', '/v1/guardian-requests/open', { body: { token } }),
@@ -262,6 +264,7 @@ export const api = {
   reviewPhoto: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/photos/{id}', { path: { id }, body: { approve, reason } }),
   invitationsToFollow: () => all(call('get', '/v1/review/invitations')),
   followInvitation: (id: string) => call('get', '/v1/review/invitations/{id}', { path: { id } }),
+  setMarketing: (player: string, allowed: boolean) => call('put', '/v1/review/players/{id}/marketing', { path: { id: player }, body: { allowed } }),
   trial: () => all(call('get', '/v1/review/trial')),
   reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],
   closeReport: (id: string, outcome: 'acted' | 'no_action', note: string) => call('post', '/v1/review/reports/{id}/close', { path: { id }, body: { outcome, note } }),

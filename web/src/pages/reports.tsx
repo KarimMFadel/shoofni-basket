@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker, useLoaderData, useParams, useRevalidator } from 'react-router';
-import { api, type Candidate, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason } from '../api';
+import { api, type Candidate, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason, type WholeCard } from '../api';
 import { digits, dayAndTime } from '../format';
 import { t } from '../lang';
 import { mayLeave, sure, unsaved } from '../ui/ask';
@@ -286,9 +286,17 @@ export function ReportCard() {
 
 /** The same, from the card that everyone with an account can open. */
 export function ReportSeenCard() {
-  const { id } = useParams();
+  const { id } = useParams(),
+    card = useLoaderData<WholeCard | null>(),
+    { adult_age } = useSession().meta;
   return (
-    <ReportForm abouts={['player_card']} reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']} target={{ player_id: id }} back={`/cards/${id}`} />
+    <ReportForm
+      abouts={['player_card']}
+      reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']}
+      target={{ player_id: id }}
+      back={`/cards/${id}`}
+      adult={!!card && card.age >= adult_age}
+    />
   );
 }
 

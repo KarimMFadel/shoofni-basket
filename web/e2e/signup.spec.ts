@@ -56,6 +56,12 @@ test('a player signs up and can only wait', async ({ browser }) => {
   await player.getByLabel('تاريخ ميلادك').fill(born(130));
   await player.getByRole('button', { name: 'كمّل', exact: true }).click();
   await expect(player.getByText('راجع تاريخ الميلاد')).toBeVisible();
+  // Any age that somebody can have goes on to the next step.
+  for (const age of [0, 5, 61, 99]) {
+    await player.getByLabel('تاريخ ميلادك').fill(born(age));
+    await player.getByRole('button', { name: 'كمّل', exact: true }).click();
+    await player.getByRole('button', { name: 'ارجع للاسم' }).click();
+  }
   await player.getByLabel('تاريخ ميلادك').fill(born(14));
   await expect(player.getByText(/١٨/)).toHaveCount(0); // Nothing says which age changes what.
   await look(player, '59-sign-up-first');
@@ -220,9 +226,9 @@ test('the player reads an invitation without phones, and only the guardian answe
   await guardian.goto(`/invitations/${sent.id}`);
   await guardian.getByRole('button', { name: 'موافق إن سليم يروح' }).click();
   await answer(guardian, 'أيوه، موافق');
-  await expect(guardian.getByText('مؤكدة')).toBeVisible();
+  await expect(guardian.getByText('ولي الأمر وافق')).toBeVisible();
   await player.reload();
-  await expect(player.getByText('مؤكدة')).toBeVisible();
+  await expect(player.getByText('ولي الأمر وافق')).toBeVisible();
 });
 
 test("a yes on the player's own phone opens the account, and signs no guardian in there", async ({ browser }) => {

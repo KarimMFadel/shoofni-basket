@@ -18,7 +18,7 @@
 | `LINK_KEY` | only in development | A secret of 32 characters or more. Makes the guardians' links. After a new one the links that are out stop working, and players share new ones |
 | `PHONE_KEY` | only in development | Another such secret, for the marks that stand for phones. Never change it: every no and every limit would be forgotten |
 | `KEEP_LINKS_DAYS` | 365 | How long to remember who opened a card and who was given a link to a clip. A placeholder: Karim and the lawyer decide |
-| `TERMS_NEEDED` | yes | `no` lets people in who haven't accepted the terms. Only for development, until the website asks for them |
+| `TERMS_NEEDED` | yes | `no` lets people in who haven't accepted the terms. Only for development |
 | `ADULTS_NEED_CHECK` | yes | `no` lets every adult with an account see the cards without a reviewer. Waiting for Karim |
 | `CARDS_PER_DAY` | 200 | Other families' cards that one account may open in a day. A proposal |
 | `WORK_DIR` | a folder in the system's temporary one | Clips are prepared here. Leftovers are removed at start |

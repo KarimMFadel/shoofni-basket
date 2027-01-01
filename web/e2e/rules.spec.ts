@@ -65,10 +65,10 @@ test('a guardian who hears that it is cancelled never sees what the coach wrote'
   await guardian.keyboard.press('Enter');
   await expect(guardian.getByRole('dialog')).toContainText('المكان: ملعب المدرسة');
   await guardian.getByRole('dialog').getByRole('button', { name: 'أيوه، موافق' }).press('Enter');
-  await expect(guardian.getByText('مؤكدة')).toBeVisible();
+  await expect(guardian.getByText('ولي الأمر وافق')).toBeVisible();
   await expect(guardian.locator('main')).toBeFocused();
   await club.reload();
-  await expect(club.getByText('مؤكدة')).toBeVisible();
+  await expect(club.getByText('ولي الأمر وافق')).toBeVisible();
   await expect(club.getByRole('link', { name: /كلّم ولي الأمر/ })).toHaveCount(0);
 
   await coaching.goto(new URL(club.url()).pathname);

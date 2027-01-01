@@ -89,13 +89,15 @@ export function InvitationPage() {
 }
 
 /** The details in the question itself, so nobody says yes to a time, a place or a cost they didn't read. */
+/** One line each. A coach's text must not look like a line of ours, such as another number for the club. */
+const line = (text: string) => text.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
 const agreeTo = (i: Invitation) =>
   i.details &&
   [
     dayAndTime(i.details.starts_at),
-    `${t('المكان', 'Place')}: ${i.details.venue}`,
-    i.details.handover && `${t('مين يستلم ويسلّم', 'Who meets them and hands them back')}: ${i.details.handover}`,
-    `${t('تكلفة التمرينة', 'Cost')}: ${i.details.cost_note}`,
+    `${t('المكان', 'Place')}: ${line(i.details.venue)}`,
+    i.details.handover && `${t('مين يستلم ويسلّم', 'Who meets them and hands them back')}: ${line(i.details.handover)}`,
+    `${t('تكلفة التمرينة', 'Cost')}: ${line(i.details.cost_note)}`,
     t('اتأكد من النادي نفسه على رقمه الرسمي:', 'Check with the club itself, on its official number:') + ` \u2066${digits(i.club.official_phone)}\u2069`,
   ]
     .filter(Boolean)
@@ -137,7 +139,7 @@ function OneInvitation({ of: i }: { of: Invitation }) {
       bad: true,
       text: {
         hint: guardian
-          ? t('السبب (اختياري)، والمدرب والنادي هيشوفوه', 'Reason (optional). The coach and the club will see it')
+          ? t('السبب (اختياري). المدرب والنادي والمراجع هيشوفوه', 'Reason (optional). The coach, the club and our reviewer will see it')
           : i.adult
             ? t('السبب (اختياري). اللاعب مش هيشوفه، هيعرف بس إن مفيش تمرينة.', "Reason (optional). The player won't see it, only that there is no tryout.")
             : t('السبب (اختياري). ولي الأمر مش هيشوفه، هيعرف بس إن مفيش تمرينة.', "Reason (optional). The guardian won't see it, only that there is no tryout."),
@@ -173,7 +175,7 @@ function OneInvitation({ of: i }: { of: Invitation }) {
               <Call who={i.adult ? t('اللاعب', 'the player') : t('ولي الأمر', 'the guardian')} phone={i.guardian_phone} />
             </Box>
           )}
-          {home && !off && (
+          {home && !off && i.state !== 'accepted' && (
             <p className="quiet">
               {guardian
                 ? t('الدعوة مش وعد بالضم، ومفيش حاجة هتحصل من غير موافقتك.', 'An invitation is not a promise of a place, and nothing happens without your yes.')
@@ -452,6 +454,7 @@ export function DetailsForm({
               label={t('المكان بالتفصيل', 'Exact place')}
               maxLength={200}
               placeholder={t('مثال: الصالة المغطاة، بوابة ٢', 'Example: indoor hall, gate 2')}
+              hint={t('من غير أرقام تليفون', 'No phone numbers')}
               error={shown.venue}
               {...at('venue')}
             />
@@ -482,12 +485,12 @@ export function DetailsForm({
               <p className="quiet">
                 {adult
                   ? t(
-                      'الدعوة بتروح للاعب على طول، وهو اللي يقرر. إداري النادي والمراجع بيوصلهم إشعار بالتفاصيل.',
-                      'The invitation goes straight to the player, who decides. The club officer and our reviewer are told the details.',
+                      'الدعوة بتروح للاعب على طول، وهو اللي يقرر. إداري النادي والمراجع بيوصلهم إشعار، ويقدروا يقروا التفاصيل.',
+                      'The invitation goes straight to the player, who decides. The club officer and our reviewer are notified and can read the details.',
                     )
                   : t(
-                      'الدعوة بتروح لولي الأمر على طول، ومفيش تمرينة من غير موافقته. اللاعب بيشوفها، وإداري النادي والمراجع بيوصلهم إشعار بالتفاصيل.',
-                      'The invitation goes straight to the guardian, and there is no tryout without their yes. The player sees it, and the club officer and our reviewer are told the details.',
+                      'الدعوة بتروح لولي الأمر على طول، ومفيش تمرينة من غير موافقته. اللاعب بيشوفها، وإداري النادي والمراجع بيوصلهم إشعار، ويقدروا يقروا التفاصيل.',
+                      'The invitation goes straight to the guardian, and there is no tryout without their yes. The player sees it, and the club officer and our reviewer are notified and can read the details.',
                     )}
               </p>
             </Box>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useRevalidator } from 'react-router';
 import { api, ApiError, Offline, type GuardianQuestion, type Relation } from '../api';
 import { answerLasts, eraseDraft, keepDraft, readDraft } from '../drafts';
 import { shortDate, years } from '../format';
@@ -8,6 +8,7 @@ import { siteName } from '../name';
 import { say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { useSession } from '../ui/page';
+import { TermsLine } from '../ui/terms';
 import { Act, Box, Check, Field, Form, Go, Note, Pick, showFirstProblem, Submit } from '../ui/parts';
 import { consentLasts, errorText, relations } from '../words';
 import { playersPhone } from '../waiting';
@@ -144,13 +145,16 @@ const accountsNow = async () => {
 };
 
 function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion; again: () => Promise<void>; done: (how: Done) => void }) {
-  const shared = usePlayersPhone();
+  const shared = usePlayersPhone(),
+    { terms_version } = useSession().meta,
+    { revalidate } = useRevalidator();
   const nothing = {
     link: token.slice(0, 8), // Another link starts from the beginning.
     name: '',
     relation: undefined as Relation | undefined,
     agreed: false,
-    version: 0, // The text that was on the screen for all this, and its language.
+    version: 0, // The text and the terms that were on the screen for all this, and their language.
+    terms: 0,
     lang: '',
     request: '',
     devCode: undefined as string | undefined,
@@ -162,7 +166,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
     const kept = readDraft('approve', start);
     if (!kept || Date.now() - kept.at > answerLasts) return start;
     // A new text, or the same one in another language, needs a new yes. A name can stay.
-    return kept.version === q.text.version && kept.lang === lang ? kept : { ...kept, agreed: false, request: '', devCode: undefined };
+    return kept.version === q.text.version && kept.terms === terms_version && kept.lang === lang ? kept : { ...kept, agreed: false, request: '', devCode: undefined };
   });
   useEffect(() => keepDraft('approve', start, f), [f, start]);
   const [code, setCode] = useState(''),
@@ -171,7 +175,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
     agreed = useRef<'here' | 'elsewhere'>(undefined);
   const at = <K extends 'name' | 'relation' | 'agreed'>(key: K) => ({
     value: f[key],
-    onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, version: q.text.version, lang, at: Date.now() })),
+    onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, version: q.text.version, terms: terms_version, lang, at: Date.now() })),
   });
   const wrong = {
     name: !f.name.trim() && t('اكتب اسمك', 'Write your name'),
@@ -212,6 +216,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
         name: f.name.trim(),
         relation: f.relation!,
         version: q.text.version,
+        terms_version: f.terms,
         language: lang,
         client: 'web',
       });
@@ -225,9 +230,10 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
         return done('over');
       }
       if (error instanceof ApiError) {
-        if (error.code === 'consent_text_changed') {
+        if (['consent_text_changed', 'terms_changed'].includes(error.code)) {
           say(errorText(error));
           setF((now) => ({ ...now, agreed: false, request: '', devCode: undefined }));
+          await revalidate();
           return again();
         }
       }
@@ -304,9 +310,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
             <p>{consentLasts(q.text.valid_days)}</p>
             <p className="quiet">
               {t('التفاصيل في ', 'The details are in the ')}
-              <Link to="/privacy">{t('سياسة الخصوصية', 'privacy policy')}</Link>
-              {t(' و', ' and the ')}
-              <Link to="/terms">{t('شروط الاستخدام', 'terms of use')}</Link>.
+              <Link to="/privacy">{t('سياسة الخصوصية', 'privacy policy')}</Link>.
             </p>
           </Box>
         </>
@@ -318,8 +322,12 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
               <>
                 <Field label={t('اسمك', 'Your name')} autoComplete="name" maxLength={80} error={shown.name} {...at('name')} />
                 <Pick label={t('إنت مين للاعب؟', 'Who are you to the player?')} options={relations} error={shown.relation} {...at('relation')} />
+                <TermsLine />
                 <Check checked={f.agreed} onChange={at('agreed').onChange} error={shown.agreed}>
-                  {t('أنا ولي الأمر، وقريت الموافقة وموافق عليها', 'I am the guardian. I have read the text above and agree to it')}
+                  {t(
+                    'أنا ولي الأمر، وقريت الموافقة وشروط الاستخدام وموافق عليهم',
+                    'I am the guardian. I have read the text above and the terms of use, and agree to both',
+                  )}
                 </Check>
                 <Submit busy={busy}>{t('موافق، ابعت لي كود التأكيد', 'I agree, send me the code')}</Submit>
               </>

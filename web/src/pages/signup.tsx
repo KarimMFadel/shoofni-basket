@@ -11,6 +11,7 @@ import { consentLasts, errorText, reportStays } from '../words';
 import { say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Brand, Open, useSession } from '../ui/page';
+import { TermsLine } from '../ui/terms';
 import { Act, Box, Check, Field, Form, Go, Note, Phone, showFirstProblem, Submit } from '../ui/parts';
 
 const minute = 60_000;
@@ -60,6 +61,7 @@ const nothing = {
   phone: '',
   guardian: '',
   agreed: 0, // The version of the text an adult said yes to.
+  terms: 0, // And of the terms, with the same tick.
   lang: '', // The language they read it in.
   sentTo: undefined as string | undefined,
   request: '',
@@ -92,7 +94,7 @@ export function SignUp() {
     age = f.birth_date ? ageOn(f.birth_date) : -1,
     /** The page never says which age this turns on: a child would only write another date. */
     asks = age < adult_age,
-    agreed = !!text && f.agreed === text.version && f.lang === lang;
+    agreed = !!text && f.agreed === text.version && f.terms === meta.terms_version && f.lang === lang;
   const phone = phoneToWire(f.phone),
     guardian = phoneToWire(f.guardian);
   const wrong = {
@@ -130,7 +132,7 @@ export function SignUp() {
         request_id: f.request,
         first_name: f.first_name.trim(),
         birth_date: f.birth_date,
-        ...(asks ? { guardian_phone: guardian! } : { version: f.agreed, under_18_before: wasYoung() }),
+        ...(asks ? { guardian_phone: guardian! } : { version: f.agreed, terms_version: f.terms, under_18_before: wasYoung() }),
         language: lang,
         client: 'web',
       });
@@ -138,7 +140,7 @@ export function SignUp() {
       // The answer to an earlier try may have been lost, and a code works once.
       const mine = error instanceof ApiError && error.code === 'wrong_code' && (await api.me().catch(() => null));
       if (!mine) {
-        if (error instanceof ApiError && error.code === 'consent_text_changed') {
+        if (error instanceof ApiError && ['consent_text_changed', 'terms_changed'].includes(error.code)) {
           say(errorText(error));
           setF((now) => ({ ...now, agreed: 0, sentTo: undefined, request: '', devCode: undefined }));
           return revalidate(); // Brings the new text.
@@ -230,15 +232,20 @@ export function SignUp() {
                   <>
                     <p className="lines">{t(text.body, text.body_en)}</p>
                     <p className="quiet">{consentLasts(text.valid_days)}</p>
-                    <Check checked={agreed} onChange={(on) => setF((now) => ({ ...now, agreed: on ? text.version : 0, lang, at: Date.now() }))} error={shown.agreed}>
-                      {t('قريت الموافقة وموافق عليها', 'I have read the text above and agree to it')}
+                    <TermsLine />
+                    <Check
+                      checked={agreed}
+                      onChange={(on) => setF((now) => ({ ...now, agreed: on ? text.version : 0, terms: meta.terms_version, lang, at: Date.now() }))}
+                      error={shown.agreed}
+                    >
+                      {t('قريت الموافقة وشروط الاستخدام وموافق عليهم', 'I have read the text above and the terms of use, and agree to both')}
                     </Check>
                   </>
                 )}
                 <p className="quiet">
                   {t('بنحفظ إيه عنك ومين بيشوفه؟ اقرا ', 'What do we keep about you, and who sees it? Read the ')}
                   <Link to="/privacy">{t('سياسة الخصوصية', 'privacy policy')}</Link>
-                  {asks ? t(' مع ولي أمرك.', ' with your guardian.') : '.'}
+                  {asks ? t(' مع ولي أمرك. وهو اللي بيوافق على شروط الاستخدام.', ' with your guardian, who accepts the terms of use.') : '.'}
                 </p>
                 <Submit busy={busy}>{t('ابعت لي الكود', 'Send me the code')}</Submit>
                 <button type="button" className="btn text" onClick={edit}>
@@ -339,7 +346,10 @@ export function Waiting() {
   const erase = async () => {
     const yes = await sure(
       t('تمسح حسابك؟', 'Delete your account?'),
-      t('هنمسح حسابك وكارتك وفيديوهاتك. مفيش رجوع بعد كده.' + reportStays, "We'll delete your account, your card and your videos. This can't be undone." + reportStays),
+      t(
+        'هنمسح حسابك وكارتك وصورتك وفيديوهاتك. مفيش رجوع بعد كده.' + reportStays,
+        "We'll delete your account, your card, your photo and your videos. This can't be undone." + reportStays,
+      ),
       t('امسح كل حاجة', 'Delete everything'),
     );
     if (yes) await leave(api.deleteMe, true);
@@ -443,10 +453,12 @@ export function Waiting() {
 /** The player's own yes: at 18, or when the last one ran out. */
 function OwnYes({ text, again }: { text?: ConsentText; again: boolean }) {
   const { revalidate } = useRevalidator();
-  const [ticked, setTicked] = useState<number>(),
-    [tried, setTried] = useState(false);
+  const [ticked, setTicked] = useState<string>(),
+    [tried, setTried] = useState(false),
+    { terms_version } = useSession().meta;
   if (!text) return null;
-  const agreed = ticked === text.version;
+  const both = `${text.version} ${terms_version}`,
+    agreed = ticked === both;
   return (
     <>
       <div>
@@ -466,7 +478,7 @@ function OwnYes({ text, again }: { text?: ConsentText; again: boolean }) {
             setTried(true);
             if (!agreed) return showFirstProblem();
             try {
-              await api.agreeMyself(text.version, lang);
+              await api.agreeMyself(text.version, terms_version, lang);
             } finally {
               await revalidate(); // The text may have changed, or an earlier try went through.
             }
@@ -476,12 +488,13 @@ function OwnYes({ text, again }: { text?: ConsentText; again: boolean }) {
             <>
               <p className="lines">{t(text.body, text.body_en)}</p>
               <p className="quiet">{consentLasts(text.valid_days)}</p>
+              <TermsLine />
               <Check
                 checked={agreed}
-                onChange={(on) => setTicked(on ? text.version : undefined)}
+                onChange={(on) => setTicked(on ? both : undefined)}
                 error={tried && !agreed && t('علّم إنك قريت وموافق الأول', 'Tick that you have read this and agree first')}
               >
-                {t('قريت الموافقة وموافق عليها', 'I have read the text above and agree to it')}
+                {t('قريت الموافقة وشروط الاستخدام وموافق عليهم', 'I have read the text above and the terms of use, and agree to both')}
               </Check>
               <Submit busy={busy}>{t('موافق، افتح حسابي', 'I agree, open my account')}</Submit>
             </>

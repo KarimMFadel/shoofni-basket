@@ -158,7 +158,7 @@ test('the coach finds the player and invites them', async ({ browser }) => {
   await look(coaching, '12-candidate');
   const text = await coaching.locator('main').innerText();
   expect(text).not.toContain('الميلاد');
-  await coaching.getByRole('button', { name: 'محتاج معلومة' }).click();
+  await coaching.getByRole('button', { name: 'محتاج أعرف أكتر' }).click();
   await answer(coaching, 'احفظ', 'عايز أشوف دفاعه');
   await expect(coaching.getByText('ملاحظتك: عايز أشوف دفاعه')).toBeVisible();
   candidate = coaching.url();
@@ -206,6 +206,7 @@ test('the invitation goes straight to the guardian, and the club and the reviewe
   invitation = guardian.url();
   await expect(guardian.getByLabel('إداري النادي يشوف رقمي')).not.toBeChecked();
   await expect(guardian.getByText('اتأكد من النادي نفسه على رقمه الرسمي قبل ما توافق')).toBeVisible();
+  await expect(guardian.getByText('والنادي ما أكدهاش عندنا')).toBeVisible();
   await expect(guardian.getByText('غيّر المكان أو طلب فلوس، ما تروحش')).toBeVisible();
   await expect(guardian.getByRole('link', { name: /كلّم النادي/ })).toHaveAttribute('href', /^tel:/);
   await guardian.getByLabel('إداري النادي يشوف رقمي').check();
@@ -239,9 +240,9 @@ test('a yes to details that changed meanwhile does not count', async () => {
   await expect(guardian.getByLabel('إداري النادي يشوف رقمي')).not.toBeChecked();
   await guardian.getByLabel('إداري النادي يشوف رقمي').check();
   await guardian.getByRole('button', { name: 'موافق إن نور يروح' }).click();
-  await expect(guardian.getByRole('dialog')).toContainText(/الصالة|الملعب/);
+  await expect(guardian.getByRole('dialog')).toContainText(/٦:٠٠ م[^]*الملعب المكشوف، بوابة ٥/);
   await answer(guardian, 'أيوه، موافق');
-  await expect(guardian.getByText('مؤكدة')).toBeVisible();
+  await expect(guardian.getByText('ولي الأمر وافق')).toBeVisible();
   await club.reload();
   await expect(club.getByRole('link', { name: /كلّم ولي الأمر/ })).toHaveAttribute('href', 'tel:+201900000077');
   await coaching.reload();
@@ -392,6 +393,15 @@ test('a second invitation goes the same way', async () => {
   await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
   await guardian.goto(new URL(club.url()).pathname);
   await expect(guardian.getByRole('button', { name: 'موافق إن نور يروح' })).toBeVisible();
+  // The officer can call it off, and so can a reviewer, who is told who will read the reason.
+  await expect(club.getByRole('button', { name: 'الغي الدعوة' })).toBeVisible();
+  await review.goto(`/review${new URL(club.url()).pathname}`);
+  await review.getByRole('button', { name: 'الغي الدعوة' }).click();
+  await expect(review.getByRole('dialog')).toContainText('ما تكتبش إن فيه بلاغ');
+  await answer(review, 'الغي الدعوة', 'المكان مش مناسب');
+  await expect(review.getByText('مين لغاها')).toBeVisible();
+  await guardian.reload();
+  await expect(guardian.getByText('المراجع لغى الدعوة')).toBeVisible();
 });
 
 test('taking the mandate away stops the coach at once', async () => {

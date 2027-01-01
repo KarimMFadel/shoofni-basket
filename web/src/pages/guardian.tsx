@@ -224,7 +224,9 @@ export function PlayerPage() {
   /** Reviewed, but without a live yes: it ran out, or the player turned 18. */
   const shut = p.status === 'published' && p.shown_to === 'nobody',
     /** The yes was to a text that spoke of coaches only. */
-    older = p.shown_to === 'coaches';
+    older = p.shown_to === 'coaches',
+    /** 18 now, on a card that somebody else made for them. Nobody's yes here can show it. */
+    grown = !p.adult && !p.own_account && ageOn(p.birth_date) >= meta.adult_age;
   const left = roomLeft(p, meta),
     limit = meta.max_player_seconds * 1000;
   const room = videos.filter(counts).length < meta.max_clips && left >= 1000;
@@ -244,8 +246,8 @@ export function PlayerPage() {
       t('تسحب الموافقة؟', 'Withdraw your consent?'),
       shows
         ? t(
-            'الكارت هيختفي من الموقع فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.',
-            'The card leaves the site at once, the invitations are cancelled, and the videos are deleted for good.',
+            'الكارت هيختفي من الموقع فورًا، والدعوات هتتلغي، والصورة والفيديوهات هيتمسحوا نهائي.',
+            'The card leaves the site at once, the invitations are cancelled, and the photo and videos are deleted for good.',
           )
         : p.adult
           ? t('المدرب مش هيقدر يسأل عنك في النادي السابق.', "The coach won't be able to ask about you at the previous club.")
@@ -323,12 +325,12 @@ export function PlayerPage() {
                   t(`تمسح كارت ${p.first_name}؟`, `Delete ${p.first_name}'s card?`),
                   p.own_account
                     ? t(
-                        'الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومعاهم حساب اللاعب نفسه، ومش هيقدر يدخل عليه تاني. مفيش رجوع بعد كده.',
-                        "The card, the videos and the invitations are deleted for good, and so is the player's own account: they can't sign in to it any more. This can't be undone.",
+                        'الكارت والصورة والفيديوهات والدعوات هيتمسحوا نهائي، ومعاهم حساب اللاعب نفسه، ومش هيقدر يدخل عليه تاني. مفيش رجوع بعد كده.',
+                        "The card, the photo, the videos and the invitations are deleted for good, and so is the player's own account: they can't sign in to it any more. This can't be undone.",
                       )
                     : t(
-                        'الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.',
-                        "The card, the videos and the invitations are deleted for good. This can't be undone.",
+                        'الكارت والصورة والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.',
+                        "The card, the photo, the videos and the invitations are deleted for good. This can't be undone.",
                       ),
                   p.own_account ? t('امسح الكارت والحساب', 'Delete the card and the account') : t('امسح الكارت', 'Delete the card'),
                 );
@@ -353,11 +355,16 @@ export function PlayerPage() {
       {shut && (
         <Note tone="bad" title={t('مفيش حد شايف الكارت دلوقتي.', 'Nobody can see the card now.')}>
           <p>
-            {mine
-              ? t('محتاج موافقة ولي أمرك من جديد على عرضه.', 'Your guardian needs to agree to showing it again.')
-              : t('محتاج موافقتك على عرضه. لما توافق هيظهر على طول.', 'It needs your consent to showing it. Once you agree, it shows again at once.')}
+            {grown
+              ? t(
+                  `${p.first_name} بقى ١٨ سنة أو أكتر، فموافقتك ما بقتش تنفع. عشان الكارت يظهر، لازم يفتح حساب بنفسه ويعمل كارته.`,
+                  `${p.first_name} is 18 or older now, so your consent no longer counts. To be seen, they open their own account and make their own card.`,
+                )
+              : mine
+                ? t('محتاج موافقة ولي أمرك من جديد على عرضه.', 'Your guardian needs to agree to showing it again.')
+                : t('محتاج موافقتك على عرضه. لما توافق هيظهر على طول.', 'It needs your consent to showing it. Once you agree, it shows again at once.')}
           </p>
-          {!mine && (
+          {!mine && !grown && (
             <Go to={`${here}/consent/${show}`} look="small">
               {t('اقرا وقرر', 'Read and decide')}
             </Go>
@@ -432,7 +439,7 @@ export function PlayerPage() {
           </ul>
         </Box>
       )}
-      <PhotoBox of={p} />
+      <PhotoBox of={p} first={mayAdd ? undefined : `${here}/consent/${show}`} older={older} />
       <Box
         title={t('الفيديو', 'Video')}
         end={<span className="quiet">{t(`${minutes(limit - left)} من ${minutes(limit)}`, `${minutes(limit - left)} of ${minutes(limit)}`)}</span>}
@@ -464,6 +471,9 @@ export function PlayerPage() {
         }
       >
         <CardFacts of={p} />
+        {p.no_marketing && (
+          <p className="quiet">{t('متسجّل عندنا إن الكارت ده ما يستخدمش في التسويق.', 'We have noted that this card is not to be used in marketing.')}</p>
+        )}
       </Box>
     </Page>
   );

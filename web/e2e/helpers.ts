@@ -40,6 +40,16 @@ export async function enter(page: Page, phone: string) {
   await page.getByRole('button', { name: 'ادخل', exact: true }).click();
 }
 
+/** Whoever has an account already meets the terms once, before the rest. A player's guardian does it for them. */
+export async function acceptTerms(page: Page, next = '/') {
+  const me = await (await page.request.get('/v1/me')).json();
+  if (!me.terms_needed) return;
+  await page.goto(`/accept-terms?next=${encodeURIComponent(next)}`);
+  await page.getByLabel('قريت شروط الاستخدام وموافق عليها').check();
+  await page.getByRole('button', { name: 'موافق، كمّل' }).click();
+  await expect(page).not.toHaveURL(/accept-terms/);
+}
+
 /** One person on their own phone, signed in through the page. */
 export async function signIn(browser: Browser, phone: string, path = '/', prepare?: (page: Page) => Promise<unknown>): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -57,9 +67,11 @@ export async function signIn(browser: Browser, phone: string, path = '/', prepar
     page
       .getByRole('link', { name: 'حسابي' })
       .or(page.getByRole('link', { name: 'رجوع' }))
+      .or(page.getByRole('button', { name: 'خروج' }))
       .first(),
   ).toBeAttached();
   await expect(page).not.toHaveURL(/login/);
+  if (!/^\/(signup|approve)/.test(path)) await acceptTerms(page, path);
   return page;
 }
 

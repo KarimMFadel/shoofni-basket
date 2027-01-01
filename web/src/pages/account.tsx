@@ -274,7 +274,7 @@ export function Notices() {
                                   : (n.player_id && `/players/${n.player_id}`) || undefined
                 }
               >
-                {dayAndTime(n.created_at)}
+                {t('وصل', 'Received')} {dayAndTime(n.created_at)}
               </Line>
             ))}
           </div>

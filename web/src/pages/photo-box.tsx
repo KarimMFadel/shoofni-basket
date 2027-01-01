@@ -4,11 +4,19 @@ import { api, type Player } from '../api';
 import { t } from '../lang';
 import { shrink } from '../photo';
 import { say, sure } from '../ui/ask';
-import { Box, Tag, useRun } from '../ui/parts';
+import { Box, Go, Tag, useRun } from '../ui/parts';
 import { photoStatuses, photoTones } from '../words';
 
 /** The card's one photo. A new one waits for the reviewer while the one before it stays. */
-export function PhotoBox({ of: p }: { of: Player }) {
+export function PhotoBox({
+  of: p,
+  first,
+  older,
+}: {
+  of: Player;
+  /** The consent page, when nobody has agreed to anything yet. No photo leaves the phone before that. */ first?: string;
+  /** The yes was to a text that didn't speak of a photo. */ older?: boolean;
+}) {
   const { revalidate } = useRevalidator(),
     input = useRef<HTMLInputElement>(null),
     [run, busy] = useRun();
@@ -41,6 +49,14 @@ export function PhotoBox({ of: p }: { of: Player }) {
           'Optional. The player alone, in sports clothes, with no school name, address or phone number. The reviewer sees it before anyone else.',
         )}
       </p>
+      {older && (
+        <p className="quiet">
+          {t(
+            'الموافقة القديمة ما كانش فيها الصورة، فمش هتظهر غير بعد الموافقة الجديدة.',
+            'The earlier consent did not cover a photo, so it shows only after the new one.',
+          )}
+        </p>
+      )}
       <input
         ref={input}
         type="file"
@@ -54,9 +70,15 @@ export function PhotoBox({ of: p }: { of: Player }) {
         }}
       />
       <div className="wrap">
-        <button type="button" className="btn small" aria-busy={busy} aria-disabled={busy || undefined} onClick={() => !busy && input.current?.click()}>
-          {busy ? t('بنبعت الصورة', 'Sending the photo') : photos.length ? t('حط صورة تانية', 'Choose another photo') : t('ضيف صورة', 'Add a photo')}
-        </button>
+        {first ? (
+          <Go to={first} look="small">
+            {t('ضيف صورة', 'Add a photo')}
+          </Go>
+        ) : (
+          <button type="button" className="btn small" aria-busy={busy} aria-disabled={busy || undefined} onClick={() => !busy && input.current?.click()}>
+            {busy ? t('بنبعت الصورة', 'Sending the photo') : photos.length ? t('حط صورة تانية', 'Choose another photo') : t('ضيف صورة', 'Add a photo')}
+          </button>
+        )}
         {!!kept.length && (
           <button
             type="button"

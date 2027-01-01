@@ -135,7 +135,7 @@ export function NewNeed() {
         {(busy) => (
           <>
             <Box title={t('المركز', 'Position')}>
-              <CourtPick label={t('دوس على المكان في الملعب', 'Press the place on the court')} error={shown.position} {...at('position')} />
+              <CourtPick label={t('المركز', 'Position')} error={shown.position} {...at('position')} />
             </Box>
             <div className="side">
               <Box>
@@ -384,6 +384,7 @@ export function CandidatePage() {
       decision === 'question'
         ? await askText({
             title: t('محتاج تعرف إيه؟', 'What do you need to know?'),
+            body: t('دي ملاحظة ليك إنت، ومش بتتبعت لحد.', 'This is a note for you. Nobody is sent it.'),
             yes: t('احفظ', 'Save'),
             text: {
               hint: t(by(c!.category, 'مثال: عايز أشوف دفاعه', 'مثال: عايز أشوف دفاعها'), 'Example: I want to see more defence'),
@@ -491,7 +492,7 @@ export function CandidatePage() {
         <Watch key={video.id} video={video} />
       ) : (
         <Note icon="vid">
-          <p>{t('لسه مفيش فيديو. لو محتاج تشوف لعب، اختار «محتاج معلومة».', 'No video yet. If you need to see some play, choose "Need more info".')}</p>
+          <p>{t('لسه مفيش فيديو. تقدر تحفظه لبعدين وترجع له.', 'No video yet. You can save the player for later and come back.')}</p>
         </Note>
       )}
       {videos.length > 1 && (

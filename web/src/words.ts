@@ -83,12 +83,12 @@ export const moments = {
 } as const;
 export const decisions: Record<Decision, string> = {
   trial: t('أشوفه في تمرينة', 'Invite to a tryout'),
-  question: t('محتاج معلومة', 'Need more info'),
+  question: t('محتاج أعرف أكتر', 'Want to know more'),
   save: t('أحفظه لبعدين', 'Save for later'),
   decline: t('مش مناسب', 'Not a fit'),
 };
 /** The same about a girl. */
-const aboutHer: Record<Decision, string> = { trial: 'أشوفها في تمرينة', question: 'محتاج معلومة', save: 'أحفظها لبعدين', decline: 'مش مناسبة' };
+const aboutHer: Record<Decision, string> = { trial: 'أشوفها في تمرينة', question: 'محتاج أعرف أكتر', save: 'أحفظها لبعدين', decline: 'مش مناسبة' };
 export const decisionName = (d: Decision, category: Player['category']) => t(by(category, decisions[d], aboutHer[d]), decisions[d]);
 export const decisionTones: Record<Decision, Tone> = { trial: 'good', question: 'wait', save: 'quiet', decline: 'bad' };
 export const playerStatuses: Record<Player['status'], string> = {
@@ -121,14 +121,19 @@ export const videoStatuses: Words = {
 export const invitationStates: Record<Invitation['state'], string> = {
   awaiting_club: t('مستنية تأكيد النادي', 'Waiting for the club'),
   awaiting_guardian: t('مستنية ولي الأمر', 'Waiting for the guardian'),
-  accepted: t('مؤكدة', 'Confirmed'),
+  accepted: t('ولي الأمر وافق', 'The guardian agreed'),
   club_declined: t('النادي ما أكدهاش', 'Not confirmed by the club'),
   guardian_declined: t('ولي الأمر اعتذر', 'Declined by the guardian'),
   cancelled: t('اتلغت', 'Cancelled'),
 };
 /** An adult player answers for themselves. */
 export const invitationState = (i: { state: Invitation['state']; adult: boolean }) =>
-  (i.adult && { awaiting_guardian: t('مستنية اللاعب', 'Waiting for the player'), guardian_declined: t('اللاعب اعتذر', 'Declined by the player') }[i.state as string]) ||
+  (i.adult &&
+    {
+      awaiting_guardian: t('مستنية اللاعب', 'Waiting for the player'),
+      accepted: t('اللاعب وافق', 'The player agreed'),
+      guardian_declined: t('اللاعب اعتذر', 'Declined by the player'),
+    }[i.state as string]) ||
   invitationStates[i.state];
 export const invitationTones: Record<Invitation['state'], Tone> = {
   awaiting_club: 'wait',
@@ -301,6 +306,8 @@ const errors: Words = {
   file_too_big: t('حجم الفيديو أكبر من المسموح. اختار جزء أقصر.', 'The video file is too big. Choose a shorter part.'),
   already_submitted: t('الكارت اتبعت قبل كده.', 'The card was already sent.'),
   check_birth_date: t('راجع تاريخ الميلاد.', 'Check the date of birth.'),
+  terms_needed: t('لازم توافق على شروط الاستخدام الأول.', 'Accept the terms of use first.'),
+  terms_changed: t('الشروط اتغيّرت. اقرا الجديدة ووافق عليها.', 'The terms have changed. Read the new ones and accept them.'),
   age_not_accepted: t(
     'ولي الأمر بيضيف اللي أصغر من ١٨ سنة بس. الأكبر بيعمل حسابه بنفسه. راجع تاريخ الميلاد.',
     'A guardian adds only players under 18. Older ones make their own account. Check the date of birth.',
@@ -366,6 +373,14 @@ export const endedBy: Partial<Record<NonNullable<Invitation['ended_by']>, string
   coach: t('المدرب لغى الدعوة.', 'The coach cancelled the invitation.'),
   officer: t('النادي وقّف الدعوة.', 'The club stopped the invitation.'),
   reviewer: t('المراجع لغى الدعوة.', 'The reviewer cancelled the invitation.'),
+};
+
+export const whoEnded: Record<NonNullable<Invitation['ended_by']>, string> = {
+  coach: t('المدرب', 'The coach'),
+  officer: t('إداري النادي', 'The club officer'),
+  reviewer: t('المراجع', 'A reviewer'),
+  guardian: t('ولي الأمر أو اللاعب', 'The guardian or the player'),
+  system: t('الموقع لوحده، لأن موافقة أو تفويض وقف', 'The site itself, because a consent or an authorisation ended'),
 };
 
 /** In place of the name, once the family is out of reach. It must not guess at why. */

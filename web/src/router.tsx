@@ -68,6 +68,13 @@ function SignedIn() {
   if (!me) return <Navigate to={signInFor(pathname + search)} replace />;
   // A player whose account isn't open can only see where it stands, and report a problem.
   if (me.player_account && me.player_account !== 'open' && !['/waiting', '/report', '/reports'].includes(pathname)) return <Navigate to="/waiting" replace />;
+  // New terms come before the rest. The ways out stay open.
+  if (
+    me.terms_needed &&
+    me.player_account !== 'closed' &&
+    !['/accept-terms', '/report', '/reports', '/waiting', '/account', '/second-step', '/passkeys'].includes(pathname)
+  )
+    return <Navigate to={termsFor(pathname + search)} replace />;
   return <Outlet />;
 }
 
@@ -76,6 +83,8 @@ function Reviewers() {
     { pathname } = useLocation();
   return me?.is_reviewer && me.reviewer_step !== 'done' ? <Navigate to={secondStepFor(pathname)} replace /> : <Outlet />;
 }
+
+const termsFor = (path: string) => `/accept-terms?next=${encodeURIComponent(path)}`;
 
 type Id = { id: string };
 /**
@@ -105,6 +114,11 @@ function load<T>(get: (params: Id, url: URL) => Promise<T>, sameEverywhere = fal
       if (error instanceof ApiError && ['guardian_approval_needed', 'account_closed'].includes(error.code)) {
         last = undefined;
         throw redirect('/waiting');
+      }
+      if (error instanceof ApiError && error.code === 'terms_needed') {
+        last = undefined;
+        const { pathname, search } = new URL(url);
+        throw redirect(termsFor(pathname + search));
       }
       const passing = error instanceof Offline || (error instanceof ApiError && error.status >= 500);
       // A page may have loaded a moment before the answer about who is here.
@@ -163,7 +177,8 @@ export const router = createBrowserRouter([
     loader: load(session, true),
     Component: Root,
     // The sign-in page must know if there is a session, not what was true before.
-    shouldRevalidate: ({ nextUrl, defaultShouldRevalidate }) => defaultShouldRevalidate || unasked || ['/login', '/second-step'].includes(nextUrl.pathname),
+    shouldRevalidate: ({ nextUrl, defaultShouldRevalidate }) =>
+      defaultShouldRevalidate || unasked || ['/login', '/second-step', '/accept-terms'].includes(nextUrl.pathname),
     HydrateFallback: () => <div className="loading" />,
     ErrorBoundary: Problem,
     children: [
@@ -184,6 +199,14 @@ export const router = createBrowserRouter([
               return { s, texts: s?.own_yes_needed ? await api.consentTexts() : [] };
             }),
             lazy: page(signUp, 'Waiting'),
+          },
+          {
+            path: 'accept-terms',
+            loader: load(async () => {
+              const [players, accounts] = await Promise.all([api.players(), api.playerAccounts()]);
+              return { players, accounts };
+            }),
+            lazy: page(() => import('./pages/accept-terms'), 'AcceptTerms'),
           },
           { path: 'account', lazy: page(account, 'Account') },
           { path: 'notices', loader: load(api.notices), lazy: page(account, 'Notices') },
@@ -251,7 +274,7 @@ export const router = createBrowserRouter([
             }),
             lazy: page(cards, 'InviteFromCard'),
           },
-          { path: 'cards/:id/report', lazy: page(reports, 'ReportSeenCard') },
+          { path: 'cards/:id/report', loader: load(({ id }) => api.card(id).catch(() => null)), lazy: page(reports, 'ReportSeenCard') },
 
           { path: 'needs', loader: load(api.needs), lazy: page(coach, 'Needs') },
           { path: 'needs/new', lazy: page(coach, 'NewNeed') },
@@ -284,7 +307,17 @@ export const router = createBrowserRouter([
               { path: 'review/approvals', loader: load(api.heldApprovals), lazy: page(review, 'Approvals') },
               { path: 'review/reports', loader: load(api.reportsToReview), lazy: page(review, 'Reports') },
               { path: 'review/invitations', loader: load(api.invitationsToFollow), lazy: page(review, 'FollowInvitations') },
-              { path: 'review/invitations/:id', loader: load(({ id }) => api.followInvitation(id)), lazy: page(review, 'FollowInvitation') },
+              {
+                path: 'review/invitations/:id',
+                loader: load(async ({ id }) => ({
+                  i: await api.followInvitation(id),
+                  mine: await api.invitation(id).then(
+                    () => true,
+                    () => false,
+                  ),
+                })),
+                lazy: page(review, 'FollowInvitation'),
+              },
               { path: 'review/trial', loader: load(api.trial), lazy: page(review, 'Trial') },
               { path: 'people', loader: load(api.people), lazy: page(review, 'People') },
               { path: 'people/new', lazy: page(review, 'NewPerson') },

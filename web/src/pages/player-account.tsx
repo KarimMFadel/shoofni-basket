@@ -71,8 +71,8 @@ export function PlayerAccountPage() {
     const yes = await sure(
       t(`تسحب موافقتك على حساب ${a!.first_name}؟`, `Withdraw your agreement to ${a!.first_name}'s account?`),
       t(
-        'الحساب هيتقفل، والكارت والفيديوهات والدعوات هيتمسحوا نهائي. مفيش رجوع بعد كده.',
-        "The account closes, and the card, the videos and the invitations are deleted for good. This can't be undone.",
+        'الحساب هيتقفل، والكارت والصورة والفيديوهات والدعوات هيتمسحوا نهائي. مفيش رجوع بعد كده.',
+        "The account closes, and the card, the photo, the videos and the invitations are deleted for good. This can't be undone.",
       ),
       t('اسحب وامسح كل حاجة', 'Withdraw and delete everything'),
     );

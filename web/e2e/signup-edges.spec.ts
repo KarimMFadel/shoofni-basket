@@ -106,7 +106,7 @@ test('an agreement runs out, and the guardian agrees again', async ({ browser })
   await expect(player.getByRole('heading', { name: 'حسابك مقفول دلوقتي' })).toBeVisible();
   await look(player, '77-closed-for-now');
   await button(player, 'امسح حسابي').click();
-  await expect(player.getByRole('dialog')).toContainText('وكارتك وفيديوهاتك');
+  await expect(player.getByRole('dialog')).toContainText('وكارتك وصورتك وفيديوهاتك');
   await answer(player, 'رجوع');
   newText('نص السنة الجديدة');
   await guardian.goto('/players');

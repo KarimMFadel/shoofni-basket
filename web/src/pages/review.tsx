@@ -23,7 +23,7 @@ import { t } from '../lang';
 import { askText, say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
-import { Act, Box, CardFacts, Empty, Facts, Field, Form, Go, Line, Phone, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
+import { Act, Box, CardFacts, Empty, Facts, Field, Form, Go, Line, Note, Phone, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import {
   auditWords,
@@ -34,7 +34,7 @@ import {
   governorates,
   invitationState,
   invitationStates,
-  endedBy,
+  whoEnded,
   endReasonText,
   mandateKinds,
   positions,
@@ -374,11 +374,6 @@ export function Queue() {
           <Picture p={x} />
         </Box>
       ))}
-      {!!alone.length && (
-        <h2>
-          {t('فيديوهات لكروت اتراجعت قبل كده:', 'Videos for cards already reviewed:')} {digits(alone.length)}
-        </h2>
-      )}
       {!!adults_to_check.length && (
         <Box title={t(`ناس مستنية تشوف الكروت: ${digits(adults_to_check.length)}`, `Waiting to see the cards: ${digits(adults_to_check.length)}`)}>
           <p className="quiet">
@@ -394,6 +389,11 @@ export function Queue() {
           </div>
         </Box>
       )}
+      {!!alone.length && (
+        <h2>
+          {t('فيديوهات لكروت اتراجعت قبل كده:', 'Videos for cards already reviewed:')} {digits(alone.length)}
+        </h2>
+      )}
       {alone.map((v) => (
         <Box key={v.id} title={t(`${v.first_name}، ${years(v.age)}`, `${v.first_name}, ${years(v.age)}`)}>
           {v.adult && <SaysAdult />}
@@ -404,18 +404,31 @@ export function Queue() {
   );
 }
 
+/** The person who is reported must not learn of it. */
+const times = (n: number) => n > 0 && t(n === 1 ? 'مرة' : n === 2 ? 'مرتين' : `${digits(n)} ${n <= 10 ? 'مرات' : 'مرة'}`, n === 1 ? 'once' : `${n} times`);
+
+const readByAll = t(
+  'السبب هيظهر لأصحاب الشأن، ومنهم المدرب، فما تكتبش إن فيه بلاغ ولا مين بلّغ.',
+  "The people concerned, the coach among them, will see the reason. Don't write that there is a report or who sent it.",
+);
+
 const coming = (i: InvitationToFollow) => !i.over && ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state);
 
 /** Every tryout a coach asks for, so that the site's owner knows who meets whom, where and when. */
 export function FollowInvitations() {
   const all = useLoaderData<InvitationToFollow[]>();
   const groups: [string, InvitationToFollow[]][] = [
-    [t('جاية', 'Coming'), all.filter(coming)],
+    [t('جاية', 'Coming'), all.filter(coming).sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))],
     [t('خلصت أو اتلغت', 'Over or cancelled'), all.filter((i) => !coming(i))],
   ];
   return (
     <Page title={t('دعوات التمارين', 'Tryout invitations')} short={t('الدعوات', 'Invitations')} back="/review" full>
       {!all.length && <Empty title={t('مفيش دعوات لسه', 'No invitations yet')} />}
+      {all.length >= 200 && (
+        <Note title={t('دي آخر ٢٠٠ دعوة حصل فيها جديد بس.', 'These are only the 200 invitations with the latest news.')}>
+          <p>{t('الأقدم تلاقيها في صفحة المدرب أو اللاعب.', "Older ones are on the coach's or the player's page.")}</p>
+        </Note>
+      )}
       {groups.map(
         ([title, list]) =>
           !!list.length && (
@@ -446,7 +459,7 @@ export function FollowInvitations() {
 }
 
 export function FollowInvitation() {
-  const i = useLoaderData<InvitationToFollow>(),
+  const { i, mine } = useLoaderData<{ i: InvitationToFollow; mine: boolean }>(),
     { revalidate } = useRevalidator();
   return (
     <Page
@@ -455,6 +468,13 @@ export function FollowInvitation() {
       back="/review/invitations"
       end={<Tag tone={invitationTones[i.state]}>{invitationState(i)}</Tag>}
     >
+      {mine && (
+        <Note title={t('إنت طرف في الدعوة دي.', 'You are a side of this invitation.')}>
+          <Go to={`/invitations/${i.id}`} look="small">
+            {t('افتحها من مكانك ورد عليها', 'Open it as yours to answer')}
+          </Go>
+        </Note>
+      )}
       <Box>
         <p className="when">{dayAndTime(i.starts_at)}</p>
         {i.over && <p className="quiet">{t('الميعاد ده عدّى.', 'This time has passed.')}</p>}
@@ -467,9 +487,9 @@ export function FollowInvitation() {
             [t('مين يستلم ويسلّم', 'Who meets them and hands them back'), i.handover],
             [t('تكلفة التمرينة', 'Cost'), i.cost_note],
             [t('اتبعتت', 'Sent'), dayAndTime(i.created_at)],
-            [t('التفاصيل اتغيّرت', 'Details changed'), i.revision > 1 && t(`${digits(i.revision - 1)} مرة`, i.revision === 2 ? 'once' : `${i.revision - 1} times`)],
+            [t('التفاصيل اتغيّرت', 'Details changed'), i.revision > 1 && times(i.revision - 1)],
             [i.adult ? t('اللاعب رد', 'The player answered') : t('ولي الأمر رد', 'The guardian answered'), i.answered_at && dayAndTime(i.answered_at)],
-            [t('مين لغاها', 'Cancelled by'), i.state === 'cancelled' && i.ended_by && endedBy[i.ended_by]],
+            [t('مين لغاها', 'Cancelled by'), i.state === 'cancelled' && i.ended_by && whoEnded[i.ended_by]],
             [t('السبب', 'Reason'), i.end_reason && endReasonText(i.end_reason)],
           ]}
         />
@@ -486,7 +506,7 @@ export function FollowInvitation() {
               title: t('تلغي الدعوة دي؟', 'Cancel this invitation?'),
               yes: t('الغي الدعوة', 'Cancel the invitation'),
               bad: true,
-              body: t('المدرب واللاعب وولي أمره والنادي هيوصلهم إنها اتلغت.', 'The coach, the player, the guardian and the club are told that it is cancelled.'),
+              body: readByAll,
               text: { hint: t('السبب', 'Reason'), needed: true },
             });
             if (!reason) return;
@@ -530,10 +550,7 @@ export function Reports() {
       title,
       yes,
       bad: true,
-      body: t(
-        'السبب هيظهر لأصحاب الشأن، فما تكتبش إن فيه بلاغ ولا مين بلّغ.',
-        "The people concerned will see the reason, so don't write that there is a report or who sent it.",
-      ),
+      body: readByAll,
       text: { hint: t('السبب', 'Reason'), needed: true },
     });
     if (!reason) return;
@@ -633,7 +650,7 @@ export function Reports() {
                       act(
                         t('تخفي كارت اللاعب؟', "Hide the player's card?"),
                         t('اخفي الكارت', 'Hide the card'),
-                        t('الكارت اتخفى عن المدربين.', 'The card is hidden from coaches.'),
+                        t('الكارت اتخفى ومحدش شايفه.', 'The card is hidden from everyone.'),
                         (reason) => api.hidePlayer(player_id, reason),
                       )
                     }
@@ -756,6 +773,12 @@ export function NewPerson() {
   );
 }
 
+/** A family may refuse marketing alone, and the card stays. They ask by a report. */
+const marketing = {
+  stop: t('سجّل إنهم مش عايزين تسويق', 'Record that they want no marketing'),
+  allow: t('مش عايزين تسويق. رجّعه', 'They want no marketing. Take it back'),
+};
+
 export function PersonPage() {
   const { person: p, clubs } = useLoaderData<{ person: PersonDetails; clubs: Club[] }>();
   const { revalidate } = useRevalidator(),
@@ -804,6 +827,16 @@ export function PersonPage() {
                 ? t('كبير ومستني موافقتك عشان يشوف كروت اللاعيبة.', "An adult, waiting for your yes to see players' cards.")
                 : t('ممنوع يشوف كروت اللاعيبة.', "Shut out of players' cards.")}
           </p>
+          {p.mandates?.some((m) => m.kind === 'coach') && (
+            <p>
+              <b>
+                {t(
+                  'بس ده مدرب: لسه بيشوف اللاعيبة المناسبين لاحتياجاته وبيقدر يدعيهم. لو فيه قلق منه، اسحب التفويض أو وقّف الحساب.',
+                  'But this is a coach: they still see the players who fit their needs, and can invite them. If you are worried, withdraw the authorisation or suspend the account.',
+                )}
+              </b>
+            </p>
+          )}
           {p.cards !== 'open' && (
             <Act
               does={async () => {
@@ -860,6 +893,13 @@ export function PersonPage() {
               <Go to={`/history/${c.id}`} look="small">
                 {t('السجل', 'History')}
               </Go>
+              <Act
+                look="text"
+                aria-label={`${c.first_name}: ${c.no_marketing ? marketing.allow : marketing.stop}`}
+                does={() => then(api.setMarketing(c.id, c.no_marketing))}
+              >
+                {c.no_marketing ? marketing.allow : marketing.stop}
+              </Act>
             </div>
           ))}
         </Box>
@@ -981,6 +1021,8 @@ function AgeOf({ person: p, done }: { person: PersonDetails; done: () => Promise
     [note, setNote] = useState(''),
     [tried, setTried] = useState(false);
   const back = what === 'guardian',
+    /** The guardian's part ends with this correction. */
+    grows = !back && !p.adult_player && !!birth && ageOn(birth) >= adult_age,
     age = birth ? ageOn(birth) : -1;
   const wrong = {
     birth:
@@ -1025,6 +1067,18 @@ function AgeOf({ person: p, done }: { person: PersonDetails; done: () => Promise
         does={async () => {
           setTried(true);
           if (wrong.birth || wrong.note) return showFirstProblem();
+          if (
+            grows &&
+            !(await sure(
+              t(`${p.name} ${years(age)}؟`, `Is ${p.name} ${years(age)}?`),
+              t(
+                'التاريخ ده معناه إنه ١٨ سنة أو أكتر: موافقة ولي الأمر بتخلص، والكارت بيختفي، والدعوات بتتلغي، لحد ما يوافق هو بنفسه.',
+                "This date makes them 18 or older: the guardian's agreement ends, the card is hidden and the invitations are cancelled until the player agrees for themselves.",
+              ),
+              t('أيوه، التاريخ صح', 'Yes, the date is right'),
+            ))
+          )
+            return;
           await (back ? api.needsGuardian : api.correctBirthDate)(p.id, birth, note.trim());
           say(back ? t('الحساب مستني ولي أمر دلوقتي.', 'The account now waits for a guardian.') : t('تاريخ الميلاد اتصلّح.', 'The date of birth is corrected.'));
           choose(undefined);

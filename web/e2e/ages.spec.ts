@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { answer, coach2, comeBack, forgetCodes, guardian1, look, officer, reviewerIn, signIn, sql } from './helpers';
+import { answer, coach2, comeBack, forgetCodes, guardian1, guardian2, look, officer, reviewerIn, signIn, sql } from './helpers';
 
 // Players of 18 and over, who answer for themselves, and the birthday between the two. Egypt has no 019 numbers.
 test.beforeEach(forgetCodes);
@@ -132,7 +132,7 @@ test('a coach invites an adult without a handover, and they answer themselves', 
   await button(adult, 'موافق أروح').click();
   await expect(adult.getByRole('dialog')).not.toContainText('يستلم');
   await answer(adult, 'أيوه، موافق');
-  await expect(adult.getByText('مؤكدة')).toBeVisible();
+  await expect(adult.getByText('اللاعب وافق')).toBeVisible();
   await club.reload();
   await expect(link(club, /كلّم اللاعب/)).toHaveAttribute('href', 'tel:+201900000201');
   await link(adult, /احظر المدرب/).click();
@@ -218,6 +218,8 @@ test('a photo is made smaller, waits for the reviewer and then shows, and clubs 
     return c.toDataURL('image/png').split(',')[1]!;
   });
   await link(adult, 'كارتي').first().click();
+  await expect(adult.getByRole('heading', { name: 'الصورة' })).toBeVisible();
+  await expect(adult).toHaveURL(/players\/[\w-]+$/);
   const choose = adult.locator('input[type=file]');
   await choose.setInputFiles({ name: 'note.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
   await expect(adult.getByText('الصورة دي مش نوع نقدر نفتحه')).toBeVisible();
@@ -285,6 +287,58 @@ test('the reviewer lets an adult see the cards, and shuts them out', async () =>
   await expect(checking.getByText('بيشوف كروت اللاعيبة التانيين')).toBeVisible();
   await button(checking, 'امنعه من الكروت').click();
   await expect(checking.getByText('ممنوع يشوف كروت اللاعيبة')).toBeVisible();
+});
+
+test('no photo leaves before the first yes, and a child is warned about the current club', async ({ browser }) => {
+  const guardian = await signIn(browser, guardian2);
+  await guardian.goto('/players/new');
+  await guardian.getByLabel('الاسم الأول').fill('زين');
+  await guardian.getByLabel('تاريخ الميلاد').fill(born(9));
+  await guardian.getByLabel('بنين').check();
+  await guardian
+    .getByRole('group', { name: 'المركز الأساسي' })
+    .getByLabel(/ارتكاز$/)
+    .check();
+  await guardian.getByLabel('مش عارف الطول').check();
+  await guardian.getByLabel('لعب فين وفي أنهي مواسم').fill('أول مرة');
+  await guardian.getByLabel('حر').check();
+  await guardian.getByLabel('المحافظة').selectOption('الجيزة');
+  await button(guardian, 'ضيف نادي').click();
+  await guardian.getByLabel('اسم النادي').fill('نادي تجريبي');
+  await guardian.getByLabel('من سنة').fill('2025');
+  await guardian.getByLabel('لسه في النادي ده').check();
+  await expect(guardian.getByText('ناديك الحالي هيظهر لكل اللي عندهم حساب')).toBeVisible();
+  await button(guardian, 'احفظ الكارت').click();
+  await link(guardian, 'ضيف صورة').click();
+  await expect(guardian).toHaveURL(/consent\/show_profile/);
+});
+
+test('a coach can doubt the age from the card that everyone opens, and being shut out does not stop a coach', async () => {
+  const [card] = (await (await coaching.request.get('/v1/cards?min_age=18')).json()).cards as { id: string }[];
+  await coaching.goto(`/cards/${card!.id}/report`);
+  await expect(coaching.getByLabel('شكله أصغر من ١٨ سنة')).toBeVisible();
+  await expect(link(coaching, 'كلّم ١٢٢')).toBeVisible();
+  const me = (await (await coaching.request.get('/v1/me')).json()) as { id: string };
+  await checking.goto(`/people/${me.id}`);
+  await expect(checking.getByText('بس ده مدرب')).toBeVisible();
+});
+
+test('new terms come before the rest, and the ways out stay open', async ({ browser }) => {
+  const guardian = await signIn(browser, guardian2);
+  sql(`DELETE FROM terms_accepted WHERE user_id = (SELECT id FROM users WHERE phone = '+2${guardian2}')`);
+  await guardian.goto('/invitations');
+  await expect(guardian.getByRole('heading', { name: 'اقرا الشروط ووافق عشان تكمّل' })).toBeVisible();
+  await expect(guardian.getByText('في التسويق للموقع')).toBeVisible();
+  await expect(guardian.getByLabel('قريت شروط الاستخدام')).not.toBeChecked();
+  await look(guardian, '100-accept-terms');
+  await button(guardian, 'امسح كارت زين').click();
+  await answer(guardian, 'امسح');
+  await expect(button(guardian, 'امسح كارت زين')).toHaveCount(0);
+  await button(guardian, 'موافق، كمّل').click();
+  await expect(guardian.getByText('علّم إنك قريت وموافق الأول')).toBeVisible();
+  await guardian.getByLabel('قريت شروط الاستخدام').check();
+  await button(guardian, 'موافق، كمّل').click();
+  await expect(guardian).toHaveURL('/invitations');
 });
 
 test('an older date after a younger one waits for the reviewer', async ({ browser }) => {
