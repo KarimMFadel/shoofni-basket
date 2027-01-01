@@ -363,6 +363,7 @@ main {
 }
 .auth {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.375rem;
   max-width: 32.5rem;
   margin-inline: auto;
@@ -1357,7 +1358,7 @@ progress::-moz-progress-bar {
   padding: 0;
   background: none;
 }
-.front .brand {
+:is(.front, .narrow) .brand {
   font-size: 1.3125rem;
 }
 .front .links-in {
@@ -1577,10 +1578,10 @@ footer .in {
   .samples {
     grid-template-columns: minmax(0, 1fr);
   }
-  .front .top .btn {
+  :is(.front, .narrow) .top .btn {
     padding-inline: 0.75rem;
   }
-  .front .top .brand bdi {
+  :is(.front, .narrow) .top .brand bdi {
     display: none;
   }
   .dock .pair {
@@ -2111,4 +2112,20 @@ dialog::backdrop {
   .loading {
     animation: none;
   }
+}
+
+/* A page for one thing, with less room for the name at the top. */
+.narrow .auth {
+  padding-block-start: var(--space-3);
+}
+
+/* The link a player sends to their guardian. Long, and never to be read out. */
+.link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--quiet);
+  font-size: var(--text-s);
+  -webkit-user-select: all;
+  user-select: all;
 }

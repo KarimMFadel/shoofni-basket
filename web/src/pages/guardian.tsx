@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLoaderData, useNavigate, useParams, useRevalidator, useSearchParams } from 'react-router';
+import { Navigate, useLoaderData, useNavigate, useParams, useRevalidator, useSearchParams } from 'react-router';
 import {
   api,
   ApiError,
@@ -12,7 +12,9 @@ import {
   type ConsentKind,
   type ConsentText,
   type Invitation,
+  type MySignUp,
   type Player,
+  type PlayerAccount,
   type PlayerInput,
   type Video,
 } from '../api';
@@ -24,6 +26,7 @@ import { useDraft } from '../ui/draft';
 import { CourtPick, Face } from '../ui/art';
 import { Icon, type IconName } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
+import { accountNote, AccountTag } from './player-account';
 import { Act, Box, CardFacts, Check, Empty, Field, Form, Go, Note, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import {
@@ -47,7 +50,58 @@ const facts = (p: Player) => [years(ageOn(p.birth_date)), p.height_cm ? height(p
 const Status = ({ of }: { of: Player }) => <Tag tone={playerTones[of.status]}>{playerStatuses[of.status]}</Tag>;
 
 export function Players() {
-  const { players, invitations } = useLoaderData<{ players: Player[]; invitations: Invitation[] }>();
+  const { players, invitations, accounts } = useLoaderData<{ players: Player[]; invitations: Invitation[]; accounts: PlayerAccount[] }>();
+  const mine = !!useSession().me!.player_account,
+    [query] = useSearchParams();
+  // A player has one card, so there is no list to show.
+  if (mine && players[0]) return <Navigate to={`/players/${players[0].id}`} replace />;
+  if (mine)
+    return (
+      <Page title={t('كارتي', 'My card')}>
+        <Empty title={t('حسابك اتفتح. اعمل كارتك', 'Your account is open. Make your card')}>
+          <p>
+            {t(
+              'مركزك وطولك ولعبت فين. هتاخد حوالي ٣ دقايق. وبعدها ولي أمرك يقرر يتعرض على المدربين ولا لأ.',
+              'Your position, height and where you played. It takes about 3 minutes. Then your guardian decides if coaches may see it.',
+            )}
+          </p>
+          <Go to="/players/new" look="main">
+            {t('اعمل كارتي', 'Make my card')}
+          </Go>
+        </Empty>
+      </Page>
+    );
+  // Those with a card that is fine are reached from the card.
+  const beside = accounts.filter((a) => !a.player_id || a.state !== 'open');
+  const theirs = beside.map((a) => (
+    <Box key={a.id} title={a.first_name} end={<AccountTag of={a} />}>
+      <p>{accountNote(a)}</p>
+      <Go to={`/players/accounts/${a.id}`} look="small">
+        {t('شوف الحساب', 'See the account')}
+        <span className="sr">
+          {' '}
+          {t('بتاع', 'of')} {a.first_name}
+        </span>
+      </Go>
+    </Box>
+  ));
+  const thanks = query.has('agreed') && !!accounts.length && (
+    <Note icon="ok" title={t('وصلتنا موافقتك، شكرًا.', 'We have your agreement, thank you.')}>
+      <p>
+        {t(
+          'ده حسابك إنت. ادخل عليه في أي وقت برقمك، وتقدر تسحب موافقتك من هنا.',
+          'This is your own account. Sign in at any time with your number. You can withdraw your agreement here.',
+        )}
+      </p>
+    </Note>
+  );
+  if (!players.length && accounts.length)
+    return (
+      <Page title={t('لاعيبتي', 'My players')}>
+        {thanks}
+        {theirs}
+      </Page>
+    );
   if (!players.length)
     return (
       <Page title={t('لاعيبتي', 'My players')}>
@@ -78,6 +132,8 @@ export function Players() {
         </Go>
       }
     >
+      {thanks}
+      {!!theirs.length && <div className="g2">{theirs}</div>}
       <div className="g2">
         {players.map((p) => {
           const own = invitations.filter((i) => i.player?.id === p.id && live(i));
@@ -117,15 +173,18 @@ export function Players() {
   );
 }
 
-/** One player, for the guardian: what is done, what is left, and the clips. */
+/** One player, for the family: what is done, what is left, and the clips. Consents are the guardian's. */
 export function PlayerPage() {
-  const p = useLoaderData<Player>(),
-    { meta } = useSession();
+  const { player: p, account } = useLoaderData<{ player: Player; account?: PlayerAccount }>(),
+    { meta, me } = useSession();
+  const mine = !!me!.player_account;
   const { revalidate } = useRevalidator(),
     navigate = useNavigate();
   const here = `/players/${p.id}`,
     videos = p.videos ?? [];
-  const agreed = !!consentOf(p, 'show_profile');
+  const agreed = !!consentOf(p, 'show_profile'),
+    /** The yes to the account itself is enough to keep clips. */
+    mayAdd = agreed || p.own_account;
   const left = roomLeft(p, meta),
     limit = meta.max_player_seconds * 1000;
   const room = videos.filter(counts).length < meta.max_clips && left >= 1000;
@@ -159,10 +218,11 @@ export function PlayerPage() {
 
   return (
     <Page
-      title={t(`كارت ${p.first_name}`, `${p.first_name}'s card`)}
-      back="/players"
+      title={mine ? t('كارتي', 'My card') : t(`كارت ${p.first_name}`, `${p.first_name}'s card`)}
+      back={mine ? undefined : '/players'}
       bottom={
         (p.status === 'draft' || p.status === 'rejected') &&
+        (agreed || !mine) &&
         (agreed ? (
           <Act
             look="main wide"
@@ -181,7 +241,7 @@ export function PlayerPage() {
       }
       side={
         <>
-          <Box title={t('موافقتك', 'Your consent')}>
+          <Box title={mine ? t('موافقة ولي أمرك', "Your guardian's consent") : t('موافقتك', 'Your consent')}>
             {(Object.keys(consentTitles) as ConsentKind[]).map((kind) => {
               const yes = consentOf(p, kind);
               return (
@@ -189,10 +249,16 @@ export function PlayerPage() {
                   <div className="grow">
                     <p>{consentTitles[kind]}</p>
                     <p className="quiet">
-                      {yes ? t(`موافق لحد ${shortDate(yes.expires_at)}`, `You agreed until ${shortDate(yes.expires_at)}`) : t('لسه ما وافقتش', "You haven't agreed")}
+                      {yes
+                        ? mine
+                          ? t(`موافق لحد ${shortDate(yes.expires_at)}`, `Agreed until ${shortDate(yes.expires_at)}`)
+                          : t(`موافق لحد ${shortDate(yes.expires_at)}`, `You agreed until ${shortDate(yes.expires_at)}`)
+                        : mine
+                          ? t('لسه ما وافقش', "They haven't agreed yet")
+                          : t('لسه ما وافقتش', "You haven't agreed")}
                     </p>
                   </div>
-                  {yes ? (
+                  {mine ? null : yes ? (
                     <Act look="text bad" does={() => withdraw(kind)}>
                       {t('اسحب', 'Withdraw')}
                     </Act>
@@ -204,24 +270,35 @@ export function PlayerPage() {
                 </div>
               );
             })}
+            {account && <Go to={`/players/accounts/${account.id}`}>{t(`حساب ${p.first_name} وموافقتك عليه`, `${p.first_name}'s account and your agreement to it`)}</Go>}
           </Box>
 
-          <Act
-            look="text bad"
-            does={async () => {
-              const yes = await sure(
-                t(`تمسح كارت ${p.first_name}؟`, `Delete ${p.first_name}'s card?`),
-                t('الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', "The card, the videos and the invitations are deleted for good. This can't be undone."),
-                t('امسح الكارت', 'Delete the card'),
-              );
-              if (!yes) return;
-              await api.deletePlayer(p.id);
-              await Promise.all(videos.map((v) => uploads.cancel(v.id)));
-              await navigate('/players', { replace: true });
-            }}
-          >
-            {t(`امسح كارت ${p.first_name}`, `Delete ${p.first_name}'s card`)}
-          </Act>
+          {!mine && (
+            <Act
+              look="text bad"
+              does={async () => {
+                const yes = await sure(
+                  t(`تمسح كارت ${p.first_name}؟`, `Delete ${p.first_name}'s card?`),
+                  p.own_account
+                    ? t(
+                        'الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومعاهم حساب اللاعب نفسه، ومش هيقدر يدخل عليه تاني. مفيش رجوع بعد كده.',
+                        "The card, the videos and the invitations are deleted for good, and so is the player's own account: they can't sign in to it any more. This can't be undone.",
+                      )
+                    : t(
+                        'الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.',
+                        "The card, the videos and the invitations are deleted for good. This can't be undone.",
+                      ),
+                  p.own_account ? t('امسح الكارت والحساب', 'Delete the card and the account') : t('امسح الكارت', 'Delete the card'),
+                );
+                if (!yes) return;
+                await api.deletePlayer(p.id);
+                await Promise.all(videos.map((v) => uploads.cancel(v.id)));
+                await navigate('/players', { replace: true });
+              }}
+            >
+              {t(`امسح كارت ${p.first_name}`, `Delete ${p.first_name}'s card`)}
+            </Act>
+          )}
         </>
       }
     >
@@ -246,10 +323,18 @@ export function PlayerPage() {
           }
         >
           <p className="quiet">
-            {t(
-              'المدربين مش شايفين الكارت لسه. راجعه وابعته، والمراجع هيشوفه الأول.',
-              "Coaches can't see the card yet. Check it and send it. The reviewer looks at it first.",
-            )}
+            {mine && !agreed
+              ? t(
+                  'المدربين مش شايفين الكارت لسه. ولي أمرك يدخل على حسابه ويوافق على عرضه، وبعدها الكارت يتبعت للمراجعة.',
+                  "Coaches can't see the card yet. Your guardian signs in and agrees to showing it, and then it can be sent for review.",
+                )
+              : t(
+                  'المدربين مش شايفين الكارت لسه. راجعه وابعته، والمراجع هيشوفه الأول.',
+                  "Coaches can't see the card yet. Check it and send it. The reviewer looks at it first.",
+                )}
+            {!mine &&
+              p.own_account &&
+              t(' وقبل أول مرة يتعرض فيها، حد مننا هيكلّمك على رقمك.', ' Before it is shown for the first time, one of us calls you on your number.')}
           </p>
           <ul className="sure tips">
             {(
@@ -257,9 +342,13 @@ export function PlayerPage() {
                 p.status === 'rejected' ? ['warn', t('عدّل اللي المراجع كتبه', 'Fix what the reviewer wrote')] : ['ok', t('الكارت كامل', 'The card is complete')],
                 [
                   agreed ? 'ok' : 'clock',
-                  agreed
-                    ? t('وافقت على عرض الكارت والفيديو', 'You agreed to showing the card and video')
-                    : t('اقرا الموافقة على عرض الكارت والفيديو', 'Read the consent to showing the card and video'),
+                  mine
+                    ? agreed
+                      ? t('ولي أمرك وافق على عرض الكارت والفيديو', 'Your guardian agreed to showing the card and video')
+                      : t('ولي أمرك يوافق على عرض الكارت والفيديو', 'Your guardian agrees to showing the card and video')
+                    : agreed
+                      ? t('وافقت على عرض الكارت والفيديو', 'You agreed to showing the card and video')
+                      : t('اقرا الموافقة على عرض الكارت والفيديو', 'Read the consent to showing the card and video'),
                 ],
                 videos.some(playable) ? ['ok', t('فيه فيديو', 'It has a video')] : ['plus', t('ضيف فيديو لو عندك (اختياري)', 'Add a video if you have one (optional)')],
                 ['clock', t('ابعت الكارت للمراجعة', 'Send the card for review')],
@@ -288,7 +377,7 @@ export function PlayerPage() {
         )}
         <Clips of={videos} />
         {room && (
-          <Go to={agreed ? `${here}/clip` : `${here}/consent/show_profile?then=clip`}>
+          <Go to={mayAdd ? `${here}/clip` : `${here}/consent/show_profile?then=clip`}>
             <Icon name="plus" />
             {t('ضيف فيديو', 'Add video')}
           </Go>
@@ -420,18 +509,24 @@ export function ConsentPage() {
 
 const girlRegistrations = { ...registrations, free: t('حرة', registrations.free), registered: t('مقيّدة', registrations.registered) };
 
-export const NewPlayer = () => <PlayerForm />;
+export function NewPlayer() {
+  const account = useLoaderData<MySignUp | null>();
+  return <PlayerForm birth={account?.birth_date} />;
+}
 export function EditPlayer() {
   const player = useLoaderData<Player>();
   return <PlayerForm key={player.id} old={player} />;
 }
 
-function PlayerForm({ old }: { old?: Player }) {
+/** `birth` is the date the guardian agreed to, which a player can't change. */
+function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
   const navigate = useNavigate(),
-    today = new Date();
+    today = new Date(),
+    me = useSession().me!,
+    mine = !!me.player_account;
   const draft = useDraft(old ? `card:${old.id}` : 'card', {
-    first_name: old?.first_name ?? '',
-    birth_date: old?.birth_date ?? '',
+    first_name: old?.first_name ?? (mine ? me.name : ''),
+    birth_date: old?.birth_date ?? birth ?? '',
     category: old?.category,
     position: old?.position,
     second_position: old?.second_position,
@@ -518,7 +613,12 @@ function PlayerForm({ old }: { old?: Player }) {
 
   const { [f.position ?? 'none']: _, ...others } = positions as Record<string, string>;
   return (
-    <Page title={old ? t('تعديل الكارت', 'Edit the card') : t('كارت لاعب جديد', 'New player card')} back={old ? `/players/${old.id}` : '/players'} full docked>
+    <Page
+      title={old ? t('تعديل الكارت', 'Edit the card') : mine ? t('اعمل كارتك', 'Make your card') : t('كارت لاعب جديد', 'New player card')}
+      back={old ? `/players/${old.id}` : '/players'}
+      full
+      docked
+    >
       {draft.note}
       {changed && (
         <Note tone="bad" title={t('الكارت اتعدّل من مكان تاني وإنت بتكتب.', 'The card was changed somewhere else while you were writing.')}>
@@ -558,7 +658,12 @@ function PlayerForm({ old }: { old?: Player }) {
                     type="date"
                     min={`${today.getFullYear() - 18}-01-01`}
                     max={wireDate(today)}
-                    hint={t('المدرب بيشوف السن بس', 'Coaches see only the age')}
+                    hint={
+                      mine
+                        ? t('ولي أمرك وافق عليه، وهو بس اللي يقدر يغيّره', 'Your guardian agreed to it, and only they can change it')
+                        : t('المدرب بيشوف السن بس', 'Coaches see only the age')
+                    }
+                    readOnly={mine}
                     error={shown.birth_date}
                     {...at('birth_date')}
                   />

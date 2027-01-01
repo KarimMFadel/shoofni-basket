@@ -6,6 +6,7 @@
 import { ApiError } from './api';
 import { eraseDrafts } from './drafts';
 import { uploads } from './uploads';
+import { noteWaiting } from './waiting';
 
 async function forget(to: string) {
   eraseDrafts();
@@ -22,6 +23,7 @@ export async function leave(work: () => Promise<unknown>, more = false) {
   let unsure = false;
   try {
     await work();
+    noteWaiting(false); // Leaving on purpose needs no explanation.
   } catch (error) {
     if (!(error instanceof ApiError && error.code === 'signed_out')) throw error;
     unsure = more;

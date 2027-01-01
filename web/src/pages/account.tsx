@@ -9,9 +9,10 @@ import { leave } from '../leave';
 import { say, sure } from '../ui/ask';
 import { Icon, type IconName } from '../ui/icon';
 import { Brand, Open, Page, useSession } from '../ui/page';
-import { Act, Box, Empty, Facts, Field, Form, Line, Note, Phone, Pick, Submit, Tag } from '../ui/parts';
+import { Act, Box, Empty, Facts, Field, Form, Go, Line, Note, Phone, Pick, Submit, Tag } from '../ui/parts';
 import { errorText, mandateKinds, modes, notices } from '../words';
 import { siteName } from '../name';
+import { CodeField, RequestClosed } from './signup';
 
 const nothingSent = { phone: '', sentTo: undefined as string | undefined, request: '', devCode: undefined as string | undefined, at: 0 };
 
@@ -66,6 +67,7 @@ export function Login() {
       <div className="in">
         <div className="auth">
           <Brand />
+          <RequestClosed />
           {query.has('unsure') && (
             <Note>
               <p>
@@ -112,24 +114,7 @@ export function Login() {
               <Form key="code" does={enter}>
                 {(busy) => (
                   <>
-                    {devCode && (
-                      <Note icon="lock">
-                        <p>
-                          {t('نسخة تطوير، الكود:', 'Development version, the code is:')} {digits(devCode)}
-                        </p>
-                      </Note>
-                    )}
-                    <Field
-                      label={t('الكود', 'Code')}
-                      autoFocus
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      dir="ltr"
-                      className="input code"
-                      maxLength={6}
-                      value={code}
-                      onChange={(v) => setCode(v.replace(/\D/g, ''))}
-                    />
+                    <CodeField value={code} onChange={setCode} dev={devCode} />
                     <Submit busy={busy} disabled={code.length !== 6}>
                       {t('ادخل', 'Sign in')}
                     </Submit>
@@ -148,8 +133,12 @@ export function Login() {
               </Form>
             )}
           </div>
+          <Go to="/signup">{t('لاعب ومعندكش حساب؟ افتح واحد', 'A player without an account? Open one')}</Go>
           <p className="quiet center">
-            {t('الحسابات بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.', 'Accounts are by invitation only for now. No account? Contact whoever invited you.')}
+            {t(
+              'حسابات أولياء الأمور والمدربين بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.',
+              'Accounts for guardians and coaches are by invitation only for now. No account? Contact whoever invited you.',
+            )}
           </p>
         </div>
       </div>
@@ -180,25 +169,30 @@ export function Account() {
               does={async () => {
                 const yes = await sure(
                   t('تمسح حسابك؟', 'Delete your account?'),
-                  !works
+                  me.player_account
                     ? t(
-                        'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
-                        "We'll delete your account, the players' cards and their videos, and cancel their invitations. This can't be undone.",
+                        'هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وولي أمرك هيعرف. مفيش رجوع بعد كده.',
+                        "We'll delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone.",
                       )
-                    : coach
+                    : !works
                       ? t(
-                          'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                          "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards of yours are deleted too. This can't be undone.",
+                          'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم وحساباتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
+                          "We'll delete your account, the players' cards, videos and accounts, and cancel their invitations. This can't be undone.",
                         )
-                      : me.mandates?.some((m) => m.kind === 'officer')
+                      : coach
                         ? t(
-                            'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                            "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards of yours are deleted too. This can't be undone.",
+                            'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                            "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards of yours are deleted too. This can't be undone.",
                           )
-                        : t(
-                            'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                            "We'll delete your account, and you can't do your work here any more. Any player cards of yours are deleted too. This can't be undone.",
-                          ),
+                        : me.mandates?.some((m) => m.kind === 'officer')
+                          ? t(
+                              'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                              "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards of yours are deleted too. This can't be undone.",
+                            )
+                          : t(
+                              'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                              "We'll delete your account, and you can't do your work here any more. Any player cards of yours are deleted too. This can't be undone.",
+                            ),
                   t('امسح كل حاجة', 'Delete everything'),
                 );
                 if (yes) await leave(api.deleteMe, true);
@@ -288,15 +282,19 @@ export function Notices() {
                 isNew={!n.read}
                 title={notices[n.kind] ?? t('فيه جديد في حسابك', 'There is something new in your account')}
                 to={
-                  n.kind === 'report_opened'
-                    ? '/review/reports'
-                    : n.kind === 'report_closed'
-                      ? '/reports'
-                      : n.need_id
-                        ? `/needs/${n.need_id}`
-                        : n.invitation_id
-                          ? `/invitations/${n.invitation_id}`
-                          : (n.player_id && `/players/${n.player_id}`) || undefined
+                  n.kind === 'approval_held'
+                    ? '/review/approvals'
+                    : ['account_opened', 'account_held'].includes(n.kind)
+                      ? '/players'
+                      : n.kind === 'report_opened'
+                        ? '/review/reports'
+                        : n.kind === 'report_closed'
+                          ? '/reports'
+                          : n.need_id
+                            ? `/needs/${n.need_id}`
+                            : n.invitation_id
+                              ? `/invitations/${n.invitation_id}`
+                              : (n.player_id && `/players/${n.player_id}`) || undefined
                 }
               >
                 {dayAndTime(n.created_at)}

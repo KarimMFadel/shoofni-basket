@@ -10,6 +10,7 @@ import { siteName } from '../name';
 import { Icon, type IconName } from '../ui/icon';
 import { Brand, Open, sectionsOf, useSession } from '../ui/page';
 import { Facts, Go, Tag, Way } from '../ui/parts';
+import { RequestClosed } from './signup';
 
 const steps: [IconName, string, string][] = [
   ['id', t('الكارت والفيديو', 'Card and video'), t('المركز والطول والسن، وفيديو لحد دقيقتين.', 'Position, height and age, and up to two minutes of video.')],
@@ -82,7 +83,7 @@ export function Home() {
         <footer>
           <div className="in">
             <Brand />
-            <p className="quiet">{t('الحسابات بالدعوة بس دلوقتي.', 'Accounts are by invitation only for now.')}</p>
+            <p className="quiet">{t('إحنا لسه في فترة تجربة.', 'We are still in a pilot.')}</p>
           </div>
         </footer>
       }
@@ -93,6 +94,7 @@ export function Home() {
             <img src={night ? heroDark : heroLight} alt="" />
           </div>
           <div className="words">
+            <RequestClosed />
             <span className="pill">{t('سلة للناشئين تحت ١٨ سنة في مصر', 'Basketball for under-18s in Egypt')}</span>
             <h1>
               {t('لاقي فرصة لابنك أو بنتك', 'Find your child a chance')} <em>{t('في نادي سلة', 'at a basketball club')}</em>
@@ -104,14 +106,18 @@ export function Home() {
               )}
             </p>
             <div className="cta">
-              <Go to="/login?next=/players/new" look="main">
-                {t('أنا ولي أمر: اعمل كارت لاعب', "I'm a parent: make a card")}
+              <Go to="/signup" look="main">
+                {t('أنا لاعب: افتح حساب', "I'm a player: open an account")}
                 <Icon name="go" />
               </Go>
+              <Go to="/login?next=/players/new">{t('أنا ولي أمر: اعمل كارت لاعب', "I'm a parent: make a card")}</Go>
               <Go to="/login?next=/needs/new">{t('أنا مدرب: اكتب احتياجك', "I'm a coach: post a need")}</Go>
             </div>
             <p className="small invited">
-              {t('التجربة بالدعوة بس دلوقتي. معاك دعوة؟ ادخل برقم موبايلك.', 'This pilot is by invitation only for now. Invited? Sign in with your mobile number.')}
+              {t(
+                'حساب اللاعب بيفتح بعد موافقة ولي أمره. أولياء الأمور والمدربين بالدعوة بس دلوقتي.',
+                "A player's account opens after their guardian agrees. Guardians and coaches join by invitation only for now.",
+              )}
             </p>
             <ul className="sure">
               <li>

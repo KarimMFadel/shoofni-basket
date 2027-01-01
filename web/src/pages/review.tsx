@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Link, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router';
+import { Link, useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import {
   api,
   ApiError,
   consentOf,
   type AuditEntry,
   type Club,
+  type HeldApproval,
   type MandateInput,
   type NeedNumbers,
   type Person,
-  type Player,
+  type PersonDetails,
+  type PlayerToReview,
   type Report,
   type VideoToReview,
 } from '../api';
@@ -17,7 +19,7 @@ import { addMonths, ageOn, comma, digits, dayAndTime, height, phoneToWire, remai
 import { t } from '../lang';
 import { askText, say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
-import { NotFound, Page, useSession } from '../ui/page';
+import { Page, useSession } from '../ui/page';
 import { Act, Box, CardFacts, Empty, Facts, Field, Form, Go, Line, Phone, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import {
@@ -33,6 +35,11 @@ import {
   reportAbout,
   reportOutcomes,
   reportReasons,
+  heldReasons,
+  playerStatuses,
+  playerTones,
+  relations,
+  invitationTones,
   type Words,
 } from '../words';
 
@@ -82,9 +89,116 @@ const Clip = ({ v, of }: { v: VideoToReview; of: string }) => (
   </>
 );
 
+/** The person to call. */
+const Guardian = ({ name, phone, relation, checked }: { name: string; phone: string; relation?: keyof typeof relations; checked: boolean }) => (
+  <>
+    <Facts
+      of={[
+        [t('الاسم', 'Name'), name],
+        [t('الصلة', 'Relation'), relation && relations[relation]],
+        [t('المكالمة', 'The call'), checked ? <Tag tone="good">{t('اتسجّلت', 'Recorded')}</Tag> : <Tag tone="wait">{t('لسه', 'Not yet')}</Tag>],
+      ]}
+    />
+    <a className="btn" href={`tel:${phone}`}>
+      <Icon name="tel" />
+      {t('كلّم', 'Call')} <Phone>{digits(phone)}</Phone>
+    </a>
+  </>
+);
+
+/** Recorded under the reviewer's name, so it says what the yes means. */
+const called = async (guardian: string, player: string, yes: string) =>
+  (await askText({
+    title: t(`كلّمت ${guardian} بنفسك؟`, `Did you call ${guardian} yourself?`),
+    body: t(
+      `أكّد بس لو كلّمت الرقم ده، واللي رد قال إنه ولي أمر ${player} وإنه هو اللي وافق. ده بيتسجل باسمك.`,
+      `Confirm only if you called this number, and whoever answered said they are ${player}'s guardian and that they agreed themselves. This is recorded under your name.`,
+    ),
+    yes,
+  })) !== null;
+
+/** Approvals that need a call before the account opens. */
+export function Approvals() {
+  const list = useLoaderData<HeldApproval[]>(),
+    { revalidate } = useRevalidator();
+  const then = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+    } finally {
+      await revalidate();
+    }
+  };
+  return (
+    <Page title={t('حسابات مستنية مكالمة', 'Accounts waiting for a call')} short={t('مستنيين مكالمة', 'Waiting for a call')} back="/review">
+      <p className="quiet">
+        {t('ولي الأمر وافق، بس فيه سبب نتأكد منه قبل ما حساب اللاعب يفتح.', "The guardian agreed, but there is a reason to check before the player's account opens.")}
+      </p>
+      {!list.length && <Empty title={t('مفيش حاجة مستنية', 'Nothing is waiting')} />}
+      {list.map((a) => (
+        <Box key={a.id} title={t(`${a.first_name}، ${years(a.age)}`, `${a.first_name}, ${years(a.age)}`)}>
+          <ul className="sure tips">
+            {a.reasons?.map((why) => (
+              <li key={why}>
+                <Icon name="warn" />
+                {heldReasons[why] ?? why}
+              </li>
+            ))}
+          </ul>
+          <Facts
+            of={[
+              [t('رقم اللاعب', "Player's number"), <Phone>{digits(a.player_phone)}</Phone>],
+              [t('الموافقة', 'Approved'), dayAndTime(a.approved_at)],
+            ]}
+          />
+          <h3>{t('ولي الأمر', 'Guardian')}</h3>
+          <Guardian name={a.guardian_name} phone={a.guardian_phone} relation={a.relation} checked={a.guardian_checked} />
+          <div className="pair">
+            <Act
+              look="main"
+              aria-label={t(`افتح حساب ${a.first_name}`, `Open ${a.first_name}'s account`)}
+              does={async () => {
+                if (!(await called(a.guardian_name, a.first_name, t('أيوه، افتح الحساب', 'Yes, open the account')))) return;
+                await then(async () => {
+                  if (!a.guardian_checked) await api.verifyPerson(a.guardian_id);
+                  await api.decideHeld(a.id, true);
+                });
+              }}
+            >
+              {t('كلّمته، افتح الحساب', 'I called them, open it')}
+            </Act>
+            <Act
+              look="bad"
+              aria-label={t(`ما تفتحش حساب ${a.first_name}`, `Don't open ${a.first_name}'s account`)}
+              does={async () => {
+                const yes = await sure(
+                  t(`ما نفتحش حساب ${a.first_name}؟`, `Don't open ${a.first_name}'s account?`),
+                  t(
+                    'حساب اللاعب وبياناته هيتمسحوا على طول، وولي الأمر هيوصله إشعار. مفيش رجوع بعد كده.',
+                    "The player's account and details are erased at once, and the guardian is told. This can't be undone.",
+                  ),
+                  t('امسح الحساب', 'Erase the account'),
+                );
+                if (yes) await then(() => api.decideHeld(a.id, false));
+              }}
+            >
+              {t('ما تفتحوش', "Don't open it")}
+            </Act>
+          </div>
+        </Box>
+      ))}
+    </Page>
+  );
+}
+
 /** Cards and clips waiting for a decision. A card's own clips are inside it. */
 export function Queue() {
-  const { players, videos, open_reports } = useLoaderData<{ players: Player[]; videos: VideoToReview[]; open_reports: number }>();
+  const { players, videos, open_reports, held_approvals } = useLoaderData<{
+      players: PlayerToReview[];
+      videos: VideoToReview[];
+      open_reports: number;
+      held_approvals: number;
+    }>(),
+    { revalidate } = useRevalidator();
   const alone = videos.filter((v) => !players.some((p) => p.id === v.player_id));
   return (
     <Page title={t('المراجعة', 'Review')}>
@@ -98,7 +212,13 @@ export function Queue() {
           {t('ردود المدربين', "Coaches' answers")}
         </Go>
       </div>
-      {!players.length && !videos.length && (
+      {!!held_approvals && (
+        <Go to="/review/approvals" look="main">
+          <Icon name="tel" />
+          {t(`حسابات مستنية مكالمة: ${digits(held_approvals)}`, `Accounts waiting for a call: ${digits(held_approvals)}`)}
+        </Go>
+      )}
+      {!players.length && !videos.length && !held_approvals && (
         <Empty title={t('مفيش حاجة مستنية', 'Nothing is waiting')}>
           <p>{t('أي كارت أو فيديو جديد هيظهر هنا.', 'Any new card or video shows here.')}</p>
         </Empty>
@@ -125,6 +245,29 @@ export function Queue() {
             ]}
           />
           <Link to={`/history/${p.id}`}>{t('سجل الكارت', 'Card history')}</Link>
+          {p.own_account && (
+            <>
+              <h3>{t('ولي الأمر', 'Guardian')}</h3>
+              <p className="quiet">
+                {t(
+                  'اللاعب سجّل بنفسه، فالكارت ما يتنشرش غير لما تكلّم ولي أمره وتسجّل المكالمة.',
+                  "The player signed up themselves, so the card can't be published until you have called their guardian and recorded it.",
+                )}
+              </p>
+              <Guardian name={p.guardian.name} phone={p.guardian.phone} relation={p.guardian.relation} checked={p.guardian.checked} />
+              {!p.guardian.checked && (
+                <Act
+                  does={async () => {
+                    if (!(await called(p.guardian.name, p.first_name, t('أيوه، سجّل المكالمة', 'Yes, record the call')))) return;
+                    await api.verifyPerson(p.guardian.id);
+                    await revalidate();
+                  }}
+                >
+                  {t('كلّمته، سجّل المكالمة', 'I called them, record it')}
+                </Act>
+              )}
+            </>
+          )}
           <Decide
             what={t(`كارت ${p.first_name}`, `${p.first_name}'s card`)}
             yes={t('انشر الكارت', 'Publish the card')}
@@ -396,12 +539,9 @@ export function NewPerson() {
 }
 
 export function PersonPage() {
-  const { people, clubs } = useLoaderData<{ people: Person[]; clubs: Club[] }>(),
-    { id } = useParams();
+  const { person: p, clubs } = useLoaderData<{ person: PersonDetails; clubs: Club[] }>();
   const { revalidate } = useRevalidator(),
     me = useSession().me!;
-  const p = people.find((x) => x.id === id);
-  if (!p) return <NotFound />;
   const then = async (work: Promise<unknown>) => {
     await work;
     await revalidate();
@@ -427,6 +567,42 @@ export function PersonPage() {
         )}
         <Go to={`/history/${p.id}`}>{t('سجل الحساب', 'Account history')}</Go>
       </Box>
+      {!!p.players?.length && (
+        <Box title={t('الكروت', 'Cards')}>
+          {p.players.map((c) => (
+            <div key={c.id} className="wrap spread">
+              <PlayerLine of={c} facts={[years(ageOn(c.birth_date))]}>
+                <Tag tone={playerTones[c.status]}>{playerStatuses[c.status]}</Tag>
+              </PlayerLine>
+              <Go to={`/history/${c.id}`} look="small">
+                {t('السجل', 'History')}
+              </Go>
+            </div>
+          ))}
+        </Box>
+      )}
+      {!!p.invitations?.length && (
+        <Box title={t('الدعوات', 'Invitations')}>
+          {p.invitations.map((i) => (
+            <div key={i.id}>
+              <div className="wrap spread">
+                <b>{i.player_name}</b>
+                <Tag tone={invitationTones[i.state]}>{invitationStates[i.state]}</Tag>
+              </div>
+              <p>
+                {dayAndTime(i.starts_at)}
+                {comma}
+                {i.venue}
+              </p>
+              <p className="quiet">
+                {i.club_name}
+                {comma}
+                {i.coach_name}
+              </p>
+            </div>
+          ))}
+        </Box>
+      )}
 
       {p.mandates?.map((m) => (
         <Box

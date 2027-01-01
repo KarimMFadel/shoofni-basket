@@ -23,10 +23,11 @@ export function keepDraft<T extends object>(key: string, start: T, now: T) {
   }
 }
 
-/** Erases every draft, or those of everybody but one person. */
+/** Erases every draft, or those of everybody but one person. A guardian's answer to a link belongs to the link, not to who is signed in. */
 export function eraseDrafts(butOf?: string) {
   try {
-    for (const key of Object.keys(sessionStorage)) if (key.startsWith(prefix) && !(butOf && key.startsWith(`${prefix}${butOf}:`))) sessionStorage.removeItem(key);
+    for (const key of Object.keys(sessionStorage))
+      if (key.startsWith(prefix) && !(butOf && (key === `${prefix}approve` || key.startsWith(`${prefix}${butOf}:`)))) sessionStorage.removeItem(key);
   } catch {
     // See keepDraft().
   }

@@ -11,18 +11,21 @@ import { Empty } from './parts';
 export interface Session {
   meta: Meta;
   me: Me | null;
+  /** A player's request was waiting here, and is gone. */
+  closed: boolean;
 }
 export const useSession = () => useRouteLoaderData('root') as Session;
 
 /** Sections follow what the person may do. One person can be a coach and a parent. */
 export function sectionsOf(me: Me): [path: string, name: string, icon: IconName][] {
+  if (me.player_account && me.player_account !== 'open') return [['/waiting', t('طلبي', 'My request'), 'clock']];
   const coach = me.mandates?.some((m) => m.kind === 'coach');
   const all: [boolean | undefined, string, string, IconName][] = [
     [me.is_reviewer, '/review', t('المراجعة', 'Review'), 'shield'],
     [me.is_reviewer, '/people', t('الحسابات', 'People'), 'id'],
     [me.is_reviewer, '/clubs', t('الأندية', 'Clubs'), 'club'],
     [coach, '/needs', t('احتياجاتي', 'My needs'), 'list'],
-    [!me.mandates?.length && !me.is_reviewer, '/players', t('لاعيبتي', 'My players'), 'id'],
+    [!me.mandates?.length && !me.is_reviewer, '/players', me.player_account ? t('كارتي', 'My card') : t('لاعيبتي', 'My players'), 'id'],
     [!me.is_reviewer || !!me.mandates?.length, '/invitations', t('الدعوات', 'Invitations'), 'cal'],
     [true, '/account', t('حسابي', 'Account'), 'user'],
   ];

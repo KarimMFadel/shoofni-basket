@@ -7,6 +7,7 @@ import { say } from './ui/ask';
 import { Over } from './ui/parts';
 import { NotFound, Problem, useSession, type Session } from './ui/page';
 import { uploads } from './uploads';
+import { noteWaiting, wasWaiting } from './waiting';
 import { errorText } from './words';
 
 /** Whose data the pages below keep. */
@@ -32,8 +33,9 @@ async function session(): Promise<Session> {
     eraseDrafts(me.id);
     void uploads.resume(me.id);
     followAccount(me, api.setLanguage);
+    noteWaiting(me.player_account === 'waiting' || me.player_account === 'held');
   }
-  return { meta, me };
+  return { meta, me, closed: !me && wasWaiting() };
 }
 
 function Root() {
@@ -55,7 +57,10 @@ const signInFor = (path: string) => `/login?next=${encodeURIComponent(path)}`;
 function SignedIn() {
   const { me } = useSession(),
     { pathname, search } = useLocation();
-  return me ? <Outlet /> : <Navigate to={signInFor(pathname + search)} replace />;
+  if (!me) return <Navigate to={signInFor(pathname + search)} replace />;
+  // A player whose account isn't open can only see where it stands.
+  if (me.player_account && me.player_account !== 'open' && pathname !== '/waiting') return <Navigate to="/waiting" replace />;
+  return <Outlet />;
 }
 
 function Reviewers() {
@@ -87,6 +92,10 @@ function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
         last = undefined;
         throw redirect(secondStepFor(new URL(url).pathname));
       }
+      if (error instanceof ApiError && ['guardian_approval_needed', 'account_closed'].includes(error.code)) {
+        last = undefined;
+        throw redirect('/waiting');
+      }
       const passing = error instanceof Offline || (error instanceof ApiError && error.status >= 500);
       // A page may have loaded a moment before the answer about who is here.
       if (passing && last && (last.whose ?? whose) === whose && (sameEverywhere || last.url === url) && url === location.href.split('#')[0]) {
@@ -105,6 +114,7 @@ const invitations = () => import('./pages/invitations');
 const reports = () => import('./pages/reports');
 const passkeys = () => import('./pages/passkeys');
 const account = () => import('./pages/account');
+const signUp = () => import('./pages/signup');
 
 const page = <M,>(from: () => Promise<M>, name: keyof M) => ({
   Component: async () => {
@@ -128,10 +138,13 @@ export const router = createBrowserRouter([
     children: [
       { index: true, lazy: page(() => import('./pages/home'), 'Home') },
       { path: 'login', lazy: page(account, 'Login') },
+      { path: 'signup', lazy: page(signUp, 'SignUp') },
+      { path: 'approve', lazy: page(() => import('./pages/approve'), 'Approve') },
       {
         Component: SignedIn,
         ErrorBoundary: Problem,
         children: [
+          { path: 'waiting', loader: load(api.mySignUp), lazy: page(signUp, 'Waiting') },
           { path: 'account', lazy: page(account, 'Account') },
           { path: 'notices', loader: load(api.notices), lazy: page(account, 'Notices') },
 
@@ -149,13 +162,29 @@ export const router = createBrowserRouter([
           {
             path: 'players',
             loader: load(async () => {
-              const [players, invitations] = await Promise.all([api.players(), api.invitations()]);
-              return { players, invitations };
+              const [players, invitations, accounts] = await Promise.all([api.players(), api.invitations(), api.playerAccounts()]);
+              return { players, invitations, accounts };
             }),
             lazy: page(guardian, 'Players'),
           },
-          { path: 'players/new', lazy: page(guardian, 'NewPlayer') },
-          { path: 'players/:id', loader: load(({ id }) => api.player(id)), lazy: page(guardian, 'PlayerPage') },
+          { path: 'players/new', loader: load(api.mySignUp), lazy: page(guardian, 'NewPlayer') },
+          {
+            path: 'players/accounts/:id',
+            loader: load(async () => {
+              const [accounts, texts] = await Promise.all([api.playerAccounts(), api.consentTexts()]);
+              return { accounts, texts };
+            }),
+            lazy: page(() => import('./pages/player-account'), 'PlayerAccountPage'),
+          },
+          {
+            path: 'players/:id',
+            loader: load(async ({ id }) => {
+              const player = await api.player(id),
+                accounts = player.own_account ? await api.playerAccounts() : [];
+              return { player, account: accounts.find((a) => a.player_id === id) };
+            }),
+            lazy: page(guardian, 'PlayerPage'),
+          },
           { path: 'players/:id/edit', loader: load(({ id }) => api.player(id)), lazy: page(guardian, 'EditPlayer') },
           { path: 'players/:id/clip', loader: load(({ id }) => api.player(id)), lazy: page(() => import('./pages/clip'), 'NewClip') },
           {
@@ -193,13 +222,14 @@ export const router = createBrowserRouter([
             Component: Reviewers,
             children: [
               { path: 'review', loader: load(api.queue), lazy: page(review, 'Queue') },
+              { path: 'review/approvals', loader: load(api.heldApprovals), lazy: page(review, 'Approvals') },
               { path: 'review/reports', loader: load(api.reportsToReview), lazy: page(review, 'Reports') },
               { path: 'review/trial', loader: load(api.trial), lazy: page(review, 'Trial') },
               { path: 'people', loader: load(api.people), lazy: page(review, 'People') },
               { path: 'people/new', lazy: page(review, 'NewPerson') },
               {
                 path: 'people/:id',
-                loader: load(async () => ({ people: await api.people(), clubs: await api.clubs() })),
+                loader: load(async ({ id }) => ({ person: await api.person(id), clubs: await api.clubs() })),
                 lazy: page(review, 'PersonPage'),
               },
               { path: 'clubs', loader: load(api.clubs), lazy: page(review, 'Clubs') },

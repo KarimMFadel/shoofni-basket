@@ -1,7 +1,19 @@
 /** Every word the server sends as a name, in Egyptian Arabic and English. The app has the same in labels.dart. */
 import { t } from './lang';
 import { PasskeyProblem } from './passkey';
-import { ApiError, Offline, type Block, type ReportAbout, type ReportReason, type Decision, type Invitation, type Mandate, type Player } from './api';
+import {
+  ApiError,
+  Offline,
+  type PlayerAccount,
+  type Relation,
+  type Block,
+  type ReportAbout,
+  type ReportReason,
+  type Decision,
+  type Invitation,
+  type Mandate,
+  type Player,
+} from './api';
 
 export { siteName } from './name';
 
@@ -93,6 +105,23 @@ export const consentTitles = {
   show_profile: t('عرض الكارت والفيديو', 'Showing the card and videos'),
   ask_previous_club: t('السؤال في النادي السابق', 'Asking the previous club'),
 } as const;
+export const relations: Record<Relation, string> = {
+  father: t('الأب', 'Father'),
+  mother: t('الأم', 'Mother'),
+  other: t('ولي أمر تاني', 'Another guardian'),
+};
+export const accountStates: Record<PlayerAccount['state'], string> = {
+  held: t('مستني مكالمة', 'Waiting for a call'),
+  open: t('مفتوح', 'Open'),
+  closed: t('مقفول', 'Closed'),
+};
+export const accountTones: Record<PlayerAccount['state'], Tone> = { held: 'wait', open: 'good', closed: 'bad' };
+/** Why an approval waits for a reviewer. */
+export const heldReasons: Words = {
+  club_or_reviewer: t('ولي الأمر مدرب أو إداري أو مراجع عندنا', 'The guardian is a coach, a club officer or a reviewer here'),
+  many_players: t('نفس الرقم ولي أمر للاعيبة كتير', 'The same number is the guardian of many players'),
+  same_device: t('الموافقة جت من نفس الجهاز اللي اللاعب سجّل منه', 'The approval came from the device the player signed up on'),
+};
 export const mandateKinds: Record<Mandate['kind'], string> = { coach: t('مدرب', 'Coach'), officer: t('إداري', 'Club officer') };
 export const reportAbout: Record<ReportAbout, string> = {
   coach: t('المدرب', 'The coach'),
@@ -129,6 +158,13 @@ export const notices: Words = {
   invitation_guardian_declined: t('ولي الأمر اعتذر عن التمرينة', 'The guardian declined the tryout'),
   invitation_cancelled: t('دعوة اتلغت', 'An invitation was cancelled'),
   invitation_needs_confirming_again: t('دعوة محتاجة النادي يأكدها من تاني', 'An invitation needs the club to confirm it again'),
+  account_opened: t('حساب اللاعب اتفتح', "The player's account is open"),
+  account_held: t('ولي الأمر وافق، وفاضل مكالمة منّا قبل ما الحساب يفتح', 'The guardian agreed. We still have to call them before the account opens'),
+  account_refused: t('المراجع ما فتحش حساب اللاعب، وبياناته اتمسحت', "The reviewer didn't open the player's account, and its details are erased"),
+  approval_held: t('موافقة ولي أمر محتاجة مكالمة قبل ما الحساب يفتح', "A guardian's approval needs a call before the account opens"),
+  player_card_added: t('اللاعب عمل كارته. راجعه وقرر يتعرض على المدربين ولا لأ', 'The player made their card. Read it and decide if coaches may see it'),
+  player_changed_card: t('اللاعب عدّل كارته، ورجع للمراجع', 'The player changed their card, and it went back to the reviewer'),
+  player_account_erased: t('اللاعب مسح حسابه وكل اللي فيه', 'The player deleted their account and everything in it'),
   invitation_without_officer: t('دعوة مستنية نادي مفيهوش حد يقدر يأكدها', 'An invitation waits for a club where nobody can confirm it'),
 };
 /** Stored in Arabic, whatever the language of the page. */
@@ -165,11 +201,27 @@ export const governorateName = (stored: string) => governorates[stored] ?? store
 
 const errors: Words = {
   wrong_code: t('الكود غلط أو وقته خلص. اطلب كود جديد لو محتاج.', 'The code is wrong or has expired. Ask for a new one if you need it.'),
-  too_many_codes: t('طلبت أكواد كتير. استنى ربع ساعة وجرّب تاني.', 'Too many codes requested. Wait 15 minutes and try again.'),
+  too_many_codes: t('طلبت أكواد كتير. استنى شوية وجرّب تاني.', 'Too many codes requested. Wait a while and try again.'),
   signed_out: t('سجّل دخولك من تاني.', 'Please sign in again.'),
   consent_needed: t('لازم توافق على عرض الكارت الأول.', 'You need to agree to showing the card first.'),
   consent_text_changed: t('نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.', 'The consent text has changed. Read the new one and agree to it.'),
   key_reused: t('حصل لخبطة في الطلب. جرّب تاني.', 'That request got mixed up. Try again.'),
+  guardian_must_start: t('في السن ده ولي الأمر هو اللي بيفتح الحساب.', 'At this age the guardian opens the account.'),
+  same_phone: t('رقم ولي الأمر لازم يكون غير رقم اللاعب.', "The guardian's number must not be the player's."),
+  signup_refused: t('الرقم ده ما ينفعش يفتح حساب دلوقتي.', "This number can't open an account now."),
+  too_soon: t('استنى شوية قبل ما تطلب رسالة تانية.', 'Wait a little before asking for another message.'),
+  share_link_instead: t('مش هنقدر نبعت له رسالة دلوقتي. ابعت له اللينك بنفسك.', "We can't message them now. Send them the link yourself."),
+  already_corrected: t('الرقم بيتصلّح مرة واحدة. الغي الطلب وابدأ من جديد.', 'The number can be corrected once. Cancel the request and start again.'),
+  not_waiting: t('الطلب ده اترد عليه.', 'This request was already answered.'),
+  link_over: t('اللينك ده خلص. الطلب اترد عليه أو اتلغى أو مدته خلصت.', 'This link is over. The request was answered or cancelled, or its time ran out.'),
+  cannot_be_guardian: t('الرقم ده ما ينفعش يوافق على حساب لاعب. كلّمنا.', "This number can't approve a player's account. Contact us."),
+  guardian_only: t('دي ولي الأمر بس اللي يقدر يعملها.', 'Only the guardian can do this.'),
+  card_exists: t('الكارت معمول خلاص. عدّل تاريخ الميلاد من الكارت.', 'There is a card already. Change the date of birth on the card.'),
+  own_case: t('دي عيلتك إنت، فلازم مراجع تاني يقرر.', 'This is your own family, so another reviewer must decide.'),
+  guardian_not_checked: t('كلّم ولي الأمر الأول، وسجّل إنك كلّمته.', 'Call the guardian first, and record the call.'),
+  player_account: t('ده حساب لاعب، وما ينفعش ياخد تفويض من نادي.', "This is a player's account, so it can't act for a club."),
+  guardian_approval_needed: t('الحساب لسه مستني موافقة ولي الأمر.', "The account is still waiting for the guardian's approval."),
+  account_closed: t('الحساب مقفول دلوقتي.', 'The account is closed for now.'),
   too_many_clips: t('وصلت لأقصى عدد فيديوهات. امسح واحد الأول.', 'You have the most videos allowed. Delete one first.'),
   too_long: t('الفيديوهات مع بعض أطول من الوقت المسموح.', 'The videos together are longer than the time allowed.'),
   file_too_big: t('حجم الفيديو أكبر من المسموح. اختار جزء أقصر.', 'The video file is too big. Choose a shorter part.'),
@@ -261,6 +313,11 @@ export const auditWords: Words = {
   closed_at: t('القفل', 'closing'),
   outcome: t('النتيجة', 'outcome'),
   outcome_note: t('ملاحظة القفل', 'closing note'),
+  player_accounts: t('حساب اللاعب', "Player's account"),
+  held: t('أسباب الانتظار', 'reasons to wait'),
+  approved_at: t('موافقة ولي الأمر', "guardian's approval"),
+  guardian_id: t('ولي الأمر', 'guardian'),
+  relation: t('صلة القرابة', 'relation'),
   needs: t('الاحتياج', 'Need'),
   responses: t('رد المدرب', "Coach's answer"),
   invitations: t('الدعوة', 'Invitation'),

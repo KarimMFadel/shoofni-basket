@@ -127,6 +127,15 @@ export type Report = Omit<Typed<Schemas['Report']>, 'reported' | 'invitation'> &
 };
 export type Block = Schemas['Block'];
 
+export type MySignUp = Schemas['MySignUp'];
+export type GuardianQuestion = Schemas['GuardianQuestion'];
+export type PlayerAccount = Schemas['PlayerAccount'];
+export type Relation = PlayerAccount['relation'];
+export type HeldApproval = Schemas['HeldApproval'];
+export type PersonDetails = Omit<Schemas['PersonDetails'], '$schema'>;
+/** The spec can't say it has the card's own fields too. */
+export type PlayerToReview = Schemas['PlayerToReview'];
+
 const all = async <T>(list: Promise<T[] | null | void>) => (await list) ?? [];
 const invitation = async (answer: Promise<Schemas['Invitation']>) => (await answer) as Invitation;
 
@@ -154,6 +163,28 @@ export const api = {
   blocks: () => all(call('get', '/v1/blocks')),
   block: (invitation_id: string, who: Block['who']) => call('post', '/v1/blocks', { body: { invitation_id, who } }),
   unblock: (id: string) => call('delete', '/v1/blocks/{id}', { path: { id } }),
+
+  /** The player's side of the sign-up. `mySignUp` gives null once nobody can answer any more. */
+  signUpCode: (phone: string, language: Lang) => call('post', '/v1/signup/code', { body: { phone, language } }),
+  signUp: (body: Omit<Schemas['SignUpRequestBody'], '$schema'>) => call('post', '/v1/signup', { body }),
+  mySignUp: () =>
+    call('get', '/v1/signup').catch((error: unknown) => {
+      if (error instanceof ApiError && error.code === 'not_found') return null;
+      throw error;
+    }),
+  correctGuardianPhone: (guardian_phone: string) => call('put', '/v1/signup/guardian-phone', { body: { guardian_phone } }),
+  resend: () => call('post', '/v1/signup/resend'),
+
+  /** The guardian's side, by the secret in the link. */
+  openRequest: (token: string) => call('post', '/v1/guardian-requests/open', { body: { token } }),
+  decline: (token: string, not_my_child: boolean) => call('post', '/v1/guardian-requests/decline', { body: { token, not_my_child } }),
+  approvalCode: (token: string) => call('post', '/v1/guardian-requests/code', { body: { token } }),
+  approve: (body: Omit<Schemas['ApproveRequestBody'], '$schema'>) => call('post', '/v1/guardian-requests/approve', { body }),
+
+  playerAccounts: () => all(call('get', '/v1/player-accounts')),
+  agreeAgain: (id: string, version: number, language: Lang) => call('post', '/v1/player-accounts/{id}/agree', { path: { id }, body: { version, language } }),
+  setBirthDate: (id: string, birth_date: string) => call('put', '/v1/player-accounts/{id}/birth-date', { path: { id }, body: { birth_date } }),
+  deletePlayerAccount: (id: string) => call('delete', '/v1/player-accounts/{id}', { path: { id } }),
 
   players: () => all(call('get', '/v1/players')),
   player: (id: string) => call('get', '/v1/players/{id}', { path: { id } }),
@@ -197,12 +228,14 @@ export const api = {
   cancelInvitation: (id: string, reason: string) => invitation(call('post', '/v1/invitations/{id}/cancel', { path: { id }, body: { reason } })),
 
   queue: async () => {
-    const { players, videos, open_reports } = await call('get', '/v1/review/queue');
-    return { players: players ?? [], videos: videos ?? [], open_reports };
+    const { players, videos, ...counts } = await call('get', '/v1/review/queue');
+    return { ...counts, players: players ?? [], videos: videos ?? [] };
   },
   /** Names the revision that was on the screen, so an edit since then is refused. */
   reviewPlayer: (p: Player, approve: boolean, reason = '') =>
     call('post', '/v1/review/players/{id}', { path: { id: p.id }, body: { revision: p.revision, approve, reason } }),
+  heldApprovals: () => all(call('get', '/v1/review/approvals')),
+  decideHeld: (id: string, approve: boolean) => call('post', '/v1/review/approvals/{id}', { path: { id }, body: { approve } }),
   reviewVideo: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
   trial: () => all(call('get', '/v1/review/trial')),
   reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],
@@ -210,6 +243,7 @@ export const api = {
   callOff: (invitation: string, reason: string) => call('post', '/v1/review/invitations/{id}/cancel', { path: { id: invitation }, body: { reason } }),
   hidePlayer: (id: string, reason: string) => call('post', '/v1/review/players/{id}/hide', { path: { id }, body: { reason } }),
   people: () => all(call('get', '/v1/review/people')),
+  person: (id: string) => call('get', '/v1/review/people/{id}', { path: { id } }),
   createPerson: (name: string, phone: string) => call('post', '/v1/review/people', { body: { name, phone } }),
   verifyPerson: (id: string) => call('post', '/v1/review/people/{id}/verify', { path: { id } }),
   suspendPerson: (id: string) => call('post', '/v1/review/people/{id}/suspend', { path: { id } }),

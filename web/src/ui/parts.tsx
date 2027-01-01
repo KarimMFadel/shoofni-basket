@@ -22,7 +22,7 @@ export function useRun() {
     } catch (error) {
       say(errorText(error));
       // The session ended, or the reviewer's second step did: loading again finds out and leads to the sign-in page.
-      if (error instanceof ApiError && ['signed_out', 'second_step_needed'].includes(error.code)) await revalidate();
+      if (error instanceof ApiError && ['signed_out', 'second_step_needed', 'guardian_approval_needed', 'account_closed'].includes(error.code)) await revalidate();
     } finally {
       now.current = false;
       setBusy(false);
@@ -317,12 +317,26 @@ export function Pick<K extends string>({ label, options, value, onChange, error,
   );
 }
 
-export function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+export function Check({ checked, onChange, error, children }: { checked: boolean; onChange: (on: boolean) => void; error?: string | false; children: ReactNode }) {
+  const id = useId();
   return (
-    <label className="check">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{children}</span>
-    </label>
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={checked}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-hint` : undefined}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span>{children}</span>
+      </label>
+      {error && (
+        <p id={`${id}-hint`} className="problem">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 
