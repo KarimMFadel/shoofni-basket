@@ -2,6 +2,8 @@
  * The whole look of the site is chosen here: colours, type, spacing, corners.
  * It is Youssef's dark orange design, with a light one beside it, as worked out
  * in project files under design/courtscout. Each colour is light-dark(light, dark).
+ * The dark side follows Karim's reference design (2027-01-02) and is settled;
+ * the light side is still to be tuned.
  */
 @font-face {
   font-family: 'Lalezar';
@@ -50,39 +52,42 @@
   color-scheme: light dark; /* Follows the device, unless the person chose. */
   --font: 'IBM Plex Sans Arabic', system-ui, Tahoma, sans-serif; /* 400, 600 */
   --font-head: 'Lalezar', 'IBM Plex Sans Arabic', Tahoma, sans-serif; /* one weight: 400. Never fake bold. */
-  --page: light-dark(#faf6f2, #080705);
-  --band: light-dark(#f3ece5, #0c0a08); /* every second section */
-  --card: light-dark(#ffffff, #130f0c);
-  --field: light-dark(#ffffff, #080705);
-  --ink: light-dark(#1a120d, #faf7f4);
-  --quiet: light-dark(#62574f, #a8a19b);
-  --border: light-dark(#e6dbd1, #2a221c); /* cards and lines only */
-  --border-strong: light-dark(#8c7f75, #7a6c61); /* fields and buttons, 3:1 */
-  --main: light-dark(#b63c0b, #ff7315); /* words, icons, selected edge */
-  --on-main: light-dark(#ffffff, #0b0705);
-  --main-soft: light-dark(#ffebdd, #2b190d); /* selected background */
+  --page: light-dark(#faf6f2, #030202);
+  --band: light-dark(#f3ece5, #070504); /* every second section */
+  --card: light-dark(#ffffff, #0a0705);
+  --field: light-dark(#ffffff, #050303);
+  --ink: light-dark(#1a120d, #fbf8f5);
+  --quiet: light-dark(#62574f, #a09a95);
+  --border: light-dark(#e6dbd1, rgb(255 255 255 / 0.08)); /* cards and lines only */
+  --border-strong: light-dark(#8c7f75, #6b625b); /* fields and buttons, 3:1 */
+  --main: light-dark(#b63c0b, #ff6d00); /* words, icons, selected edge */
+  --on-main: light-dark(#ffffff, #040302);
+  --main-soft: light-dark(#ffebdd, #220f03); /* selected background */
+  --raised: light-dark(#f3ece5, #1a1512); /* under the pointer */
+  --line-btn: light-dark(#8c7f75, rgb(255 255 255 / 0.16)); /* a button is known by its words, so its line may be soft */
+  --glass: light-dark(rgb(255 255 255 / 0.86), rgb(10 7 5 / 0.84)); /* the bar that floats over the page */
   --good: light-dark(#15633a, #5fd39a);
   --good-soft: light-dark(#ddf3e6, #0f2a1d);
   --wait: light-dark(#754c00, #f5c25b);
   --wait-soft: light-dark(#fcefcf, #2e220a);
   --bad: light-dark(#a8231b, #ff8a7d);
   --bad-soft: light-dark(#fbe4e1, #361512);
-  --video: #0f0b09;
+  --video: #0a0705;
   --grad: linear-gradient(var(--on-down), var(--grad-from), var(--grad-to)); /* starts at the reading side */
-  --grad-from: #ff7315;
-  --grad-to: #ec3a26;
-  --on-grad: #0b0705; /* dark words on the gradient, both modes */
-  --word-from: light-dark(#d9480f, #ff7a1c); /* gradient words, 28px and up only */
-  --word-to: light-dark(#b91c1c, #f04a2a);
-  --glow: light-dark(rgb(236 90 20 / 0.28), rgb(255 115 21 / 0.38));
-  --halo: light-dark(rgb(255 115 21 / 0.13), rgb(255 115 21 / 0.11));
-  --ghost: light-dark(#f4ddcb, #2e1a0e); /* big step number behind a card, decoration */
-  --grid: light-dark(rgb(90 50 20 / 0.055), rgb(255 255 255 / 0.028));
+  --grad-from: #ff6d00;
+  --grad-to: #f42900;
+  --on-grad: #040302; /* dark words on the gradient, both modes */
+  --word-from: light-dark(#d9480f, #ff6d00); /* gradient words, 28px and up only */
+  --word-to: light-dark(#b91c1c, #f42900);
+  --glow: light-dark(rgb(236 90 20 / 0.28), rgb(255 109 0 / 0.3));
+  --halo: light-dark(rgb(255 115 21 / 0.13), rgb(255 109 0 / 0.09));
+  --ghost: light-dark(#f4ddcb, #542603); /* big step number behind a card, decoration */
+  --grid: light-dark(rgb(90 50 20 / 0.055), rgb(255 255 255 / 0.03));
   --court-floor: light-dark(#f6e3d3, #1b1410);
   --court-key: light-dark(#ebc4a6, #3d1d0d);
   --court-line: light-dark(#8a4b25, #b98f73);
-  --corner: 0.5rem; /* buttons, fields, chips */
-  --corner-card: 0.75rem;
+  --corner: 0.375rem; /* buttons, fields, chips */
+  --corner-card: 1rem;
   --corner-tile: 0.5rem;
   --text-s: 0.9375rem;
   --text-m: 1.0625rem;
@@ -99,7 +104,7 @@
   --width: 75rem;
   --tap: 3rem; /* The least height of anything to press. */
   --text-hero: clamp(3rem, 6.4vw, 5.5rem);
-  --text-h2: clamp(2.25rem, 4.2vw, 3.5rem);
+  --text-h2: clamp(2.25rem, 3.9vw, 3.125rem);
   --text-h3: 1.625rem;
   --line-head: 1.25;
 }
@@ -120,7 +125,7 @@
   /* Capital letters without tails: larger, and the lines sit closer. */
   --font-head: 'Bebas Neue', 'Lalezar', 'IBM Plex Sans Arabic', Tahoma, sans-serif;
   --text-hero: clamp(3.625rem, 7.4vw, 6.375rem);
-  --text-h2: clamp(2.6875rem, 4.8vw, 4.125rem);
+  --text-h2: clamp(2.6875rem, 4.5vw, 3.75rem);
   --text-h3: 1.875rem;
   --line-head: 1.08;
 }

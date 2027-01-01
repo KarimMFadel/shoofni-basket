@@ -1,10 +1,10 @@
 import { Link, Navigate } from 'react-router';
 import { t } from '../lang';
-import example1 from '../art/example-1.svg';
-import example2 from '../art/example-2.svg';
-import example3 from '../art/example-3.svg';
-import heroDark from '../art/hero-dark.svg';
-import heroLight from '../art/hero-light.svg';
+import example1 from '../art/example-1.webp';
+import example2 from '../art/example-2.webp';
+import example3 from '../art/example-3.webp';
+import heroDark from '../art/hero-dark.webp';
+import heroLight from '../art/hero-light.webp';
 import { dark } from '../mode';
 import { siteName } from '../name';
 import { Icon, type IconName } from '../ui/icon';
@@ -129,18 +129,15 @@ export function Home() {
               )}
             </p>
           </div>
+          <ul className="strip-facts" aria-label={t('باختصار', 'In short')}>
+            {strip.map(([big, small]) => (
+              <li key={big}>
+                <b className="num">{big}</b>
+                <span className="quiet">{small}</span>
+              </li>
+            ))}
+          </ul>
         </div>
-      </section>
-
-      <section className="strip-facts" aria-label={t('باختصار', 'In short')}>
-        <ul className="in">
-          {strip.map(([big, small]) => (
-            <li key={big}>
-              <b className="num">{big}</b>
-              <span className="quiet">{small}</span>
-            </li>
-          ))}
-        </ul>
       </section>
 
       <section className="sec" id="discover">
@@ -307,7 +304,9 @@ export function Home() {
           <div className="g3">
             {platform.map(([icon, title, text]) => (
               <div key={title} className="box feature">
-                <Icon name={icon} />
+                <span className="tile">
+                  <Icon name={icon} />
+                </span>
                 <h3>{title}</h3>
                 <p>{text}</p>
               </div>

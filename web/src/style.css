@@ -164,15 +164,19 @@ small,
 
 /* Top bar, and the tabs, which sit at the bottom of a phone */
 .top {
-  background: var(--page);
-  border-block-end: 1px solid var(--border);
+  padding: var(--space-3) var(--space-3) 0;
 }
 .top > .in {
+  max-width: var(--width);
+  padding-inline: var(--space-4) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--corner-card);
+  background: var(--glass);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.625rem;
-  min-height: 4.125rem;
+  min-height: 3.75rem;
 }
 .brand {
   display: flex;
@@ -233,7 +237,7 @@ small,
   width: var(--tap);
   height: var(--tap);
   padding: 0;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-btn);
   border-radius: var(--corner);
   background: none;
   color: inherit;
@@ -466,7 +470,7 @@ a.box {
   width: fit-content;
   padding: 1px 0.75rem;
   border-radius: 6px;
-  background: var(--grad);
+  background: linear-gradient(var(--on-down), light-dark(var(--grad-from), var(--main)), light-dark(var(--grad-to), var(--main)));
   color: var(--on-grad);
   font: 400 1.25rem / 1.5 var(--font-head);
 }
@@ -538,9 +542,6 @@ a.box {
 .li .tile {
   width: 3rem;
   height: 3rem;
-  background: var(--main-soft);
-  color: var(--main);
-  box-shadow: none;
 }
 .li .new {
   width: 10px;
@@ -555,9 +556,8 @@ a.box {
   width: 3.625rem;
   height: 3.625rem;
   border-radius: var(--corner-tile);
-  background: var(--grad);
-  color: var(--on-grad);
-  box-shadow: 0 6px 24px var(--glow);
+  background: var(--main-soft);
+  color: var(--main);
 }
 
 /* Buttons */
@@ -566,9 +566,9 @@ a.box {
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  min-height: 3.375rem;
+  min-height: 3.25rem;
   padding: var(--space-2) 1.375rem;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--line-btn);
   border-radius: var(--corner);
   background: var(--field);
   color: var(--ink);
@@ -584,10 +584,10 @@ a.box {
   color: var(--main);
 }
 .btn.main {
-  border: 0;
-  background: var(--grad);
+  border-color: transparent;
+  background: linear-gradient(var(--on-down), light-dark(var(--grad-from), var(--main)), light-dark(var(--grad-to), var(--main)));
+  background-origin: border-box;
   color: var(--on-grad);
-  box-shadow: 0 8px 30px var(--glow);
 }
 .btn.main .i {
   color: inherit;
@@ -708,9 +708,6 @@ a.box {
   text-align: right;
 }
 [dir='ltr'] :is(.i-back, .i-go, .i-undo, .i-list) {
-  transform: scaleX(-1);
-}
-[dir='ltr'] .hero .art img {
   transform: scaleX(-1);
 }
 .tongue {
@@ -944,9 +941,6 @@ progress::-moz-progress-bar {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 100%;
-}
-.face.own img {
   object-position: 50% 20%;
 }
 fieldset.one {
@@ -1015,6 +1009,13 @@ fieldset.one legend {
   position: absolute;
   inset: 0;
   border-radius: 0;
+}
+/* The name is white on any photo. */
+.pc .face::after {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(to top, #0a0705 8%, #0a0705b8 40%, transparent);
 }
 .pc .pos {
   position: absolute;
@@ -1546,25 +1547,37 @@ fieldset.one legend {
 .front .links-in {
   display: none;
 }
+/* The picture fills the first screen, under the floating bar. Its player is in the middle, so the sides can be cut. */
 .hero {
-  border-block-end: 1px solid var(--border);
-  background: radial-gradient(44rem 31rem at 50% 30%, var(--halo), transparent);
+  position: relative;
+  margin-block-start: -4.5rem;
+  padding-block-start: 4.5rem;
   overflow: clip;
 }
 .hero .art {
-  height: 21rem;
-  margin-inline: calc(-1 * var(--space-5));
-  -webkit-mask: linear-gradient(calc(var(--on) + 180deg), transparent, #000 4%, #000 84%, transparent);
-  mask: linear-gradient(calc(var(--on) + 180deg), transparent, #000 4%, #000 84%, transparent);
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42rem;
 }
 .hero .art img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 100%;
+  object-position: 50% 0;
+  opacity: 0.8;
+}
+.hero .art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--page) 22%, color-mix(in srgb, var(--page) 78%, transparent) 55%, transparent 80%);
+}
+.hero .words,
+.strip-facts {
+  position: relative; /* over the picture */
 }
 .hero .words {
-  padding-block: var(--space-1) 2.125rem;
+  padding-block: 11.5rem 1.5rem;
 }
 .hero h1 {
   margin-block: 0.75rem 0.5rem;
@@ -1586,19 +1599,18 @@ fieldset.one legend {
   align-items: center;
   gap: 0.625rem;
   padding: 3px 1rem;
-  border: 1px solid color-mix(in srgb, var(--main) 45%, transparent);
+  border: 1px solid var(--border);
   border-radius: 99px;
-  background: var(--main-soft);
-  color: var(--main);
-  font-weight: var(--bold);
-  font-size: 1rem;
+  background: var(--glass);
+  color: var(--ink);
+  font-size: var(--text-s);
 }
 .pill::before {
   content: '';
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--main);
 }
 .cta {
   display: grid;
@@ -1620,13 +1632,12 @@ fieldset.one legend {
   color: var(--main);
 }
 .sec {
-  padding-block: 3.375rem;
-  border-block-end: 1px solid var(--border);
+  padding-block: 4.5rem;
 }
 .sec.band {
   background:
-    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 58px,
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 58px 100%,
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 56px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 56px 100%,
     var(--band);
 }
 .sec h2 {
@@ -1639,30 +1650,43 @@ fieldset.one legend {
   margin-block-end: 2.5rem;
 }
 .eye {
-  display: block;
-  margin-block-end: var(--space-1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-end: var(--space-3);
   color: var(--main);
-  font-size: 1rem;
+  font-size: var(--text-s);
   font-weight: var(--bold);
+}
+.eye::before {
+  content: '';
+  width: 2rem;
+  height: 1px;
+  background: currentColor;
+}
+/* Arabic letters are joined, so only English is spread out. */
+[dir='ltr'] .eye {
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
 }
 .steps {
   display: grid;
-  gap: 2.125rem;
+  gap: var(--space-4);
 }
 .steps li {
-  grid-template-columns: 3.625rem minmax(0, 1fr);
-  gap: 0 1.125rem;
-}
-.steps .tile {
-  grid-row: 1 / 3;
+  gap: var(--space-2);
+  padding: var(--space-6);
 }
 .steps .ghost {
-  position: absolute;
-  inset-block-start: -1.625rem;
-  inset-inline-end: 1rem;
   color: var(--ghost);
-  font-size: 4.625rem;
+  font-size: 3.75rem;
   line-height: 1;
+}
+.steps .tile,
+.feature .tile {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-block-end: var(--space-2);
 }
 .steps p,
 .feature p {
@@ -1670,8 +1694,8 @@ fieldset.one legend {
 }
 .samples {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
 }
 .samples .pc {
   display: block;
@@ -1680,7 +1704,7 @@ fieldset.one legend {
   display: none;
 }
 .samples .im {
-  aspect-ratio: 1 / 1.12;
+  aspect-ratio: 3 / 4;
   min-height: 0;
 }
 .samples dl {
@@ -1703,11 +1727,6 @@ fieldset.one legend {
 .split .g2 {
   align-items: stretch;
 }
-.feature > .i {
-  width: 2rem;
-  height: 2rem;
-  color: var(--main);
-}
 .promise {
   display: flex;
   gap: 1.125rem;
@@ -1722,27 +1741,32 @@ fieldset.one legend {
   margin-block: var(--space-3) var(--space-6);
   font-size: 1.125rem;
 }
-.promise .tile {
-  box-shadow: none;
-}
 /* The four facts under the first screen, where the design had numbers we don't have yet. */
 .strip-facts {
-  border-block-end: 1px solid var(--border);
-}
-.strip-facts ul {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5) var(--space-4);
-  padding-block: 1.75rem;
+  gap: var(--space-3);
+  padding-block-end: 2rem;
+}
+.strip-facts li {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--corner-card);
+  background: var(--glass);
 }
 .strip-facts b {
   display: block;
-  font-size: 1.75rem;
+  font-size: 1.625rem;
 }
 .front .top {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
+}
+/* Only here: on other pages it would hold the phone's tabs, which are inside the bar, at the top. */
+.front .top > .in {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 .scout {
   display: grid;
@@ -1793,6 +1817,12 @@ footer .in {
   .front .join {
     display: none;
   }
+  :is(.front, .narrow) .top .btn {
+    padding-inline: 0.75rem;
+  }
+  :is(.front, .narrow) .top > .in {
+    padding-inline: var(--space-3) var(--space-2);
+  }
 }
 @media (max-width: 22.5rem) {
   .bar h1 {
@@ -1817,9 +1847,6 @@ footer .in {
   }
   .pc {
     grid-template-columns: 7.25rem minmax(0, 1fr);
-  }
-  .samples {
-    grid-template-columns: minmax(0, 1fr);
   }
   :is(.front, .narrow) .top .btn {
     padding-inline: 0.75rem;
@@ -1943,8 +1970,13 @@ footer .in {
     padding-inline: var(--space-8);
     max-width: calc(var(--width) + 2 * var(--space-8));
   }
+  .top {
+    padding-inline: var(--space-8);
+  }
   .top > .in {
-    min-height: 4.75rem;
+    max-width: var(--width);
+    padding-inline: var(--space-5) var(--space-3);
+    min-height: 4rem;
     gap: 1.875rem;
   }
   .brand {
@@ -2205,66 +2237,47 @@ footer .in {
     color: var(--quiet);
     text-decoration: none;
   }
-  .hero {
-    background: radial-gradient(44rem 31rem at var(--at-end) 62%, var(--halo), transparent);
-  }
   .hero .in {
-    display: grid;
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-    gap: var(--space-5);
-    align-items: center;
-    min-height: 41rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: end;
+    min-height: min(calc(100svh - 4.75rem), 54rem);
   }
   .hero .art {
-    order: 2;
-    align-self: stretch;
-    height: auto;
-    margin-inline: 0 calc(-1 * var(--space-8));
-    position: relative;
+    height: 100%;
   }
-  .hero .art img {
-    position: absolute;
-    inset: 0;
+  .hero .art::after {
+    background:
+      linear-gradient(to top, var(--page), transparent 45%),
+      linear-gradient(var(--on), color-mix(in srgb, var(--page) 88%, transparent) 20%, transparent 62%);
   }
   .hero .words {
-    padding-block: 3.5rem;
+    max-width: 41rem;
+    padding-block: 5rem 2rem;
   }
   .hero h1 {
-    margin-block: 1.125rem 0.875rem;
+    margin-block: 1rem 0.75rem;
     font-size: var(--text-hero);
   }
   .hero p {
     max-width: 31em;
-    font-size: 1.25rem;
+    font-size: 1.1875rem;
   }
   .cta {
     display: flex;
     flex-wrap: wrap;
-    margin-block: 1.875rem 2.25rem;
+    margin-block: 1.5rem;
   }
   .sec {
-    padding-block: 5.25rem;
+    padding-block: 6.5rem;
   }
   .sec .intro {
     max-width: 45rem;
-    margin: 0 auto 3.25rem;
-    text-align: center;
+    margin-block-end: 3rem;
   }
   .steps {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1.375rem;
-  }
-  .steps li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-  .steps .tile {
-    grid-row: auto;
-    margin-block-end: var(--space-3);
-  }
-  .steps .ghost {
-    inset-block-start: -1.875rem;
-    font-size: 5.75rem;
+    gap: var(--space-4);
   }
   .samples {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2273,12 +2286,9 @@ footer .in {
   .samples .pc:nth-child(3) {
     display: block;
   }
-  .strip-facts ul {
+  .strip-facts {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding-block: 2.25rem;
-  }
-  .strip-facts b {
-    font-size: 2.25rem;
+    gap: var(--space-4);
   }
   .scout {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
@@ -2331,17 +2341,26 @@ footer .in {
   }
 }
 @media (hover: hover) {
-  .btn:hover:not(:disabled),
+  .btn:hover:not(:disabled, .main, .text, [aria-pressed='true']),
   .square:hover,
+  .choice:hover input:not(:checked) + span {
+    background: var(--raised);
+  }
   a.box:hover,
-  .pc:has(.open):hover,
-  .choice:hover span {
-    border-color: var(--main);
+  .feature:hover,
+  .steps .box:hover,
+  .pc:hover,
+  .finder .found li:hover {
+    border-color: color-mix(in srgb, var(--main) 40%, transparent);
   }
   .btn.main:hover:not(:disabled) {
-    box-shadow:
-      0 8px 38px var(--glow),
-      0 0 0 2px var(--main);
+    filter: brightness(1.1);
+    box-shadow: 0 0 60px -10px var(--main);
+  }
+  .pc:has(.open):hover,
+  .samples .pc:hover,
+  a.box:hover {
+    box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.5);
   }
 }
 
@@ -2399,12 +2418,62 @@ dialog::backdrop {
 }
 @media (prefers-reduced-motion: no-preference) {
   .btn,
+  .square,
   .box,
   .choice span,
-  .pc {
+  .pc,
+  .found li {
     transition:
-      border-color 0.15s,
-      background-color 0.15s;
+      border-color 0.2s,
+      background-color 0.2s,
+      box-shadow 0.3s,
+      filter 0.2s,
+      scale 0.2s,
+      translate 0.3s;
+  }
+  .btn:active:not(:disabled) {
+    scale: 0.98;
+  }
+  .pc .face img,
+  .finder .found .face img {
+    transition: scale 0.7s;
+  }
+  .pill::before {
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .hero .words > * {
+    animation: rise 0.7s backwards;
+  }
+  .hero .words > h1 {
+    animation-delay: 0.05s;
+  }
+  .hero .words > p {
+    animation-delay: 0.15s;
+  }
+  .hero .words > .cta {
+    animation-delay: 0.25s;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .pc:has(.open):hover,
+  .samples .pc:hover,
+  a.box:hover {
+    translate: 0 -4px;
+  }
+  .pc:hover .face img,
+  .finder .found li:hover .face img {
+    scale: 1.05;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 20px;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
   }
 }
 @media (prefers-reduced-motion: reduce) {
