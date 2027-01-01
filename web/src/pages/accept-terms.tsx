@@ -1,14 +1,15 @@
 import { termsVersion } from '../operator';
 import { useState } from 'react';
 import { Navigate, useLoaderData, useNavigate, useRevalidator, useSearchParams } from 'react-router';
-import { api, ApiError, type Player, type PlayerAccount } from '../api';
+import { api, ApiError, consentOf, showKind, type Player, type PlayerAccount } from '../api';
 import { lang, t } from '../lang';
+import { safeNext } from '../format';
 import { leave } from '../leave';
 import { sure } from '../ui/ask';
 import { Erase } from '../ui/erase';
 import { useSession } from '../ui/page';
 import { Act, Box, Check, Form, Go, showFirstProblem, Submit } from '../ui/parts';
-import { TermsLine } from '../ui/terms';
+import { loadNewTerms, TermsLine } from '../ui/terms';
 import { Narrow } from './signup';
 
 /** New terms, for whoever has an account already. Saying no stays possible: everything that leads out is on this page. */
@@ -21,22 +22,50 @@ export function AcceptTerms() {
   const [ticked, setTicked] = useState<number>(),
     [tried, setTried] = useState(false),
     agreed = ticked === termsVersion;
-  const next = query.get('next') ?? '/',
-    to = /^\/(?![/\\])/.test(next) ? next : '/';
+  const to = safeNext(query.get('next'));
   if (!me!.terms_needed) return <Navigate to={to} replace />;
-  const forget = async (name: string, work: () => Promise<unknown>) => {
-    const yes = await sure(
-      t(`تمسح كل اللي يخص ${name}؟`, `Delete everything about ${name}?`),
-      t(
-        'الكارت والصورة والفيديوهات والدعوات هيتمسحوا نهائي، ومعاهم حساب اللاعب لو ليه حساب. مفيش رجوع بعد كده.',
-        "The card, the photo, the videos and the invitations are deleted for good, and the player's own account if there is one. This can't be undone.",
-      ),
-      t('امسح', 'Delete'),
-    );
-    if (!yes) return;
+  const ask = async (title: string, body: string, yes: string, work: () => Promise<unknown>) => {
+    if (!(await sure(title, body, yes))) return;
     await work();
     await revalidate();
   };
+  const hide = (p: Player) =>
+    ask(
+      t('تسحب الموافقة على عرض الكارت؟', 'Withdraw your consent to showing the card?'),
+      t(
+        'الكارت هيختفي من الموقع فورًا، والدعوات هتتلغي، والصورة والفيديوهات هيتمسحوا نهائي. باقي الكارت بيفضل عندك.',
+        'The card leaves the site at once, the invitations are cancelled, and the photo and videos are deleted for good. The rest of the card stays yours.',
+      ),
+      t('اسحب الموافقة', 'Withdraw consent'),
+      () => api.withdrawConsent(p.id, showKind(p)),
+    );
+  const erase = (p: Player) =>
+    ask(
+      t(`تمسح كل اللي يخص ${p.first_name}؟`, `Delete everything about ${p.first_name}?`),
+      p.own_account
+        ? t(
+            `الكارت والصورة والفيديوهات والدعوات هيتمسحوا نهائي، ومعاهم حساب ${p.first_name}. مفيش رجوع بعد كده.`,
+            `The card, the photo, the videos and the invitations are deleted for good, and so is ${p.first_name}'s own account. This can't be undone.`,
+          )
+        : t(
+            'الكارت والصورة والفيديوهات والدعوات هيتمسحوا نهائي. مفيش رجوع بعد كده.',
+            "The card, the photo, the videos and the invitations are deleted for good. This can't be undone.",
+          ),
+      t('امسح', 'Delete'),
+      () => api.deletePlayer(p.id),
+    );
+  const drop = (a: PlayerAccount) =>
+    ask(
+      t(`تسحب موافقتك على حساب ${a.first_name}؟`, `Withdraw your agreement to ${a.first_name}'s account?`),
+      a.state === 'held'
+        ? t(
+            'المراجع مش هيكمّل في الطلب، وحساب اللاعب بيرجع مستني ولي أمر.',
+            'The reviewer stops looking at the request, and the account goes back to waiting for a guardian.',
+          )
+        : t('الحساب هيتقفل وبياناته هتتمسح نهائي. مفيش رجوع بعد كده.', "The account closes and its details are deleted for good. This can't be undone."),
+      t('اسحب الموافقة', 'Withdraw'),
+      () => api.deletePlayerAccount(a.id),
+    );
   const alone = accounts.filter((a) => !players.some((p) => p.id === a.player_id));
   return (
     <Narrow
@@ -58,7 +87,7 @@ export function AcceptTerms() {
               await api.acceptTerms(termsVersion, lang);
             } catch (error) {
               // This page holds the older terms.
-              if (error instanceof ApiError && error.code === 'terms_changed') return location.reload();
+              if (error instanceof ApiError && error.code === 'terms_changed') return loadNewTerms();
               throw error;
             }
             await revalidate();
@@ -83,18 +112,28 @@ export function AcceptTerms() {
       <Box title={t('مش موافق؟', "Don't want to accept?")}>
         <p className="quiet">
           {t(
-            'مش هتقدر تستخدم الموقع من غيرها، بس تقدر تمسح بياناتك أو تبلّغ عن مشكلة.',
-            "You can't use the site without them, but you can delete your data or report a problem.",
+            'مش هتقدر تستخدم الموقع من غيرها، بس تقدر تخفي الكارت أو تمسح بياناتك أو تبلّغ عن مشكلة.',
+            "You can't use the site without them, but you can hide a card, delete your data or report a problem.",
           )}
         </p>
         {players.map((p) => (
-          <Act key={p.id} look="text bad" does={() => forget(p.first_name, () => api.deletePlayer(p.id))}>
-            {t(`امسح كارت ${p.first_name}`, `Delete ${p.first_name}'s card`)}
-          </Act>
+          <div key={p.id} className="wrap">
+            {consentOf(p, showKind(p)) && (
+              <Act look="text" does={() => hide(p)}>
+                {t(`اخفي كارت ${p.first_name}`, `Hide ${p.first_name}'s card`)}
+              </Act>
+            )}
+            {/* An adult's own card goes with their account, below. */}
+            {!p.adult && (
+              <Act look="text bad" does={() => erase(p)}>
+                {t(`امسح كارت ${p.first_name}`, `Delete ${p.first_name}'s card`)}
+              </Act>
+            )}
+          </div>
         ))}
         {alone.map((a) => (
-          <Act key={a.id} look="text bad" does={() => forget(a.first_name, () => api.deletePlayerAccount(a.id))}>
-            {t(`امسح حساب ${a.first_name}`, `Delete ${a.first_name}'s account`)}
+          <Act key={a.id} look="text bad" does={() => drop(a)}>
+            {t(`اسحب موافقتي على حساب ${a.first_name}`, `Withdraw my agreement to ${a.first_name}'s account`)}
           </Act>
         ))}
         <Go to="/report" look="text">

@@ -70,11 +70,16 @@ export function PlayerAccountPage() {
   async function withdraw() {
     const yes = await sure(
       t(`تسحب موافقتك على حساب ${a!.first_name}؟`, `Withdraw your agreement to ${a!.first_name}'s account?`),
-      t(
-        'الحساب هيتقفل، والكارت والصورة والفيديوهات والدعوات هيتمسحوا نهائي. مفيش رجوع بعد كده.',
-        "The account closes, and the card, the photo, the videos and the invitations are deleted for good. This can't be undone.",
-      ),
-      t('اسحب وامسح كل حاجة', 'Withdraw and delete everything'),
+      a!.state === 'held'
+        ? t(
+            'المراجع مش هيكمّل في الطلب، وحساب اللاعب بيرجع مستني ولي أمر.',
+            'The reviewer stops looking at the request, and the account goes back to waiting for a guardian.',
+          )
+        : t(
+            'الحساب هيتقفل، والكارت والصورة والفيديوهات والدعوات هيتمسحوا نهائي. مفيش رجوع بعد كده.',
+            "The account closes, and the card, the photo, the videos and the invitations are deleted for good. This can't be undone.",
+          ),
+      a!.state === 'held' ? t('اسحب الموافقة', 'Withdraw') : t('اسحب وامسح كل حاجة', 'Withdraw and delete everything'),
     );
     if (!yes) return;
     await api.deletePlayerAccount(a!.id);

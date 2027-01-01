@@ -439,6 +439,7 @@ export const auditWords: Words = {
   category: t('الفئة', 'category'),
   position: t('المركز', 'position'),
   second_position: t('المركز التاني', 'second position'),
+  no_marketing: t('من غير تسويق', 'no marketing'),
   other_positions: t('المراكز التانية', 'other positions'),
   social: t('السوشيال ميديا', 'social media'),
   clubs: t('الأندية', 'clubs'),

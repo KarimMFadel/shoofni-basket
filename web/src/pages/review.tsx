@@ -778,7 +778,7 @@ export function NewPerson() {
 /** A family may refuse marketing alone, and the card stays. They ask by a report. */
 const marketing = {
   stop: t('سجّل إنهم مش عايزين تسويق', 'Record that they want no marketing'),
-  allow: t('مش عايزين تسويق. رجّعه', 'They want no marketing. Take it back'),
+  allow: t('سجّل إنهم رجعوا وافقوا على التسويق', 'Record that they allow marketing again'),
 };
 
 export function PersonPage() {
@@ -898,7 +898,18 @@ export function PersonPage() {
               <Act
                 look="text"
                 aria-label={`${c.first_name}: ${c.no_marketing ? marketing.allow : marketing.stop}`}
-                does={() => then(api.setMarketing(c.id, c.no_marketing))}
+                does={async () => {
+                  if (
+                    c.no_marketing &&
+                    !(await sure(
+                      t('الأهل أو اللاعب طلبوا ده بنفسهم؟', 'Did the family or the player ask for this themselves?'),
+                      t('متسجّل إنهم مش عايزين تسويق. ما ترجّعهوش غير لو هم طلبوا.', 'It is recorded that they want no marketing. Take it back only if they asked.'),
+                      t('أيوه، طلبوا', 'Yes, they asked'),
+                    ))
+                  )
+                    return;
+                  await then(api.setMarketing(c.id, c.no_marketing));
+                }}
               >
                 {c.no_marketing ? marketing.allow : marketing.stop}
               </Act>

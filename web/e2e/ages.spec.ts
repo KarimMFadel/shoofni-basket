@@ -347,14 +347,49 @@ test('new terms come before the rest, and the ways out stay open', async ({ brow
   await expect(guardian.getByText('في التسويق للموقع')).toBeVisible();
   await expect(guardian.getByLabel('قريت شروط الاستخدام')).not.toBeChecked();
   await look(guardian, '100-accept-terms');
+  // Hiding a card needs no yes to the terms.
+  const hide = guardian.getByRole('button', { name: /^اخفي كارت/ });
+  const shownNow = await hide.count();
+  expect(shownNow).toBeGreaterThan(0);
+  await hide.first().click();
+  await answer(guardian, 'اسحب الموافقة');
+  await expect(hide).toHaveCount(shownNow - 1);
   await button(guardian, 'امسح كارت زين').click();
   await answer(guardian, 'امسح');
   await expect(button(guardian, 'امسح كارت زين')).toHaveCount(0);
   await button(guardian, 'موافق، كمّل').click();
   await expect(guardian.getByText('علّم إنك قريت وموافق الأول')).toBeVisible();
+  // Newer terms than the page knows: it loads again, says why, and the tick is empty.
+  await guardian.route(
+    '**/v1/terms/accept',
+    (route) => route.fulfill({ status: 409, contentType: 'application/problem+json', body: '{"code":"terms_changed","status":409}' }),
+    {
+      times: 1,
+    },
+  );
+  await guardian.getByLabel('قريت شروط الاستخدام').check();
+  await button(guardian, 'موافق، كمّل').click();
+  await expect(guardian.getByText('الشروط اتغيّرت من شوية')).toBeVisible();
+  await expect(guardian.getByLabel('قريت شروط الاستخدام')).not.toBeChecked();
   await guardian.getByLabel('قريت شروط الاستخدام').check();
   await button(guardian, 'موافق، كمّل').click();
   await expect(guardian).toHaveURL('/invitations');
+});
+
+test('terms that change during a sign-up keep the answers and ask for the tick again', async ({ browser }) => {
+  const page = await open(browser);
+  await page.route('**/v1/signup', (route) => route.fulfill({ status: 409, contentType: 'application/problem+json', body: '{"code":"terms_changed","status":409}' }), {
+    times: 1,
+  });
+  await adultSignsUp(page, 'سامي', '01900000219');
+  await expect(page.getByText('الشروط اتغيّرت من شوية')).toBeVisible();
+  await expect(page.getByLabel('قريت الموافقة')).not.toBeChecked();
+  await expect(page.getByLabel('رقم موبايلك')).toHaveValue('01900000219');
+  await page.getByLabel('قريت الموافقة').check();
+  await button(page, 'ابعت لي الكود').click();
+  await page.getByLabel('الكود', { exact: true }).fill(await code(page));
+  await button(page, 'افتح حسابي').click();
+  await expect(link(page, 'اعمل كارتي')).toBeVisible();
 });
 
 test('an older date after a younger one waits for the reviewer', async ({ browser }) => {

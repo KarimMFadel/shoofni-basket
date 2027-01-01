@@ -9,7 +9,7 @@ import { siteName } from '../name';
 import { say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { useSession } from '../ui/page';
-import { TermsLine } from '../ui/terms';
+import { loadNewTerms, TermsLine } from '../ui/terms';
 import { Act, Box, Check, Field, Form, Go, Note, Pick, showFirstProblem, Submit } from '../ui/parts';
 import { consentLasts, errorText, relations } from '../words';
 import { playersPhone } from '../waiting';
@@ -231,7 +231,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
       if (error instanceof ApiError) {
         if (['consent_text_changed', 'terms_changed'].includes(error.code)) {
           // This page holds the older terms. What was written is kept, and the tick is not.
-          if (error.code === 'terms_changed') return location.reload();
+          if (error.code === 'terms_changed') return loadNewTerms();
           say(errorText(error));
           setF((now) => ({ ...now, agreed: false, request: '', devCode: undefined }));
           return again();

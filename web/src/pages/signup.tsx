@@ -12,7 +12,7 @@ import { consentLasts, errorText, reportStays } from '../words';
 import { say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Brand, Open, useSession } from '../ui/page';
-import { TermsLine } from '../ui/terms';
+import { loadNewTerms, TermsLine } from '../ui/terms';
 import { Act, Box, Check, Field, Form, Go, Note, Phone, showFirstProblem, Submit } from '../ui/parts';
 
 const minute = 60_000;
@@ -142,10 +142,13 @@ export function SignUp() {
       const mine = error instanceof ApiError && error.code === 'wrong_code' && (await api.me().catch(() => null));
       if (!mine) {
         if (error instanceof ApiError && ['consent_text_changed', 'terms_changed'].includes(error.code)) {
-          // This page holds the older terms. What was written is kept, and the tick is not.
-          if (error.code === 'terms_changed') return location.reload();
+          const again = { ...f, agreed: 0, sentTo: undefined, request: '', devCode: undefined };
+          if (error.code === 'terms_changed') {
+            keepDraft('signup', nothing, again);
+            return loadNewTerms();
+          }
           say(errorText(error));
-          setF((now) => ({ ...now, agreed: 0, sentTo: undefined, request: '', devCode: undefined }));
+          setF(again);
           return revalidate(); // Brings the new text.
         }
         throw error;
@@ -481,6 +484,9 @@ function OwnYes({ text, again }: { text?: ConsentText; again: boolean }) {
             if (!agreed) return showFirstProblem();
             try {
               await api.agreeMyself(text.version, termsVersion, lang);
+            } catch (error) {
+              if (error instanceof ApiError && error.code === 'terms_changed') return loadNewTerms();
+              throw error;
             } finally {
               await revalidate(); // The text may have changed, or an earlier try went through.
             }

@@ -6,11 +6,11 @@ import { Act, Box, Field } from './parts';
 type Site = Social['site'];
 /** The letters each site allows in a name, as the server checks them too. */
 const sites: Record<Site, { letters: RegExp; at: RegExp }> = {
-  instagram: { at: /(^|\.)instagram\.com$/i, letters: /^[A-Za-z0-9._]{1,30}$/ },
-  facebook: { at: /(^|\.)(facebook|fb)\.com$/i, letters: /^[A-Za-z0-9.]{5,50}$/ },
-  tiktok: { at: /(^|\.)tiktok\.com$/i, letters: /^[A-Za-z0-9._]{2,24}$/ },
-  youtube: { at: /(^|\.)youtube\.com$/i, letters: /^[\p{L}\p{M}\p{N}._·-]{3,30}$/u },
-  x: { at: /(^|\.)(x|twitter)\.com$/i, letters: /^[A-Za-z0-9_]{1,15}$/ },
+  instagram: { at: /^(www\.|m\.)?instagram\.com$/i, letters: /^[A-Za-z0-9._]{1,30}$/ },
+  facebook: { at: /^(www\.|m\.|web\.|[a-z]{2}-[a-z]{2}\.)?(facebook|fb)\.com$/i, letters: /^[A-Za-z0-9.]{5,50}$/ },
+  tiktok: { at: /^(www\.|m\.)?tiktok\.com$/i, letters: /^[A-Za-z0-9._]{2,24}$/ },
+  youtube: { at: /^(www\.|m\.)?youtube\.com$/i, letters: /^[\p{L}\p{M}\p{N}._·-]{3,30}$/u },
+  x: { at: /^(www\.|mobile\.|m\.)?(x|twitter)\.com$/i, letters: /^[A-Za-z0-9_]{1,15}$/ },
 };
 const all = Object.keys(sites) as Site[];
 
@@ -18,17 +18,25 @@ export type SocialDraft = Partial<Record<Site, string>>;
 export const socialDraft = (of?: Social[] | null): SocialDraft => Object.fromEntries((of ?? []).map((s) => [s.site, s.handle]));
 
 /** First parts of an address that lead to a post or a list, not to an account. */
-const notNames = new Set(['channel', 'c', 'user', 'watch', 'shorts', 'p', 'reel', 'reels', 'stories', 'share', 'groups', 'pages', 'people', 'i']);
+const notNames = new Set(
+  'watch shorts live playlist feed c channel user results p reel reels stories explore tv share sharer story.php photo photo.php permalink.php events groups pages watch marketplace gaming login i home hashtag intent search notifications messages settings'.split(
+    ' ',
+  ),
+);
 
 /** People copy the address from the site's own app. The name is the part of it that we keep. */
 export function nameIn(site: Site, typed: string) {
   const text = typed.trim();
-  if (!text.includes('/')) return text.replace(/^@/, '');
+  if (!text.includes('/')) return sites[site].at.test(text) ? '' : text.replace(/^@/, '');
   try {
     const url = new URL(/^https?:/i.test(text) ? text : `https://${text}`),
-      first = decodeURIComponent(url.pathname.split('/').find(Boolean) ?? '');
-    if (!sites[site].at.test(url.hostname) || notNames.has(first.toLowerCase())) return '';
-    if (first.toLowerCase() === 'profile.php') return url.searchParams.get('id') ?? '';
+      [first = '', , third = ''] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent),
+      page = first.toLowerCase();
+    if (!sites[site].at.test(url.hostname) || notNames.has(page)) return '';
+    if (site === 'facebook' && page === 'profile.php') return url.searchParams.get('id') ?? '';
+    if (site === 'facebook' && page === 'people') return /^\d+$/.test(third) ? third : '';
+    // These two write every account with the sign, and other pages without it.
+    if ((site === 'tiktok' || site === 'youtube') && !first.startsWith('@')) return '';
     return first.replace(/^@/, '');
   } catch {
     return '';
@@ -60,7 +68,10 @@ export const SocialFields = ({ value, onChange, tried }: { value: SocialDraft; o
           error={
             tried &&
             isWrong(s, value[s]) &&
-            t(`اكتب اسم الحساب على ${names[s]} بس، أو الصق اللينك بتاعه`, `Write only the name of the ${names[s]} account, or paste its link`)
+            t(
+              `اكتب اسم الحساب على ${names[s]} بس، زي ما هو مكتوب في صفحته. لينك المشاركة المختصر ما بينفعش`,
+              `Write only the name of the ${names[s]} account, as its own page shows it. Short share links don't work`,
+            )
           }
         />
       ))}
