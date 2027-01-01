@@ -1,12 +1,12 @@
 import { useId, useState } from 'react';
 import { t } from '../lang';
-import boy from '../art/player-boy.svg';
-import girl from '../art/player-girl.svg';
+import boy from '../art/player-boy.webp';
+import girl from '../art/player-girl.webp';
 import type { Player } from '../api';
 import { digits } from '../format';
 import { positions } from '../words';
 
-/** The player's photo, or the drawing when there is none or its link has run out. The name is always beside it. */
+/** The player's photo, or the painting when there is none or its link has run out. The name is always beside it. */
 export function Face({ of, photo }: { of: Player['category']; photo?: string }) {
   const [broken, setBroken] = useState<string>();
   const own = photo !== broken && photo;
