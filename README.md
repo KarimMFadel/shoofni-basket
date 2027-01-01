@@ -212,7 +212,7 @@ The mobile app has no iPhone version, no reviewer screens (they are on the
 website) and no push notifications.
 
 The website has the dark orange design and a light one, in Arabic and English.
-Its name, CourtScout, is temporary. It was tried in Chrome only, not on an iPhone or in Safari.
+Its name, شوفني باسكت (Shoofni Basket), is for now. It was tried in Chrome only, not on an iPhone or in Safari.
 
 SMS or WhatsApp codes, push notifications, backups.
 The consent texts are drafts for the lawyer to replace.

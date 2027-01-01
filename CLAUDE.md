@@ -80,8 +80,7 @@
   those names, and "start" and "end" instead of left and right.
 - The look is Youssef's dark orange design with a light one beside it. The person's choice
   is in `src/mode.ts`. `look()` in the browser tests checks both, on a phone and a computer.
-- The name, CourtScout, is temporary and stands only in `src/name.ts`. Youssef has not
-  chosen it.
+- The name, شوفني باسكت (Shoofni Basket), is Karim's for now and stands only in `src/name.ts`.
 - The server sends a strict Content-Security-Policy: no inline scripts or styles, and
   nothing from other sites. Test with `npm run e2e`, which goes through that server.
 - Clips: `shrink.ts` cuts and shrinks in the browser, `uploads.ts` sends. The server

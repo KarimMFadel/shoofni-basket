@@ -218,9 +218,8 @@ export const Brand = () => (
     <i>
       <Icon name="ball" />
     </i>
-    <bdi dir="ltr" aria-hidden="true">
-      {wordmark[0]}
-      <em>{wordmark[1]}</em>
+    <bdi aria-hidden="true">
+      {wordmark[0]} <em>{wordmark[1]}</em>
     </bdi>
   </Link>
 );

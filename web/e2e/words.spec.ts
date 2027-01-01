@@ -51,7 +51,7 @@ test('a visitor turns the site to English and back', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await page.getByRole('button', { name: 'EN' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Find your child a chance');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Show your game');
   await look(page, 'en-01-home');
   // Nothing was left in Arabic but the way back.
   expect(((await page.locator('body').innerText()).match(/[\u0600-\u06ff]+/g) ?? []).join(' ')).toBe('ع');

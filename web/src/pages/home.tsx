@@ -16,43 +16,39 @@ const steps: [IconName, string, string][] = [
   ['id', t('الكارت والفيديو', 'Card and video'), t('المركز والطول والسن، وفيديو لحد دقيقتين.', 'Position, height and age, and up to two minutes of video.')],
   [
     'msg',
-    t('المدرب يشوف', 'The coach looks'),
-    t('بيشوف اللي مناسب لاحتياجه بس. لو عايز لاعب، يدعيه لتمرينة.', 'Coaches see only players who fit their need. If they want one, they invite them to a tryout.'),
+    t('المدرب يلاقيك', 'A coach finds you'),
+    t('بيدوّر بالمركز والسن والطول. لو عايزك، يدعيك لتمرينة.', 'They search by position, age and height. If they want you, they invite you to a tryout.'),
   ],
   [
     'club',
     t('النادي يأكد', 'The club confirms'),
     t('إداري النادي يأكد الميعاد والمكان ومين هيستقبل اللاعب.', 'A club officer confirms the time, the place and who meets the player.'),
   ],
-  ['ok', t('إنت تقرر', 'You decide'), t('توافق أو ترفض. من غير موافقتك مفيش تمرينة.', 'Say yes or no. Without your yes, there is no tryout.')],
+  ['ok', t('إنت تقرر', 'You decide'), t('توافق أو ترفض. ولو اللاعب صغير، القرار لولي أمره.', 'Say yes or no. For a young player, the guardian decides.')],
 ];
-const forCoaches: [IconName, string, string][] = [
-  ['find', t('على مقاس احتياجك', 'Matched to your need'), t('المركز والسن والطول اللي إنت كاتبهم.', 'By the position, age and height you wrote.')],
-  [
-    'vid',
-    t('اللحظة على طول', 'Straight to the moment'),
-    t('دوس على «تسديد» أو «من غير كورة» والفيديو يروح لها.', 'Press "Shooting" or "Off the ball" and the video jumps there.'),
-  ],
-  ['save', t('احفظ وارجع', 'Save and come back'), t('اللي محتاج تفكير يفضل عندك في الاحتياج.', 'Players you want to think about stay in your need.')],
-  ['club', t('الدعوة عن طريق النادي', 'Invite through the club'), t('الإداري يأكدها، وبعدها ولي الأمر يقرر.', 'The officer confirms it, then the guardian decides.')],
+const strip: [string, string][] = [
+  [t('كل الأعمار', 'Every age'), t('بنين وبنات', 'Boys and girls')],
+  [t('دقيقتين', '2 minutes'), t('فيديو في كارت كل لاعب', "of video on each player's card")],
+  [t('النادي', 'The club'), t('بيأكد كل دعوة لتمرينة', 'confirms every tryout')],
+  [t('الأهل', 'The family'), t('قرارهم لأي لاعب صغير', 'decides for a young player')],
+];
+const platform: [IconName, string, string][] = [
+  ['shield', t('مدربين راجعناهم', 'Checked coaches'), t('بنراجع شغل المدرب في النادي قبل ما يدعي أي لاعب.', "We check a coach's role at the club before they can invite anyone.")],
+  ['vid', t('اللحظة على طول', 'Straight to the moment'), t('دوس على «تسديد» أو «من غير كورة» والفيديو يروح لها.', 'Press "Shooting" or "Off the ball" and the video jumps there.')],
+  ['list', t('احتياجك محفوظ', 'Your need is saved'), t('اكتب المركز والسن والطول مرة، وارجع للمناسبين في أي وقت.', 'Write the position, age and height once, and come back to who fits any time.')],
+  ['club', t('الدعوة عن طريق النادي', 'Invite through the club'), t('الإداري يأكدها، وبعدها اللاعب أو ولي أمره يقرر.', 'The officer confirms it, then the player or their guardian decides.')],
+  ['eyeoff', t('رقمك مش ظاهر', 'Your number stays hidden'), t('ما يوصلش للنادي غير لو وافقت تشاركه.', 'The club gets it only if you agree to share it.')],
+  ['flag', t('بلّغ أو احظر', 'Report or block'), t('أي مشكلة ليها زرار، وحد من فريقنا بيراجعها.', 'Every problem has a button, and someone on our team looks at it.')],
 ];
 const safety: [IconName, string, string][] = [
-  [
-    'lock',
-    t('الكارت مش منشور للناس', 'The card is never public'),
-    t('بيشوفه بس المدربين اللي راجعنا شغلهم في النادي، ولو احتياجهم مناسب.', 'Only coaches whose club role we have checked see it, and only if their need fits.'),
-  ],
-  ['eyeoff', t('رقمك مش ظاهر', 'Your number stays hidden'), t('ما يوصلش للنادي غير لو وافقت تشاركه.', 'The club gets it only if you agree to share it.')],
-  [
-    'undo',
-    t('تقدر تسحب موافقتك', 'You can withdraw consent'),
-    t('الكارت يختفي من عند المدربين، والفيديو يتمسح من عندنا.', 'Coaches stop seeing the card, and we delete the video.'),
-  ],
+  ['user', t('موافقة ولي الأمر الأول', 'The guardian agrees first'), t('حساب اللاعب الصغير ما بيفتحش من غيرها.', "A young player's account doesn't open without it.")],
+  ['lock', t('الكارت مش مفتوح للزوار', 'Visitors see no cards'), t('بيشوفه اللي عنده حساب مفتوح في الموقع بس.', 'Only people with an open account on the site see them.')],
+  ['undo', t('تقدر تسحب موافقتك', 'You can withdraw consent'), t('الكارت يختفي من الموقع، والفيديو يتمسح من عندنا.', 'The card leaves the site, and we delete the video.')],
 ];
 /** Drawings, not people. Real cards never show here. */
 const examples: [image: string, name: string, city: string, age: string, height: string, position: string, clip: string][] = [
   [example1, t('مريم', 'Mariam'), t('المنصورة', 'Mansoura'), t('١٤', '14'), t('١٦٣', '163'), t('صانع ألعاب', 'Point guard'), t('١:٢٠', '1:20')],
-  [example2, t('سيف', 'Seif'), t('طنطا', 'Tanta'), t('١٥', '15'), t('١٨٦', '186'), t('جناح قوي', 'Power forward'), t('١:٥٠', '1:50')],
+  [example2, t('سيف', 'Seif'), t('طنطا', 'Tanta'), t('٢١', '21'), t('١٨٦', '186'), t('جناح قوي', 'Power forward'), t('١:٥٠', '1:50')],
   [example3, t('حبيبة', 'Habiba'), t('الجيزة', 'Giza'), t('١٢', '12'), t('١٥٨', '158'), t('مدافع مسدد', 'Shooting guard'), t('٠:٥٥', '0:55')],
 ];
 
@@ -60,30 +56,37 @@ export function Home() {
   const { me } = useSession(),
     night = dark.use();
   if (me) return <Navigate to={sectionsOf(me)[0]![0]} replace />;
+  const [sample] = examples;
   return (
     <Open
-      title={t(`${siteName}: فرصة في نادي سلة`, `${siteName}: a chance at a basketball club`)}
+      title={t(`${siteName}: ورّي لعبك، وخلّي الناس تشوفك`, `${siteName}: show your game, get discovered`)}
       look="front"
       start={
         <>
           <Brand />
           <nav className="links-in" aria-label={t('في الصفحة دي', 'On this page')}>
+            <Link to="#discover">{t('اكتشف', 'Discover')}</Link>
+            <Link to="#scouts">{t('الكشافة', 'Scouting')}</Link>
             <Link to="#how">{t('إزاي بتشتغل', 'How it works')}</Link>
-            <Link to="#coaches">{t('للمدربين', 'For coaches')}</Link>
-            <Link to="#safety">{t('أمان الولاد', 'Child safety')}</Link>
+            <Link to="#safety">{t('الأمان', 'Safety')}</Link>
           </nav>
         </>
       }
       end={
-        <Go to="/login" look="small">
-          {t('دخول', 'Sign in')}
-        </Go>
+        <>
+          <Go to="/login" look="small plain">
+            {t('دخول', 'Sign in')}
+          </Go>
+          <Go to="/signup" look="small main join">
+            {t('اشترك', 'Join')}
+          </Go>
+        </>
       }
       foot={
         <footer>
           <div className="in">
             <Brand />
-            <p className="quiet">{t('إحنا لسه في فترة تجربة.', 'We are still in a pilot.')}</p>
+            <p className="quiet">{t('إحنا لسه في فترة تجربة. تطبيق الموبايل جاي بعد الموقع.', 'We are still in a pilot. The mobile app comes after the website.')}</p>
             <LegalLinks />
           </div>
         </footer>
@@ -96,14 +99,15 @@ export function Home() {
           </div>
           <div className="words">
             <RequestClosed />
-            <span className="pill">{t('سلة للناشئين تحت ١٨ سنة في مصر', 'Basketball for under-18s in Egypt')}</span>
+            <span className="pill">{t('سلة لكل الأعمار في مصر', 'Basketball for every age in Egypt')}</span>
             <h1>
-              {t('لاقي فرصة لابنك أو بنتك', 'Find your child a chance')} <em>{t('في نادي سلة', 'at a basketball club')}</em>
+              {t('ورّي لعبك.', 'Show your game.')} <br />
+              {t('خلّي الناس', 'Get')} <em>{t('تشوفك.', 'discovered.')}</em>
             </h1>
             <p>
               {t(
-                'اعمل كارت لاعب معاه فيديو قصير، والمدرب اللي محتاج نفس المركز يشوفه. لو فيه دعوة لتمرينة، النادي يأكدها وإنت اللي تقرر.',
-                'Make a player card with a short video, and a coach who needs that position can see it. If there is an invitation to a tryout, the club confirms it and you decide.',
+                'اعمل كارت لاعب معاه فيديو قصير، وخلّي المدربين والأندية يلاقوك. لو فيه دعوة لتمرينة، النادي بيأكدها والقرار ليك.',
+                'Make a player card with a short video, and let coaches and clubs find you. If you are invited to a tryout, the club confirms it and the choice is yours.',
               )}
             </p>
             <div className="cta">
@@ -111,65 +115,43 @@ export function Home() {
                 {t('أنا لاعب: افتح حساب', "I'm a player: open an account")}
                 <Icon name="go" />
               </Go>
-              <Go to="/login?next=/players/new">{t('أنا ولي أمر: اعمل كارت لاعب', "I'm a parent: make a card")}</Go>
-              <Go to="/login?next=/needs/new">{t('أنا مدرب: اكتب احتياجك', "I'm a coach: post a need")}</Go>
+              <Go to="/login?next=/needs/new">
+                <Icon name="find" />
+                {t('أنا مدرب: دوّر على لاعيبة', "I'm a coach: find players")}
+              </Go>
             </div>
             <p className="small invited">
               {t(
-                'حساب اللاعب بيفتح بعد موافقة ولي أمره. أولياء الأمور والمدربين بالدعوة بس دلوقتي.',
-                "A player's account opens after their guardian agrees. Guardians and coaches join by invitation only for now.",
+                'لو اللاعب صغير، حسابه بيفتح بعد موافقة ولي أمره. المدربين بالدعوة بس دلوقتي.',
+                "A young player's account opens after their guardian agrees. Coaches join by invitation only for now.",
               )}
             </p>
-            <ul className="sure">
-              <li>
-                <Icon name="lock" />
-                {t('الكارت مش منشور للناس', 'The card is never public')}
-              </li>
-              <li>
-                <Icon name="shield" />
-                {t('النادي يأكد كل دعوة', 'The club confirms every invitation')}
-              </li>
-            </ul>
           </div>
         </div>
       </section>
 
-      <section className="sec band" id="how">
-        <div className="in">
-          <div className="intro">
-            <span className="eye">{t('إزاي بتشتغل', 'How it works')}</span>
-            <h2>
-              {t('من الكارت', 'From the card')} <em>{t('للتمرينة', 'to the tryout')}</em>
-            </h2>
-          </div>
-          <ol className="steps">
-            {steps.map(([icon, title, text], n) => (
-              <li key={title} className="box">
-                <span className="ghost num" aria-hidden="true">
-                  {t('١٢٣٤', '1234')[n]}
-                </span>
-                <span className="tile">
-                  <Icon name={icon} />
-                </span>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
+      <section className="strip-facts" aria-label={t('باختصار', 'In short')}>
+        <ul className="in">
+          {strip.map(([big, small]) => (
+            <li key={big}>
+              <b className="num">{big}</b>
+              <span className="quiet">{small}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      <section className="sec">
+      <section className="sec" id="discover">
         <div className="in">
           <div className="intro">
-            <span className="eye">{t('كارت اللاعب', 'Player card')}</span>
+            <span className="eye">{t('اكتشف', 'Discover')}</span>
             <h2>
-              {t('كل اللي المدرب محتاجه', 'All a coach needs')} <em>{t('في نظرة', 'at a glance')}</em>
+              {t('كل لاعب', 'Every player')} <em>{t('ليه كارت', 'has a card')}</em>
             </h2>
             <p className="quiet">
               {t(
-                'دي أمثلة مرسومة. الكروت الحقيقية مش بتظهر هنا، وبيشوفها بس المدربين اللي راجعنا شغلهم في النادي.',
-                'These are drawn examples. Real cards never appear here. Only coaches whose club role we have checked can see them.',
+                'دي أمثلة مرسومة، مش لاعيبة حقيقيين. الكروت الحقيقية بتظهر بعد ما تدخل بحسابك.',
+                'These are drawn examples, not real players. Real cards appear once you sign in.',
               )}
             </p>
           </div>
@@ -213,26 +195,115 @@ export function Home() {
         </div>
       </section>
 
-      <section className="sec band" id="coaches">
-        <div className="in split">
-          <div>
-            <span className="eye">{t('للمدربين', 'For coaches')}</span>
+      <section className="sec band" id="scouts">
+        <div className="in">
+          <div className="intro">
+            <span className="eye">{t('للكشافة والمدربين', 'For scouts and coaches')}</span>
             <h2>
-              {t('اكتب احتياجك،', 'Post your need,')} <em>{t('وشوف المناسبين بس', 'see only who fits')}</em>
+              {t('دوّر على اللاعب', 'Find the player')} <em>{t('اللي ناقص فريقك', 'your team is missing')}</em>
             </h2>
             <p className="quiet lead">
-              {t(
-                'مركز وسن وطول، من غير ما تلف على كروت مش ليك. ولو لاعب عجبك، ادعيه لتمرينة عن طريق ناديك.',
-                'Position, age and height, with no endless scrolling. Like a player? Invite them to a tryout through your club.',
-              )}
+              {t('صفّي بالمركز والسن والطول والمحافظة، وافتح كارت اللاعب جنب النتايج.', 'Filter by position, age, height and governorate, and open a card beside the results.')}
             </p>
-            <Go to="/login?next=/needs/new" look="main">
-              {t('اكتب احتياجك', 'Post a need')}
-              <Icon name="go" />
-            </Go>
           </div>
-          <div className="g2">
-            {forCoaches.map(([icon, title, text]) => (
+          <div className="scout">
+            <div className="box">
+              <div className="box-head">
+                <h3>{t('البحث', 'Search')}</h3>
+                <Tag>{t('مثال', 'Example')}</Tag>
+              </div>
+              <ul className="wrap">
+                {[t('بنات', 'Girls'), t('من ١٢ لـ ١٤ سنة', '12 to 14 years old'), t('من ١٥٥ سم', '155 cm or taller'), t('كل المحافظات', 'All governorates')].map((f) => (
+                  <li key={f} className="tag">
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <ul className="found">
+                {[examples[0]!, examples[2]!].map(([image, name, city, age, tall, position], n) => (
+                  <li key={name} className={n ? undefined : 'on'}>
+                    <div className="face">
+                      <img src={image} alt="" loading="lazy" />
+                    </div>
+                    <div>
+                      <b>{name}</b>
+                      <br />
+                      <span className="quiet">
+                        {position}
+                        {t('، ', ', ')}
+                        {city}
+                      </span>
+                    </div>
+                    <span className="num">
+                      {tall} <small>{t('سم', 'cm')}</small>
+                      <span className="sr">
+                        {t('، السن', ', age')} {age}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="box">
+              <div className="box-head">
+                <div>
+                  <p className="quiet">{t('كارت اللاعب', 'Player card')}</p>
+                  <h3>{sample![1]}</h3>
+                </div>
+                <span className="pos">{sample![5]}</span>
+              </div>
+              <Facts
+                of={[
+                  [t('السن', 'Age'), t('١٤ سنة', '14 years old')],
+                  [t('الطول', 'Height'), t('١٦٣ سم', '163 cm')],
+                  [t('الوزن', 'Weight'), t('٥٢ كجم', '52 kg')],
+                  [t('الفيديو', 'Video'), t('١:٢٠، فيه ٣ لحظات', '1:20, with 3 moments')],
+                ]}
+              />
+              <Go to="/login?next=/needs/new" look="main">
+                {t('ابدأ البحث', 'Start searching')}
+                <Icon name="go" />
+              </Go>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="sec" id="how">
+        <div className="in">
+          <div className="intro">
+            <span className="eye">{t('إزاي بتشتغل', 'How it works')}</span>
+            <h2>
+              {t('من الكارت', 'From the card')} <em>{t('للتمرينة', 'to the tryout')}</em>
+            </h2>
+          </div>
+          <ol className="steps">
+            {steps.map(([icon, title, text], n) => (
+              <li key={title} className="box">
+                <span className="ghost num" aria-hidden="true">
+                  {t('١٢٣٤', '1234')[n]}
+                </span>
+                <span className="tile">
+                  <Icon name={icon} />
+                </span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="sec band" id="platform">
+        <div className="in">
+          <div className="intro">
+            <span className="eye">{t('الموقع', 'The site')}</span>
+            <h2>
+              {t('من أول الكارت', 'From the first card')} <em>{t('لحد الملعب', 'to the court')}</em>
+            </h2>
+          </div>
+          <div className="g3">
+            {platform.map(([icon, title, text]) => (
               <div key={title} className="box feature">
                 <Icon name={icon} />
                 <h3>{title}</h3>
@@ -259,9 +330,9 @@ export function Home() {
             <Way club="good" guardian="wait" />
           </div>
           <div>
-            <span className="eye">{t('أمان الولاد', 'Child safety')}</span>
+            <span className="eye">{t('الأمان', 'Safety')}</span>
             <h2>
-              {t('القرار', 'The decision')} <em>{t('في إيد الأهل', "is the family's")}</em>
+              {t('القرار', 'The decision')} <em>{t('في إيدك إنت وأهلك', 'stays with you and your family')}</em>
             </h2>
             <ul className="stack promises">
               {safety.map(([icon, title, text]) => (
@@ -277,6 +348,18 @@ export function Home() {
               ))}
             </ul>
           </div>
+        </div>
+      </section>
+
+      <section className="sec last">
+        <div className="in">
+          <h2>
+            {t('جاهز', 'Ready to')} <em>{t('تورّي لعبك؟', 'show your game?')}</em>
+          </h2>
+          <Go to="/signup" look="main">
+            {t('اعمل كارتك', 'Make your card')}
+            <Icon name="go" />
+          </Go>
         </div>
       </section>
     </Open>
