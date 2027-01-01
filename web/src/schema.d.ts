@@ -116,7 +116,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve, with the code. Makes the guardian's account if the phone has none */
+        /** Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is the player's device */
         post: operations["approve-guardian-request"];
         delete?: never;
         options?: never;
@@ -289,7 +289,7 @@ export interface paths {
         get: operations["get-me"];
         put?: never;
         post?: never;
-        /** Erase the account, its players and their videos. A player's own account goes with its card */
+        /** Erase the account, its players and their videos. A player's own account goes with its card, also while it is closed */
         delete: operations["delete-me"];
         options?: never;
         head?: never;
@@ -752,7 +752,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open the account, or erase it */
+        /** After a call to the guardian: open the account, or erase it */
         post: operations["decide-held-approval"];
         delete?: never;
         options?: never;
@@ -875,7 +875,8 @@ export interface paths {
         get: operations["get-person"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Erase an account for good, with its players, cards and clips, for somebody who can't do it themselves */
+        delete: operations["erase-person"];
         options?: never;
         head?: never;
         patch?: never;
@@ -943,6 +944,23 @@ export interface paths {
         put?: never;
         /** Publish a card or send it back */
         post: operations["review-player"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/players/{id}/guardian-called": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that you called the guardian about this player. Says nothing about their identity */
+        post: operations["guardian-called"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1242,6 +1260,20 @@ export interface components {
              */
             version: number;
         };
+        ApproveResultBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ApproveResultBody.json
+             */
+            readonly $schema?: string;
+            /** @description Left out if not signed_in */
+            me?: components["schemas"]["Me"];
+            /** @description false if this was the player's device: the session there stays the player's, and the guardian signs in on their own phone */
+            signed_in: boolean;
+            /** @description Only for client=app */
+            token?: string;
+        };
         AuditEntry: {
             /**
              * @description watch: the actor was given a link to the clip
@@ -1352,12 +1384,12 @@ export interface components {
             videos: components["schemas"]["Video"][] | null;
         };
         CardGuardian: {
-            /** @description Record the call with /review/people/{id}/verify. A card with own_account can't be published without it */
-            checked: boolean;
+            /** @description The player signed up, or the guardian came by a player's link, and nobody called them about this player yet. The card can't be published before /review/players/{id}/guardian-called */
+            call_needed: boolean;
             /** Format: uuid */
             id: string;
             name: string;
-            /** @description To call before the first publication, if the player signed up themselves */
+            /** @description To call, if call_needed */
             phone: string;
             /** @enum {string} */
             relation?: "father" | "mother" | "other";
@@ -1597,7 +1629,6 @@ export interface components {
             /** Format: date-time */
             approved_at: string;
             first_name: string;
-            guardian_checked: boolean;
             /** Format: uuid */
             guardian_id: string;
             guardian_name: string;
@@ -1605,7 +1636,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             player_phone: string;
-            /** @description club_or_reviewer: the guardian is a coach, officer or reviewer. same_device: approved in the browser the player signed up in */
+            /** @description club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in the browser the player signed up in */
             reasons: ("club_or_reviewer" | "many_players" | "same_device")[] | null;
             /** @enum {string} */
             relation: "father" | "mother" | "other";
@@ -1617,7 +1648,7 @@ export interface components {
              * @example https://example.com/schemas/HeldDecisionRequestBody.json
              */
             readonly $schema?: string;
-            /** @description false erases the player's account */
+            /** @description true records that you called the guardian about this player. false erases the player's account, and the guardian's if this approval made it */
             approve: boolean;
         };
         Invitation: {
@@ -1927,9 +1958,11 @@ export interface components {
             expires_at?: string;
             /** @description Mostly hidden. This and the rest only while waiting */
             guardian_phone?: string;
+            /** @description A message waits to be sent. It may take a while */
+            message_on_its_way?: boolean;
             /**
              * Format: date-time
-             * @description Our last message to the guardian. Left out if we sent none: share the link instead
+             * @description When our last message to the guardian left. Left out if none did: share the link instead
              */
             message_sent_at?: string;
             /**
@@ -2104,6 +2137,11 @@ export interface components {
             mandates: components["schemas"]["Mandate"][] | null;
             name: string;
             phone: string;
+            /**
+             * @description Only for a player who signed up
+             * @enum {string}
+             */
+            player_account?: "waiting" | "held" | "open" | "closed";
             suspended: boolean;
             verified: boolean;
         };
@@ -2114,6 +2152,10 @@ export interface components {
              * @example https://example.com/schemas/PersonDetails.json
              */
             readonly $schema?: string;
+            /** @description Players' own accounts that this person approved */
+            accounts: components["schemas"]["PlayerAccount"][] | null;
+            /** @description Of a player who signed up, once somebody approved */
+            guardian?: components["schemas"]["PersonsGuardian"];
             /** Format: uuid */
             id: string;
             /** @description On any side, newest first */
@@ -2123,10 +2165,23 @@ export interface components {
             mandates: components["schemas"]["Mandate"][] | null;
             name: string;
             phone: string;
+            /**
+             * @description Only for a player who signed up
+             * @enum {string}
+             */
+            player_account?: "waiting" | "held" | "open" | "closed";
             /** @description As a guardian, or the player's own card */
             players: components["schemas"]["Player"][] | null;
             suspended: boolean;
             verified: boolean;
+        };
+        PersonsGuardian: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone: string;
+            /** @enum {string} */
+            relation: "father" | "mother" | "other";
         };
         Player: {
             /**
@@ -2191,6 +2246,13 @@ export interface components {
             videos: components["schemas"]["Video"][] | null;
         };
         PlayerAccount: {
+            /** @description The text the guardian agreed to, which may be older than the current one */
+            agreed: components["schemas"]["ConsentText"];
+            /**
+             * @description The language it was read in
+             * @enum {string}
+             */
+            agreed_in: "ar" | "en";
             /**
              * Format: date-time
              * @description Then the account closes, until the guardian agrees again
@@ -2540,6 +2602,7 @@ export interface components {
              */
             client: "app" | "web";
             code: string;
+            /** @description Letters, spaces, hyphens and apostrophes: it goes into a message */
             first_name: string;
             guardian_phone: string;
             /**
@@ -2913,7 +2976,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LoginResultBody"];
+                    "application/json": components["schemas"]["ApproveResultBody"];
                 };
             };
             /** @description Error */
@@ -4601,6 +4664,35 @@ export interface operations {
             };
         };
     };
+    "erase-person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "suspend-person": {
         parameters: {
             query?: never;
@@ -4702,6 +4794,35 @@ export interface operations {
                 "application/json": components["schemas"]["ReviewPlayerRequestBody"];
             };
         };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "guardian-called": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No Content */
             204: {

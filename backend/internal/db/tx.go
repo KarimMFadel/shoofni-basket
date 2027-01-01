@@ -15,7 +15,7 @@ const deadlock = "40P01"
 // InTx runs fn in one transaction. The audit triggers record actor as the
 // person behind every change in it; pass uuid.Nil() for background work.
 //
-// Lock order: users, players, invitations. Should two transactions still wait
+// Lock order: phones, guardian requests, users, players' accounts, players, invitations. Should two transactions still wait
 // for each other, PostgreSQL undoes one and fn runs again, so fn must do nothing
 // outside the database that can't be repeated.
 func InTx(ctx context.Context, pool *pgxpool.Pool, actor uuid.UUID, fn func(tx pgx.Tx, q *Queries) error) error {

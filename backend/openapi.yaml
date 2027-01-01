@@ -82,6 +82,28 @@ components:
         - client
         - token
       type: object
+    ApproveResultBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ApproveResultBody.json
+          format: uri
+          readOnly: true
+          type: string
+        me:
+          $ref: "#/components/schemas/Me"
+          description: Left out if not signed_in
+        signed_in:
+          description: "false if this was the player's device: the session there stays the player's, and the guardian signs in on their own phone"
+          type: boolean
+        token:
+          description: Only for client=app
+          type: string
+      required:
+        - signed_in
+      type: object
     AuditEntry:
       additionalProperties: false
       properties:
@@ -346,8 +368,8 @@ components:
     CardGuardian:
       additionalProperties: false
       properties:
-        checked:
-          description: Record the call with /review/people/{id}/verify. A card with own_account can't be published without it
+        call_needed:
+          description: The player signed up, or the guardian came by a player's link, and nobody called them about this player yet. The card can't be published before /review/players/{id}/guardian-called
           type: boolean
         id:
           format: uuid
@@ -355,7 +377,7 @@ components:
         name:
           type: string
         phone:
-          description: To call before the first publication, if the player signed up themselves
+          description: To call, if call_needed
           type: string
         relation:
           enum:
@@ -367,7 +389,7 @@ components:
         - id
         - name
         - phone
-        - checked
+        - call_needed
       type: object
     CloseReportRequestBody:
       additionalProperties: false
@@ -487,7 +509,7 @@ components:
         phone:
           examples:
             - "+201000000001"
-          pattern: ^\+[1-9][0-9]{7,14}$
+          pattern: ^\+201[0-9]{9}$
           type: string
       required:
         - phone
@@ -591,7 +613,7 @@ components:
           readOnly: true
           type: string
         guardian_phone:
-          pattern: ^\+[1-9][0-9]{7,14}$
+          pattern: ^\+201[0-9]{9}$
           type: string
       required:
         - guardian_phone
@@ -777,8 +799,6 @@ components:
           type: string
         first_name:
           type: string
-        guardian_checked:
-          type: boolean
         guardian_id:
           format: uuid
           type: string
@@ -792,7 +812,7 @@ components:
         player_phone:
           type: string
         reasons:
-          description: "club_or_reviewer: the guardian is a coach, officer or reviewer. same_device: approved in the browser the player signed up in"
+          description: "club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in the browser the player signed up in"
           items:
             enum:
               - club_or_reviewer
@@ -816,7 +836,6 @@ components:
         - guardian_id
         - guardian_name
         - guardian_phone
-        - guardian_checked
         - relation
         - reasons
         - approved_at
@@ -832,7 +851,7 @@ components:
           readOnly: true
           type: string
         approve:
-          description: false erases the player's account
+          description: true records that you called the guardian about this player. false erases the player's account, and the guardian's if this approval made it
           type: boolean
       required:
         - approve
@@ -1172,7 +1191,7 @@ components:
           pattern: ^[0-9]{6}$
           type: string
         phone:
-          pattern: ^\+[1-9][0-9]{7,14}$
+          pattern: ^\+201[0-9]{9}$
           type: string
         request_id:
           description: From the answer to /auth/code
@@ -1454,8 +1473,11 @@ components:
         guardian_phone:
           description: Mostly hidden. This and the rest only while waiting
           type: string
+        message_on_its_way:
+          description: A message waits to be sent. It may take a while
+          type: boolean
         message_sent_at:
-          description: "Our last message to the guardian. Left out if we sent none: share the link instead"
+          description: "When our last message to the guardian left. Left out if none did: share the link instead"
           format: date-time
           type: string
         next_message_at:
@@ -1670,7 +1692,7 @@ components:
           minLength: 1
           type: string
         phone:
-          pattern: ^\+[1-9][0-9]{7,14}$
+          pattern: ^\+201[0-9]{9}$
           type: string
       required:
         - name
@@ -1792,6 +1814,14 @@ components:
           type: string
         phone:
           type: string
+        player_account:
+          description: Only for a player who signed up
+          enum:
+            - waiting
+            - held
+            - open
+            - closed
+          type: string
         suspended:
           type: boolean
         verified:
@@ -1815,6 +1845,16 @@ components:
           format: uri
           readOnly: true
           type: string
+        accounts:
+          description: Players' own accounts that this person approved
+          items:
+            $ref: "#/components/schemas/PlayerAccount"
+          type:
+            - array
+            - "null"
+        guardian:
+          $ref: "#/components/schemas/PersonsGuardian"
+          description: Of a player who signed up, once somebody approved
         id:
           format: uuid
           type: string
@@ -1838,6 +1878,14 @@ components:
           type: string
         phone:
           type: string
+        player_account:
+          description: Only for a player who signed up
+          enum:
+            - waiting
+            - held
+            - open
+            - closed
+          type: string
         players:
           description: As a guardian, or the player's own card
           items:
@@ -1851,6 +1899,7 @@ components:
           type: boolean
       required:
         - players
+        - accounts
         - invitations
         - id
         - name
@@ -1859,6 +1908,28 @@ components:
         - verified
         - suspended
         - mandates
+      type: object
+    PersonsGuardian:
+      additionalProperties: false
+      properties:
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+        relation:
+          enum:
+            - father
+            - mother
+            - other
+          type: string
+      required:
+        - id
+        - name
+        - phone
+        - relation
       type: object
     Player:
       additionalProperties: false
@@ -2028,6 +2099,15 @@ components:
     PlayerAccount:
       additionalProperties: false
       properties:
+        agreed:
+          $ref: "#/components/schemas/ConsentText"
+          description: The text the guardian agreed to, which may be older than the current one
+        agreed_in:
+          description: The language it was read in
+          enum:
+            - ar
+            - en
+          type: string
         agreed_until:
           description: Then the account closes, until the guardian agrees again
           format: date-time
@@ -2068,6 +2148,8 @@ components:
         - relation
         - agreed_until
         - player_id
+        - agreed
+        - agreed_in
       type: object
     PlayerInput:
       additionalProperties: false
@@ -2739,7 +2821,7 @@ components:
         phone:
           examples:
             - "+201900000100"
-          pattern: ^\+[1-9][0-9]{7,14}$
+          pattern: ^\+201[0-9]{9}$
           type: string
       required:
         - phone
@@ -2768,11 +2850,12 @@ components:
           pattern: ^[0-9]{6}$
           type: string
         first_name:
+          description: "Letters, spaces, hyphens and apostrophes: it goes into a message"
           maxLength: 40
           minLength: 1
           type: string
         guardian_phone:
-          pattern: ^\+[1-9][0-9]{7,14}$
+          pattern: ^\+201[0-9]{9}$
           type: string
         language:
           description: Of the screen. The guardian's message uses it too
@@ -2782,7 +2865,7 @@ components:
           type: string
         phone:
           description: The player's own
-          pattern: ^\+[1-9][0-9]{7,14}$
+          pattern: ^\+201[0-9]{9}$
           type: string
         request_id:
           description: From the answer to /signup/code
@@ -3251,7 +3334,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LoginResultBody"
+                $ref: "#/components/schemas/ApproveResultBody"
           description: OK
           headers:
             Set-Cookie:
@@ -3263,7 +3346,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      summary: Approve, with the code. Makes the guardian's account if the phone has none
+      summary: Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is the player's device
       tags:
         - guardian link
   /v1/guardian-requests/code:
@@ -3582,7 +3665,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Erase the account, its players and their videos. A player's own account goes with its card
+      summary: Erase the account, its players and their videos. A player's own account goes with its card, also while it is closed
       tags:
         - account
     get:
@@ -4517,7 +4600,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Open the account, or erase it
+      summary: "After a call to the guardian: open the account, or erase it"
       tags:
         - review
   /v1/review/clubs:
@@ -4744,6 +4827,30 @@ paths:
       tags:
         - review
   /v1/review/people/{id}:
+    delete:
+      operationId: erase-person
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Erase an account for good, with its players, cards and clips, for somebody who can't do it themselves
+      tags:
+        - review
     get:
       operationId: get-person
       parameters:
@@ -4876,6 +4983,31 @@ paths:
         - bearer: []
         - cookie: []
       summary: Publish a card or send it back
+      tags:
+        - review
+  /v1/review/players/{id}/guardian-called:
+    post:
+      operationId: guardian-called
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Record that you called the guardian about this player. Says nothing about their identity
       tags:
         - review
   /v1/review/players/{id}/hide:

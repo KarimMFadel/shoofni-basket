@@ -102,11 +102,17 @@ With `SHOTS=folder` it also saves pictures of the screens.
   ways: a message from us, and one the player shares. The link reads a first name and an age, and
   declines. Approving always needs a code sent to the guardian's own phone.
 - After that, coaches see the card only once the guardian agreed a second time (`show_profile`) and a
-  reviewer called them and recorded it. The player edits the card and clips, and reads invitations
+  reviewer called them about this player and recorded it. A call is not an identity check, and counts for
+  one player. A card that such a guardian makes for another child needs its own call. The player edits the card and clips, and reads invitations
   without phones. Consents, answers and blocks are the guardian's.
-- An approval waits for a reviewer when the guardian is a coach, officer or reviewer, has more than 4
-  players, or approved in the browser or session the player signed up in. The guardian's own club never
-  sees the player.
+- An approval waits for a reviewer when the guardian is a reviewer, is or was a coach or officer, has more
+  than 4 players, or approved in the browser or session the player signed up in, where nobody is signed in by
+  it. Until then a new guardian can add no card. A no, or 30 days without an answer, erases the player's account,
+  and the guardian's if the approval made it. The guardian's own club never sees the player.
+- Codes to a phone that may be a stranger's are counted by marks that outlive the request: 6 in a day and 12
+  in 7 days, apart for the shared link and the link we sent, and 2 in 7 days through a shared link after a no.
+- A player may erase the account also while it is closed. A reviewer can erase an account for somebody who
+  can't. The phone of an account that was stopped can't open or approve one for 90 days after that.
 - No answer in 7 days, a no, or a cancel erases the player's account at once. A keyed hash of the phones
   stays for 7 days, or 90 after a no, to limit messages. Withdrawing `open_account` erases the account,
   the card and the clips.
@@ -145,13 +151,16 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `GUARDIAN_WAIT_DAYS` | 7 | How long a guardian has to answer. A proposal |
 | `KEEP_DECLINED_DAYS` | 90 | No messages to a phone that said no. A proposal |
 | `PLAYERS_PER_GUARDIAN` | 4 | With more under one phone, a reviewer looks first. A proposal |
-| `LINK_KEY` | only in development | A secret of 32 characters or more. Makes the guardians' links and hides phones. A new one ends every open link |
+| `HELD_APPROVAL_DAYS` | 30 | How long an approval waits for a reviewer, then counts as refused. A proposal |
+| `KEEP_ENDED_DAYS` | 90 | How long a player's account stays after the guardian's yes ran out. A placeholder: Karim and the lawyer decide |
+| `LINK_KEY` | only in development | A secret of 32 characters or more. Makes the guardians' links. After a new one the links that are out stop working, and players share new ones |
+| `PHONE_KEY` | only in development | Another such secret, for the marks that stand for phones. Never change it: every no and every limit would be forgotten |
 | `KEEP_LINKS_DAYS` | 365 | How long to remember who was given a link to a clip. A placeholder: Karim and the lawyer decide |
 | `WORK_DIR` | a folder in the system's temporary one | Clips are prepared here. Leftovers are removed at start |
 | `BEHIND_PROXY` | empty | `yes` when a proxy sits in front and writes `X-Forwarded-For`. Without a proxy leave it empty, or visitors can fake their address |
 | `MIN_APP_VERSION` | 0.1.0 | Older apps must update |
 | `WEB_DIR` | empty | The website's built folder. The server serves it beside the API |
-| `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The website's addresses, all on one host. Passkeys belong to that host, and in development its pages may upload clips. The first one is in the guardians' links |
+| `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The website's addresses, all on one host. Passkeys belong to that host, and in development its pages may upload clips. The first one is in the guardians' links. Outside development all must be https |
 | `DATABASE_URL`, `S3_*` | see `Makefile` | Database and video store. Any S3-compatible service |
 
 Browsers upload clips straight to the video store. In development the server sets
@@ -161,7 +170,16 @@ that up. The real bucket needs a CORS rule by hand: allow `PUT` with the
 A client repeats a request safely by sending the same `Idempotency-Key` header (a new UUID for
 each thing to create): player, clip, need, report and invitation.
 
+## Going back to an older version
+
+Never run an older program on a newer database: it would take a player who waits for a guardian for
+an adult. The program refuses this from migration 9 on. With the newer program stopped, undo its migrations first
+(from its `backend` folder: `go run github.com/pressly/goose/v3/cmd/goose@latest -dir internal/db/migrations postgres "$DATABASE_URL" down`, once for each). That erases players whom nobody approved, and stops the others.
+
 ## Not built yet
+
+Players and guardians: nobody can change who the guardian is, not even a reviewer, so the account is erased and
+opened again. Nobody is warned before a yes runs out. A card that a guardian made can't become the player's own.
 
 The mobile app has no iPhone version, no reviewer screens (they are on the
 website) and no push notifications.

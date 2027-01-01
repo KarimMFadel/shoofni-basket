@@ -60,7 +60,7 @@ test('a player signs up and can only wait', async ({ browser }) => {
   await look(player, '60-sign-up');
 
   const first = await signUp(player, 'سليم', '01900000101', '01900000199');
-  await expect(player.getByText(/بعتنا له رسالة.*آخره ١٩٩/)).toBeVisible();
+  await expect(player.getByText(/(بعتنا|بنبعت) له رسالة.*آخره ١٩٩/)).toBeVisible();
   await expect(player.getByText('٠١٩٠٠٠٠٠١٩٩')).toHaveCount(0); // Mostly hidden.
   await look(player, '61-waiting');
   // Nothing else opens.
@@ -223,18 +223,16 @@ test('the player reads an invitation without phones, and only the guardian answe
   await expect(player.getByText('مؤكدة')).toBeVisible();
 });
 
-test("a yes on the player's own phone waits for a call, and leaves no guardian signed in there", async ({ browser }) => {
+test("a yes on the player's own phone waits for a call, and signs no guardian in there", async ({ browser }) => {
   const same = await phone(browser);
   const link = await signUp(same, 'ياسين', '01900000103', '01900000104');
   await same.goto(link);
   await expect(same.getByText('ده موبايل اللاعب')).toBeVisible();
   await approve(same, link, 'أم تجريبية');
   await expect(same.getByRole('heading', { name: 'شكرًا، وصلتنا موافقتك' })).toBeVisible();
-  expect((await same.request.get('/v1/me')).status()).toBe(401);
+  expect(((await (await same.request.get('/v1/me')).json()) as { player_account?: string }).player_account).toBe('held');
   await look(same, '70-same-phone');
-  await same.goto('/login');
-  await expect(same.getByText('الطلب ده اتقفل')).toHaveCount(0);
-  await enter(same, '01900000103');
+  await same.goto('/');
   await expect(same.getByRole('heading', { name: 'ولي أمرك وافق' })).toBeVisible();
   await look(same, '71-held');
 

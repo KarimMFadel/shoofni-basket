@@ -12,16 +12,17 @@ SELECT pg_advisory_xact_lock(hashtextextended(@phone::text, 0));
 SELECT (count(*) FILTER (WHERE address = @address AND created_at > now() - interval '15 minutes'))::int AS here_now,
     (count(*) FILTER (WHERE address = @address))::int AS here_today,
     (count(*) FILTER (WHERE created_at > now() - interval '2 hours'))::int AS lately, count(*)::int AS today
-FROM login_codes WHERE phone = @phone AND purpose = @purpose AND created_at > now() - interval '1 day';
+FROM login_codes WHERE phone = @phone AND purpose = @purpose AND created_at > now() - interval '1 day'
+  AND guardian_request_id IS NOT DISTINCT FROM sqlc.narg('guardian_request_id')::uuid;
 
 -- name: InsertCode :one
-INSERT INTO login_codes (phone, code_hash, expires_at, address, purpose) VALUES ($1, $2, $3, $4, $5) RETURNING id;
+INSERT INTO login_codes (phone, code_hash, expires_at, address, purpose, guardian_request_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id;
 
 -- name: TryCode :one
 -- Counts the attempt before the code is compared, so parallel guesses can't go over the limit.
 -- Only the code of this request, so codes and guesses of somebody else don't get in the way.
 UPDATE login_codes SET attempts = attempts + 1
-WHERE id = @request_id AND phone = @phone AND purpose = @purpose
+WHERE id = @request_id AND phone = @phone AND purpose = @purpose AND guardian_request_id IS NOT DISTINCT FROM sqlc.narg('guardian_request_id')::uuid
   AND consumed_at IS NULL AND expires_at > now() AND attempts < 3
 RETURNING id, code_hash;
 
@@ -46,8 +47,8 @@ WITH old_codes AS (DELETE FROM login_codes WHERE login_codes.expires_at < now() 
 DELETE FROM sessions WHERE sessions.expires_at < now();
 
 -- name: InsertUser :one
-INSERT INTO users (phone, name, is_reviewer, verified_at)
-VALUES (@phone::text, @name, @is_reviewer, CASE WHEN @verified::bool THEN now() END) RETURNING *;
+INSERT INTO users (phone, name, is_reviewer, verified_at, by_link)
+VALUES (@phone::text, @name, @is_reviewer, CASE WHEN @verified::bool THEN now() END, @by_link) RETURNING *;
 
 -- name: ListUsers :many
 SELECT * FROM users WHERE erased_at IS NULL ORDER BY id DESC LIMIT 200;
@@ -130,6 +131,9 @@ UPDATE request_keys SET entity_id = @entity_id::uuid WHERE user_id = @user_id AN
 
 -- name: MadeWithKey :one
 SELECT entity_id, content FROM request_keys WHERE user_id = $1 AND operation = $2 AND key = $3;
+
+-- name: DeleteKeysOf :exec
+DELETE FROM request_keys WHERE user_id = $1;
 
 -- name: DeleteOldKeys :exec
 DELETE FROM request_keys WHERE created_at < now() - interval '7 days';

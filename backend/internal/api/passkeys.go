@@ -145,7 +145,7 @@ func NewReviewer(ctx context.Context, pool *pgxpool.Pool, phone, name string) er
 	return err
 }
 
-var phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
+var phonePattern = regexp.MustCompile(`^\+201[0-9]{9}$`)
 
 // mayEnrol stops someone who only stole the phone number from adding their own passkey.
 func (s *Server) mayEnrol(ctx context.Context, me db.User, code string, hasKeys bool) error {

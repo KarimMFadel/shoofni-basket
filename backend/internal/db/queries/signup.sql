@@ -10,10 +10,14 @@ SELECT * FROM player_accounts WHERE id = $1;
 -- name: LockPlayerAccount :one
 SELECT * FROM player_accounts WHERE id = $1 FOR NO KEY UPDATE;
 
+-- name: PlayerAccountsAmong :many
+SELECT id, account_state(id)::text AS state FROM player_accounts WHERE id = ANY(@ids::uuid[]);
+
 -- name: AccountsOfGuardian :many
 SELECT a.*, u.name, p.id AS player_id, coalesce(p.first_name, u.name)::text AS first_name, account_state(a.id)::text AS state,
-    (SELECT max(c.expires_at) FROM consents c WHERE c.account_id = a.id AND c.withdrawn_at IS NULL)::timestamptz AS agreed_until
+    sqlc.embed(c), sqlc.embed(t)
 FROM player_accounts a JOIN users u ON u.id = a.id LEFT JOIN players p ON p.player_user_id = a.id
+JOIN consents c ON c.account_id = a.id AND c.withdrawn_at IS NULL JOIN consent_texts t ON t.kind = c.kind AND t.version = c.version
 WHERE a.guardian_id = @guardian_id::uuid ORDER BY a.id;
 
 -- name: CardOfAccount :one
@@ -29,10 +33,20 @@ UPDATE player_accounts SET birth_date = NULL WHERE id = $1;
 UPDATE player_accounts SET guardian_id = @guardian_id::uuid, relation = @relation, held = @held, approved_at = now() WHERE id = @id;
 
 -- name: ReleaseAccount :exec
-UPDATE player_accounts SET held = '{}' WHERE id = $1;
+-- The reviewer called the guardian, which is what opens the account.
+UPDATE player_accounts SET held = '{}', guardian_called_at = now() WHERE id = $1;
+
+-- name: GuardianCalledAboutAccount :exec
+UPDATE player_accounts SET guardian_called_at = now() WHERE id = $1;
+
+-- name: GuardianCalledAboutCard :exec
+UPDATE players SET guardian_called_at = now() WHERE id = $1;
+
+-- name: CallNeeded :one
+SELECT call_needed(@player_id)::bool;
 
 -- name: HeldAccounts :many
-SELECT a.*, u.name, coalesce(u.phone, '')::text AS phone, g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, (g.verified_at IS NOT NULL)::bool AS guardian_checked
+SELECT a.*, u.name, coalesce(u.phone, '')::text AS phone, g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone
 FROM player_accounts a JOIN users u ON u.id = a.id JOIN users g ON g.id = a.guardian_id
 WHERE a.held <> '{}' ORDER BY a.approved_at LIMIT 100;
 
@@ -49,16 +63,29 @@ DELETE FROM users WHERE id = $1;
 -- name: ForgetCodes :exec
 DELETE FROM login_codes WHERE phone = $1;
 
--- name: ForgetApprovalCodes :exec
-DELETE FROM login_codes WHERE phone = $1 AND purpose = 'approve';
+-- name: ForgetCodesOfRequest :exec
+DELETE FROM login_codes WHERE guardian_request_id = @request_id::uuid;
 
 -- name: PlayersUnderGuardian :one
 -- Cards the guardian made, and accounts they approved.
 SELECT ((SELECT count(*) FROM players WHERE guardian_id = @guardian_id::uuid AND player_user_id IS NULL)
       + (SELECT count(*) FROM player_accounts WHERE guardian_id = @guardian_id::uuid))::int;
 
+-- name: OnlyHeldApproval :one
+-- This account came by a link, and so far every approval that could vouch for it is held.
+SELECT (EXISTS (SELECT 1 FROM users u JOIN player_accounts a ON a.guardian_id = u.id WHERE u.id = @who AND u.by_link AND a.held <> '{}')
+   AND NOT EXISTS (SELECT 1 FROM player_accounts a WHERE a.guardian_id = @who AND a.held = '{}'))::bool;
+
+-- name: HasNothingLeft :one
+-- An account made by an approval, with nobody and nothing under it any more.
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = @who AND u.by_link AND NOT u.is_reviewer
+    AND NOT EXISTS (SELECT 1 FROM player_accounts a WHERE a.guardian_id = u.id)
+    AND NOT EXISTS (SELECT 1 FROM players p WHERE p.guardian_id = u.id)
+    AND NOT EXISTS (SELECT 1 FROM mandates m WHERE m.user_id = u.id));
+
 -- name: ActsForClub :one
-SELECT EXISTS (SELECT 1 FROM mandates WHERE user_id = $1 AND revoked_at IS NULL AND valid_until > now());
+-- Or ever did.
+SELECT EXISTS (SELECT 1 FROM mandates WHERE user_id = $1);
 
 -- name: AnyUserByPhone :one
 -- Also a suspended one, unlike UserByPhone.
@@ -81,6 +108,10 @@ SELECT * FROM guardian_requests WHERE account_id = $1 AND expires_at > now();
 -- name: LockRequestOfAccount :one
 SELECT * FROM guardian_requests WHERE account_id = $1 AND expires_at > now() FOR UPDATE;
 
+-- name: LockOldRequestOfAccount :one
+-- Also one that is too old, for erasing it.
+SELECT * FROM guardian_requests WHERE account_id = $1 FOR UPDATE;
+
 -- name: RequestByLink :one
 SELECT sqlc.embed(r), sqlc.embed(a), u.name, coalesce(u.phone, '')::text AS player_phone, (r.sent_hash = @hash)::bool AS from_message
 FROM guardian_requests r JOIN player_accounts a ON a.id = r.account_id JOIN users u ON u.id = a.id
@@ -94,30 +125,61 @@ DELETE FROM guardian_requests WHERE id = $1;
 
 -- name: CorrectGuardianPhone :one
 UPDATE guardian_requests SET guardian_phone = @guardian_phone, link_version = link_version + 1,
-    sent_hash = @sent_hash, shared_hash = @shared_hash, corrected_at = now()
+    sent_hash = @sent_hash, shared_hash = @shared_hash, corrected_at = now(), queued_at = NULL, last_message_at = NULL
 WHERE id = @id RETURNING *;
 
 -- name: CountMessage :exec
-UPDATE guardian_requests SET messages = messages + 1, last_message_at = now() WHERE id = $1;
+UPDATE guardian_requests SET messages = messages + 1, queued_at = now() WHERE id = $1;
 
--- name: RequestsToRemind :many
-UPDATE guardian_requests g SET reminded_at = now() FROM users p
-WHERE p.id = g.account_id AND g.id IN (SELECT r.id FROM guardian_requests r WHERE r.reminded_at IS NULL AND r.created_at < now() - interval '24 hours'
-             AND r.expires_at > now() ORDER BY r.id LIMIT 100 FOR UPDATE SKIP LOCKED)
-RETURNING sqlc.embed(g), coalesce(p.phone, '')::text AS player_phone;
+-- name: MessageLeft :exec
+UPDATE guardian_requests SET last_message_at = now() WHERE id = $1 AND link_version = $2;
 
--- name: ExpiredRequests :many
-SELECT r.id, r.account_id, r.guardian_phone, coalesce(u.phone, '')::text AS phone FROM guardian_requests r JOIN users u ON u.id = r.account_id
-WHERE r.expires_at <= now() ORDER BY r.id LIMIT 100 FOR UPDATE OF r SKIP LOCKED;
+-- name: MessageGivenUp :exec
+UPDATE guardian_requests SET queued_at = last_message_at WHERE id = $1 AND link_version = $2;
+
+-- name: RequestLinks :many
+SELECT id, link_version, sent_hash, shared_hash FROM guardian_requests ORDER BY id FOR UPDATE;
+
+-- name: SetRequestLinks :exec
+UPDATE guardian_requests SET sent_hash = $2, shared_hash = $3 WHERE id = $1;
+
+-- name: AccountsToRemind :many
+-- Once, a day after the first message, and never right after another one.
+SELECT account_id FROM guardian_requests WHERE reminded_at IS NULL AND created_at < now() - interval '24 hours' AND expires_at > now()
+  AND coalesce(greatest(queued_at, last_message_at), created_at) < now() - interval '24 hours' AND account_id > @after ORDER BY account_id LIMIT 100;
+
+-- name: Reminded :execrows
+UPDATE guardian_requests SET reminded_at = now() WHERE id = $1 AND reminded_at IS NULL;
+
+-- name: ExpiredAccounts :many
+SELECT account_id FROM guardian_requests WHERE expires_at <= now() AND account_id > @after ORDER BY account_id LIMIT 100;
+
+-- name: AccountsHeldTooLong :many
+SELECT id FROM player_accounts WHERE held <> '{}' AND approved_at < now() - make_interval(days => @days::int) AND id > @after ORDER BY id LIMIT 100;
+
+-- name: CountHeldWithoutReviewer :one
+-- The only reviewers are the guardians themselves, or there are none.
+SELECT count(*)::int FROM player_accounts a WHERE a.held <> '{}' AND NOT EXISTS (
+    SELECT 1 FROM users r WHERE r.is_reviewer AND r.suspended_at IS NULL AND r.erased_at IS NULL AND r.id <> a.guardian_id);
+
+-- name: AccountsLongEnded :many
+-- The yes to open_account ran out that long ago and nobody renewed it.
+SELECT a.id FROM player_accounts a WHERE a.guardian_id IS NOT NULL AND a.id > @after AND NOT EXISTS (
+    SELECT 1 FROM consents c WHERE c.account_id = a.id AND c.withdrawn_at IS NULL AND c.expires_at > now() - make_interval(days => @days::int))
+ORDER BY a.id LIMIT 100;
+
+-- name: IsLongEnded :one
+SELECT NOT EXISTS (SELECT 1 FROM consents WHERE account_id = @account_id::uuid AND withdrawn_at IS NULL AND expires_at > now() - make_interval(days => @days::int));
 
 -- name: Mark :exec
-INSERT INTO phone_marks (kind, phone_hash) VALUES ($1, $2);
+INSERT INTO phone_marks (kind, phone_hash, other_hash) VALUES ($1, $2, $3);
 
 -- name: CountMarks :one
-SELECT count(*)::int FROM phone_marks WHERE kind = @kind AND phone_hash = @phone_hash AND created_at > now() - make_interval(days => @days::int);
+-- Marks that name somebody else count once for each of them.
+SELECT count(DISTINCT coalesce(other_hash, uuid_send(id)))::int FROM phone_marks WHERE kind = @kind AND phone_hash = @phone_hash AND created_at > now() - make_interval(days => @days::int);
 
 -- name: DeleteOldMarks :exec
-DELETE FROM phone_marks WHERE created_at < now() - make_interval(days => CASE WHEN kind IN ('asked', 'asked_by') THEN 7 ELSE @declined_days::int END);
+DELETE FROM phone_marks WHERE created_at < now() - make_interval(days => CASE WHEN kind IN ('asked', 'asked_by', 'code_signup', 'code_shared', 'code_sent', 'code_after_no') THEN 7 ELSE @declined_days::int END);
 
 -- name: NotifyFamily :exec
 -- The guardian, and the player if they have an account of their own.

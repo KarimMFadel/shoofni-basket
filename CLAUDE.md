@@ -14,13 +14,17 @@
 - `internal/api`: one file per area. Add operations only through `handle`, which sets who may call.
 - `internal/jobs`: video processing, erasing files, hourly clean-up. Insert jobs in the
   same transaction as the change.
-- Lock order: users, players, invitations (`lockInvitation`). Whoever acts for a club takes `LockMandates` before them. `db.InTx` may run its function again after
+- Lock order: phones (`lockPhones`), guardian requests, users (a guardian before the player), players' accounts, players, invitations
+  (`lockInvitation`). `jobs.LockAccount` does this for a player's account; erase people and players only through `jobs.Erasing`. Whoever acts for a club takes `LockMandates` before them. `db.InTx` may run its function again after
   a deadlock, so nothing in it may touch storage or anything else outside the database.
 - What the club's side reads of a player in an invitation goes through `family_agrees`, and an officer the family blocked reads nothing (`is_blocked` with the viewer).
 - "My player" is `is_family` (the guardian, or the player while the account is open): use `MyPlayer`, `MyVideo`,
   `LockMyPlayer`. What only the guardian may do also checks `p.GuardianID == me.ID`. Tell both with `NotifyFamily`.
 - `account_state` says what a player's account may do. `handle` with `signedIn` lets in only adults and open
   accounts; `anyAccount` is for what a waiting player needs.
+- `users.verified_at` is a checked identity and nothing else. A call to a guardian is recorded per player
+  (`guardian_called_at`), and `call_needed` is the one rule for it.
+- What a provider says when a message fails may hold the phone and the text: log and store only `jobs.SendError`.
 - Never tell a player whether the guardian's phone has an account, declined before, or reached a limit.
 - Job arguments hold ids, never phones or names: finished jobs stay in the database for a day.
 - Call `jobs.RecheckInvitations` after anything that takes a right away.

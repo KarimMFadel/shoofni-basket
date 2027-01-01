@@ -89,6 +89,13 @@ type world struct {
 type phones struct {
 	mu   sync.Mutex
 	sent []message
+	down error // the provider's answer, while it takes nothing
+}
+
+func (p *phones) fail(err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.down = err
 }
 
 type message struct{ phone, text string }
@@ -100,6 +107,9 @@ func (p *phones) SendCode(_ context.Context, purpose, phone, language, _ string)
 func (p *phones) SendText(_ context.Context, phone, text string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.down != nil {
+		return p.down
+	}
 	p.sent = append(p.sent, message{phone, text})
 	return nil
 }
@@ -118,7 +128,7 @@ func (p *phones) texts(phone string) (list []string) {
 
 var signUpRules = guardian.Rules{
 	MinAge: 13, WaitDays: 7, DeclinedDays: 90, PlayersEach: 4, PerRequest: 3, PerPhone: 3, PerPlayer: 6, NotMyChildMax: 2,
-	ResendAfter: time.Hour, Key: []byte("a key for tests"), Site: webOrigin,
+	ResendAfter: time.Hour, HeldDays: 30, EndedDays: 90, LinkKey: []byte("a key for links"), PhoneKey: []byte("a key for phones"), Site: webOrigin,
 }
 
 var createDatabase sync.Mutex // PostgreSQL copies a template for one caller at a time

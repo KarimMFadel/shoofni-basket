@@ -1,24 +1,44 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
 	"scouting/internal/db"
 	"scouting/internal/guardian"
 )
 
-// Sender delivers messages to phones. SMS or WhatsApp goes behind this.
+// Sender delivers messages to phones. SMS or WhatsApp goes behind this. What its errors say
+// is never logged or stored, because a provider's answer may repeat the phone and the text.
 type Sender interface {
 	// SendCode sends a code to sign in (login), to open a player's account (signup)
 	// or to approve one as the guardian (approve), in Arabic (ar) or English (en).
 	SendCode(ctx context.Context, purpose, phone, language, code string) error
 	SendText(ctx context.Context, phone, text string) error
+}
+
+var (
+	errNotSent = errors.New("the message was not accepted")
+	errTooSlow = errors.New("the message was not accepted in time")
+)
+
+// SendError is all that may be written down about a message that didn't leave.
+func SendError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.DeadlineExceeded):
+		return errTooSlow
+	}
+	return errNotSent
 }
 
 // MessageGuardian sends one message about a player's account. It carries ids only,
@@ -32,7 +52,11 @@ type MessageGuardian struct {
 
 func (MessageGuardian) Kind() string { return "message_guardian" }
 
-func (MessageGuardian) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 5} }
+// 14 tries take about a day.
+func (MessageGuardian) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 14} }
+
+// Two messages that waited for the provider together don't both go out.
+const apart = 30 * time.Minute
 
 type messageGuardian struct {
 	river.WorkerDefaults[MessageGuardian]
@@ -63,12 +87,29 @@ func (w *messageGuardian) Work(ctx context.Context, job *river.Job[MessageGuardi
 		if err != nil {
 			return err
 		}
+		if last := r.GuardianRequest.LastMessageAt; last != nil && time.Since(*last) < apart {
+			return nil
+		}
 		sent, _ := w.Guardian.Links(a.RequestID, a.LinkVersion)
 		phone, text = r.GuardianRequest.GuardianPhone, guardian.Text(a.Message, r.GuardianRequest.Language, r.Name, w.Guardian.URL(sent))
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	soon, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return w.Sender.SendText(ctx, phone, text)
+	if err := SendError(w.Sender.SendText(soon, phone, text)); err != nil {
+		if job.Attempt >= job.MaxAttempts {
+			w.Log.ErrorContext(ctx, "a message to a guardian was given up", "message", a.Message, "job", job.ID)
+			if a.Message != guardian.Confirmed {
+				return errors.Join(err, q.MessageGivenUp(ctx, db.MessageGivenUpParams{ID: a.RequestID, LinkVersion: a.LinkVersion}))
+			}
+		}
+		return err
+	}
+	if a.Message != guardian.Confirmed {
+		if err := q.MessageLeft(ctx, db.MessageLeftParams{ID: a.RequestID, LinkVersion: a.LinkVersion}); err != nil {
+			w.Log.ErrorContext(ctx, "a message left, but its time was not saved", "error", err) // trying again would send it twice
+		}
+	}
+	return nil
 }
 
 // AskGuardian sends the request's link to the guardian's phone, unless one of the
@@ -110,36 +151,115 @@ func AskGuardian(ctx context.Context, tx pgx.Tx, q *db.Queries, queue *Client, r
 	return err == nil, err
 }
 
-// EraseWaiting removes an account that never opened, with every trace of its phones.
-func EraseWaiting(ctx context.Context, q *db.Queries, account uuid.UUID, playerPhone, guardianPhone string) error {
-	if err := q.ForgetCodes(ctx, playerPhone); err != nil {
-		return err
-	}
-	if err := q.ForgetApprovalCodes(ctx, guardianPhone); err != nil {
-		return err
-	}
-	return q.DeleteUser(ctx, account)
+// RenewLinks makes the links of open requests match the key. Run it at start: after a
+// new LINK_KEY the links that are out there stop working, and the player shares a new one.
+func RenewLinks(ctx context.Context, pool *pgxpool.Pool, rules guardian.Rules) error {
+	return db.InTx(ctx, pool, uuid.Nil(), func(_ pgx.Tx, q *db.Queries) error {
+		rows, err := q.RequestLinks(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			sent, shared := rules.Links(r.ID, r.LinkVersion)
+			if bytes.Equal(r.SentHash, guardian.HashLink(sent)) && bytes.Equal(r.SharedHash, guardian.HashLink(shared)) {
+				continue
+			}
+			if err := q.SetRequestLinks(ctx, db.SetRequestLinksParams{ID: r.ID, SentHash: guardian.HashLink(sent), SharedHash: guardian.HashLink(shared)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
-// waitingAccounts reminds guardians once and erases the accounts nobody approved in time.
-func (w *cleanUp) waitingAccounts(ctx context.Context, tx pgx.Tx, q *db.Queries) error {
-	expired, err := q.ExpiredRequests(ctx)
+// accounts looks after players' own accounts, each in its own transaction, so that one
+// that fails holds up none of the others.
+func (w *cleanUp) accounts(ctx context.Context) error {
+	q := db.New(w.Pool)
+	err := errors.Join(
+		w.each(ctx, q.ExpiredAccounts, func(e Erasing, id uuid.UUID) error {
+			r, err := e.Q.LockOldRequestOfAccount(ctx, id)
+			if err != nil || r.ExpiresAt.After(time.Now()) {
+				return err
+			}
+			return e.Account(ctx, id)
+		}),
+		w.each(ctx, func(ctx context.Context, after uuid.UUID) ([]uuid.UUID, error) {
+			return q.AccountsHeldTooLong(ctx, db.AccountsHeldTooLongParams{Days: int32(w.Guardian.HeldDays), After: after})
+		}, func(e Erasing, id uuid.UUID) error {
+			a, err := LockAccount(ctx, e.Q, id)
+			if err != nil || len(a.Held) == 0 { // a reviewer was faster
+				return err
+			}
+			return e.Refuse(ctx, a)
+		}),
+		w.each(ctx, func(ctx context.Context, after uuid.UUID) ([]uuid.UUID, error) {
+			return q.AccountsLongEnded(ctx, db.AccountsLongEndedParams{Days: int32(w.Guardian.EndedDays), After: after})
+		}, func(e Erasing, id uuid.UUID) error {
+			a, err := LockAccount(ctx, e.Q, id)
+			if err != nil {
+				return err
+			}
+			// Again under the lock: the guardian may have agreed anew.
+			if ended, err := e.Q.IsLongEnded(ctx, db.IsLongEndedParams{AccountID: id, Days: int32(w.Guardian.EndedDays)}); err != nil || !ended {
+				return err
+			}
+			if err := e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "player_account_erased"}); err != nil {
+				return err
+			}
+			return e.Account(ctx, id)
+		}),
+		w.each(ctx, q.AccountsToRemind, func(e Erasing, id uuid.UUID) error { return w.remind(ctx, e, id) }),
+	)
 	if err != nil {
 		return err
 	}
-	for _, r := range expired {
-		if err := EraseWaiting(ctx, q, r.AccountID, r.Phone, r.GuardianPhone); err != nil {
-			return err
+	alone, err := q.CountHeldWithoutReviewer(ctx)
+	if err == nil && alone > 0 {
+		w.Log.ErrorContext(ctx, "approvals wait that no reviewer may decide. Add a reviewer", "approvals", alone)
+	}
+	return err
+}
+
+// each goes through accounts in the order of their ids, a hundred at a time.
+func (w *cleanUp) each(ctx context.Context, next func(context.Context, uuid.UUID) ([]uuid.UUID, error), do func(Erasing, uuid.UUID) error) error {
+	var failed error
+	after := uuid.Nil()
+	for {
+		ids, err := next(ctx, after)
+		if err != nil || len(ids) == 0 {
+			return errors.Join(failed, err)
+		}
+		for _, id := range ids {
+			after = id
+			err := db.InTx(ctx, w.Pool, uuid.Nil(), func(tx pgx.Tx, q *db.Queries) error {
+				return do(Erasing{tx, q, river.ClientFromContext[pgx.Tx](ctx), w.Guardian}, id)
+			})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) { // no rows: it went in the meantime
+				failed = errors.Join(failed, fmt.Errorf("account %s: %w", id, err))
+			}
 		}
 	}
-	due, err := q.RequestsToRemind(ctx)
+}
+
+func (w *cleanUp) remind(ctx context.Context, e Erasing, account uuid.UUID) error {
+	r, err := e.Q.RequestOfAccount(ctx, account)
 	if err != nil {
 		return err
 	}
-	for _, r := range due {
-		if _, err := AskGuardian(ctx, tx, q, river.ClientFromContext[pgx.Tx](ctx), w.Guardian, r.GuardianRequest, r.PlayerPhone, guardian.Remind); err != nil {
-			return err
-		}
+	if err := e.Q.LockPhone(ctx, r.GuardianPhone); err != nil {
+		return err
 	}
-	return q.DeleteOldMarks(ctx, int32(w.Guardian.DeclinedDays))
+	if r, err = e.Q.LockRequestOfAccount(ctx, account); err != nil {
+		return err
+	}
+	if n, err := e.Q.Reminded(ctx, r.ID); err != nil || n == 0 {
+		return err
+	}
+	users, err := e.Q.UsersByID(ctx, []uuid.UUID{account})
+	if err != nil || len(users) == 0 || users[0].Phone == nil {
+		return err
+	}
+	_, err = AskGuardian(ctx, e.Tx, e.Q, e.Queue, e.Rules, r, *users[0].Phone, guardian.Remind)
+	return err
 }

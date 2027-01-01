@@ -39,7 +39,7 @@ test('the reviewer adds a guardian', async ({ browser }) => {
   await review.getByRole('link', { name: 'الحسابات' }).click();
   await look(review, '03-people');
   await review.getByRole('link', { name: 'حساب جديد' }).click();
-  await review.getByLabel('الاسم').fill('والدة تجريبية');
+  await review.getByLabel('الاسم', { exact: true }).fill('والدة تجريبية');
   await review.getByLabel('رقم الموبايل').fill('٠١٩٠٠٠٠٠٠٧٧');
   await review.getByRole('button', { name: 'ضيف الحساب' }).click();
   await expect(review.getByRole('heading', { name: 'والدة تجريبية' })).toBeVisible();

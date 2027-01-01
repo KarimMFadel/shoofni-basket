@@ -23,27 +23,91 @@ func (q *Queries) AccountState(ctx context.Context, who uuid.UUID) (string, erro
 	return column_1, err
 }
 
+const accountsHeldTooLong = `-- name: AccountsHeldTooLong :many
+SELECT id FROM player_accounts WHERE held <> '{}' AND approved_at < now() - make_interval(days => $1::int) AND id > $2 ORDER BY id LIMIT 100
+`
+
+type AccountsHeldTooLongParams struct {
+	Days  int32
+	After uuid.UUID
+}
+
+func (q *Queries) AccountsHeldTooLong(ctx context.Context, arg AccountsHeldTooLongParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, accountsHeldTooLong, arg.Days, arg.After)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const accountsLongEnded = `-- name: AccountsLongEnded :many
+SELECT a.id FROM player_accounts a WHERE a.guardian_id IS NOT NULL AND a.id > $1 AND NOT EXISTS (
+    SELECT 1 FROM consents c WHERE c.account_id = a.id AND c.withdrawn_at IS NULL AND c.expires_at > now() - make_interval(days => $2::int))
+ORDER BY a.id LIMIT 100
+`
+
+type AccountsLongEndedParams struct {
+	After uuid.UUID
+	Days  int32
+}
+
+// The yes to open_account ran out that long ago and nobody renewed it.
+func (q *Queries) AccountsLongEnded(ctx context.Context, arg AccountsLongEndedParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, accountsLongEnded, arg.After, arg.Days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const accountsOfGuardian = `-- name: AccountsOfGuardian :many
-SELECT a.id, a.birth_date, a.guardian_id, a.relation, a.held, a.device_hash, a.created_at, a.approved_at, u.name, p.id AS player_id, coalesce(p.first_name, u.name)::text AS first_name, account_state(a.id)::text AS state,
-    (SELECT max(c.expires_at) FROM consents c WHERE c.account_id = a.id AND c.withdrawn_at IS NULL)::timestamptz AS agreed_until
+SELECT a.id, a.birth_date, a.guardian_id, a.relation, a.held, a.device_hash, a.created_at, a.approved_at, a.guardian_called_at, u.name, p.id AS player_id, coalesce(p.first_name, u.name)::text AS first_name, account_state(a.id)::text AS state,
+    c.id, c.player_id, c.kind, c.version, c.granted_by, c.granted_at, c.expires_at, c.withdrawn_at, c.language, c.account_id, t.kind, t.version, t.body_ar, t.valid_days, t.body_en
 FROM player_accounts a JOIN users u ON u.id = a.id LEFT JOIN players p ON p.player_user_id = a.id
+JOIN consents c ON c.account_id = a.id AND c.withdrawn_at IS NULL JOIN consent_texts t ON t.kind = c.kind AND t.version = c.version
 WHERE a.guardian_id = $1::uuid ORDER BY a.id
 `
 
 type AccountsOfGuardianRow struct {
-	ID          uuid.UUID
-	BirthDate   *time.Time
-	GuardianID  *uuid.UUID
-	Relation    string
-	Held        []string
-	DeviceHash  []byte
-	CreatedAt   time.Time
-	ApprovedAt  *time.Time
-	Name        string
-	PlayerID    *uuid.UUID
-	FirstName   string
-	State       string
-	AgreedUntil time.Time
+	ID               uuid.UUID
+	BirthDate        *time.Time
+	GuardianID       *uuid.UUID
+	Relation         string
+	Held             []string
+	DeviceHash       []byte
+	CreatedAt        time.Time
+	ApprovedAt       *time.Time
+	GuardianCalledAt *time.Time
+	Name             string
+	PlayerID         *uuid.UUID
+	FirstName        string
+	State            string
+	Consent          Consent
+	ConsentText      ConsentText
 }
 
 func (q *Queries) AccountsOfGuardian(ctx context.Context, guardianID uuid.UUID) ([]AccountsOfGuardianRow, error) {
@@ -64,11 +128,26 @@ func (q *Queries) AccountsOfGuardian(ctx context.Context, guardianID uuid.UUID) 
 			&i.DeviceHash,
 			&i.CreatedAt,
 			&i.ApprovedAt,
+			&i.GuardianCalledAt,
 			&i.Name,
 			&i.PlayerID,
 			&i.FirstName,
 			&i.State,
-			&i.AgreedUntil,
+			&i.Consent.ID,
+			&i.Consent.PlayerID,
+			&i.Consent.Kind,
+			&i.Consent.Version,
+			&i.Consent.GrantedBy,
+			&i.Consent.GrantedAt,
+			&i.Consent.ExpiresAt,
+			&i.Consent.WithdrawnAt,
+			&i.Consent.Language,
+			&i.Consent.AccountID,
+			&i.ConsentText.Kind,
+			&i.ConsentText.Version,
+			&i.ConsentText.BodyAr,
+			&i.ConsentText.ValidDays,
+			&i.ConsentText.BodyEn,
 		); err != nil {
 			return nil, err
 		}
@@ -80,10 +159,37 @@ func (q *Queries) AccountsOfGuardian(ctx context.Context, guardianID uuid.UUID) 
 	return items, nil
 }
 
-const actsForClub = `-- name: ActsForClub :one
-SELECT EXISTS (SELECT 1 FROM mandates WHERE user_id = $1 AND revoked_at IS NULL AND valid_until > now())
+const accountsToRemind = `-- name: AccountsToRemind :many
+SELECT account_id FROM guardian_requests WHERE reminded_at IS NULL AND created_at < now() - interval '24 hours' AND expires_at > now()
+  AND coalesce(greatest(queued_at, last_message_at), created_at) < now() - interval '24 hours' AND account_id > $1 ORDER BY account_id LIMIT 100
 `
 
+// Once, a day after the first message, and never right after another one.
+func (q *Queries) AccountsToRemind(ctx context.Context, after uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, accountsToRemind, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var account_id uuid.UUID
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const actsForClub = `-- name: ActsForClub :one
+SELECT EXISTS (SELECT 1 FROM mandates WHERE user_id = $1)
+`
+
+// Or ever did.
 func (q *Queries) ActsForClub(ctx context.Context, userID uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, actsForClub, userID)
 	var exists bool
@@ -92,7 +198,7 @@ func (q *Queries) ActsForClub(ctx context.Context, userID uuid.UUID) (bool, erro
 }
 
 const anyUserByPhone = `-- name: AnyUserByPhone :one
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language FROM users WHERE phone = $1::text
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link FROM users WHERE phone = $1::text
 `
 
 // Also a suspended one, unlike UserByPhone.
@@ -109,6 +215,7 @@ func (q *Queries) AnyUserByPhone(ctx context.Context, phone string) (User, error
 		&i.ErasedAt,
 		&i.CreatedAt,
 		&i.Language,
+		&i.ByLink,
 	)
 	return i, err
 }
@@ -152,8 +259,19 @@ func (q *Queries) ApprovedAccount(ctx context.Context, id uuid.UUID) (ApprovedAc
 	return i, err
 }
 
+const callNeeded = `-- name: CallNeeded :one
+SELECT call_needed($1)::bool
+`
+
+func (q *Queries) CallNeeded(ctx context.Context, playerID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, callNeeded, playerID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const cardOfAccount = `-- name: CardOfAccount :one
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id FROM players WHERE player_user_id = $1::uuid FOR NO KEY UPDATE
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at FROM players WHERE player_user_id = $1::uuid FOR NO KEY UPDATE
 `
 
 func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Player, error) {
@@ -186,14 +304,15 @@ func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Playe
 		&i.UpdatedAt,
 		&i.Revision,
 		&i.PlayerUserID,
+		&i.GuardianCalledAt,
 	)
 	return i, err
 }
 
 const correctGuardianPhone = `-- name: CorrectGuardianPhone :one
 UPDATE guardian_requests SET guardian_phone = $1, link_version = link_version + 1,
-    sent_hash = $2, shared_hash = $3, corrected_at = now()
-WHERE id = $4 RETURNING id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at
+    sent_hash = $2, shared_hash = $3, corrected_at = now(), queued_at = NULL, last_message_at = NULL
+WHERE id = $4 RETURNING id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at, queued_at
 `
 
 type CorrectGuardianPhoneParams struct {
@@ -225,6 +344,7 @@ func (q *Queries) CorrectGuardianPhone(ctx context.Context, arg CorrectGuardianP
 		&i.CorrectedAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.QueuedAt,
 	)
 	return i, err
 }
@@ -240,8 +360,21 @@ func (q *Queries) CountHeldFor(ctx context.Context, reviewerID uuid.UUID) (int32
 	return column_1, err
 }
 
+const countHeldWithoutReviewer = `-- name: CountHeldWithoutReviewer :one
+SELECT count(*)::int FROM player_accounts a WHERE a.held <> '{}' AND NOT EXISTS (
+    SELECT 1 FROM users r WHERE r.is_reviewer AND r.suspended_at IS NULL AND r.erased_at IS NULL AND r.id <> a.guardian_id)
+`
+
+// The only reviewers are the guardians themselves, or there are none.
+func (q *Queries) CountHeldWithoutReviewer(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countHeldWithoutReviewer)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countMarks = `-- name: CountMarks :one
-SELECT count(*)::int FROM phone_marks WHERE kind = $1 AND phone_hash = $2 AND created_at > now() - make_interval(days => $3::int)
+SELECT count(DISTINCT coalesce(other_hash, uuid_send(id)))::int FROM phone_marks WHERE kind = $1 AND phone_hash = $2 AND created_at > now() - make_interval(days => $3::int)
 `
 
 type CountMarksParams struct {
@@ -250,6 +383,7 @@ type CountMarksParams struct {
 	Days      int32
 }
 
+// Marks that name somebody else count once for each of them.
 func (q *Queries) CountMarks(ctx context.Context, arg CountMarksParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countMarks, arg.Kind, arg.PhoneHash, arg.Days)
 	var column_1 int32
@@ -258,7 +392,7 @@ func (q *Queries) CountMarks(ctx context.Context, arg CountMarksParams) (int32, 
 }
 
 const countMessage = `-- name: CountMessage :exec
-UPDATE guardian_requests SET messages = messages + 1, last_message_at = now() WHERE id = $1
+UPDATE guardian_requests SET messages = messages + 1, queued_at = now() WHERE id = $1
 `
 
 func (q *Queries) CountMessage(ctx context.Context, id uuid.UUID) error {
@@ -267,7 +401,7 @@ func (q *Queries) CountMessage(ctx context.Context, id uuid.UUID) error {
 }
 
 const deleteOldMarks = `-- name: DeleteOldMarks :exec
-DELETE FROM phone_marks WHERE created_at < now() - make_interval(days => CASE WHEN kind IN ('asked', 'asked_by') THEN 7 ELSE $1::int END)
+DELETE FROM phone_marks WHERE created_at < now() - make_interval(days => CASE WHEN kind IN ('asked', 'asked_by', 'code_signup', 'code_shared', 'code_sent', 'code_after_no') THEN 7 ELSE $1::int END)
 `
 
 func (q *Queries) DeleteOldMarks(ctx context.Context, declinedDays int32) error {
@@ -294,50 +428,28 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const expiredRequests = `-- name: ExpiredRequests :many
-SELECT r.id, r.account_id, r.guardian_phone, coalesce(u.phone, '')::text AS phone FROM guardian_requests r JOIN users u ON u.id = r.account_id
-WHERE r.expires_at <= now() ORDER BY r.id LIMIT 100 FOR UPDATE OF r SKIP LOCKED
+const expiredAccounts = `-- name: ExpiredAccounts :many
+SELECT account_id FROM guardian_requests WHERE expires_at <= now() AND account_id > $1 ORDER BY account_id LIMIT 100
 `
 
-type ExpiredRequestsRow struct {
-	ID            uuid.UUID
-	AccountID     uuid.UUID
-	GuardianPhone string
-	Phone         string
-}
-
-func (q *Queries) ExpiredRequests(ctx context.Context) ([]ExpiredRequestsRow, error) {
-	rows, err := q.db.Query(ctx, expiredRequests)
+func (q *Queries) ExpiredAccounts(ctx context.Context, after uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, expiredAccounts, after)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ExpiredRequestsRow{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var i ExpiredRequestsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.AccountID,
-			&i.GuardianPhone,
-			&i.Phone,
-		); err != nil {
+		var account_id uuid.UUID
+		if err := rows.Scan(&account_id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, account_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return items, nil
-}
-
-const forgetApprovalCodes = `-- name: ForgetApprovalCodes :exec
-DELETE FROM login_codes WHERE phone = $1 AND purpose = 'approve'
-`
-
-func (q *Queries) ForgetApprovalCodes(ctx context.Context, phone string) error {
-	_, err := q.db.Exec(ctx, forgetApprovalCodes, phone)
-	return err
 }
 
 const forgetCodes = `-- name: ForgetCodes :exec
@@ -346,6 +458,15 @@ DELETE FROM login_codes WHERE phone = $1
 
 func (q *Queries) ForgetCodes(ctx context.Context, phone string) error {
 	_, err := q.db.Exec(ctx, forgetCodes, phone)
+	return err
+}
+
+const forgetCodesOfRequest = `-- name: ForgetCodesOfRequest :exec
+DELETE FROM login_codes WHERE guardian_request_id = $1::uuid
+`
+
+func (q *Queries) ForgetCodesOfRequest(ctx context.Context, requestID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetCodesOfRequest, requestID)
 	return err
 }
 
@@ -358,8 +479,26 @@ func (q *Queries) ForgetPlayerAccount(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const guardianCalledAboutAccount = `-- name: GuardianCalledAboutAccount :exec
+UPDATE player_accounts SET guardian_called_at = now() WHERE id = $1
+`
+
+func (q *Queries) GuardianCalledAboutAccount(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, guardianCalledAboutAccount, id)
+	return err
+}
+
+const guardianCalledAboutCard = `-- name: GuardianCalledAboutCard :exec
+UPDATE players SET guardian_called_at = now() WHERE id = $1
+`
+
+func (q *Queries) GuardianCalledAboutCard(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, guardianCalledAboutCard, id)
+	return err
+}
+
 const guardianRequest = `-- name: GuardianRequest :one
-SELECT r.id, r.account_id, r.guardian_phone, r.language, r.link_version, r.sent_hash, r.shared_hash, r.messages, r.last_message_at, r.reminded_at, r.corrected_at, r.expires_at, r.created_at, u.name FROM guardian_requests r JOIN users u ON u.id = r.account_id WHERE r.id = $1 AND r.expires_at > now()
+SELECT r.id, r.account_id, r.guardian_phone, r.language, r.link_version, r.sent_hash, r.shared_hash, r.messages, r.last_message_at, r.reminded_at, r.corrected_at, r.expires_at, r.created_at, r.queued_at, u.name FROM guardian_requests r JOIN users u ON u.id = r.account_id WHERE r.id = $1 AND r.expires_at > now()
 `
 
 type GuardianRequestRow struct {
@@ -384,31 +523,47 @@ func (q *Queries) GuardianRequest(ctx context.Context, id uuid.UUID) (GuardianRe
 		&i.GuardianRequest.CorrectedAt,
 		&i.GuardianRequest.ExpiresAt,
 		&i.GuardianRequest.CreatedAt,
+		&i.GuardianRequest.QueuedAt,
 		&i.Name,
 	)
 	return i, err
 }
 
+const hasNothingLeft = `-- name: HasNothingLeft :one
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND u.by_link AND NOT u.is_reviewer
+    AND NOT EXISTS (SELECT 1 FROM player_accounts a WHERE a.guardian_id = u.id)
+    AND NOT EXISTS (SELECT 1 FROM players p WHERE p.guardian_id = u.id)
+    AND NOT EXISTS (SELECT 1 FROM mandates m WHERE m.user_id = u.id))
+`
+
+// An account made by an approval, with nobody and nothing under it any more.
+func (q *Queries) HasNothingLeft(ctx context.Context, who uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasNothingLeft, who)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const heldAccounts = `-- name: HeldAccounts :many
-SELECT a.id, a.birth_date, a.guardian_id, a.relation, a.held, a.device_hash, a.created_at, a.approved_at, u.name, coalesce(u.phone, '')::text AS phone, g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, (g.verified_at IS NOT NULL)::bool AS guardian_checked
+SELECT a.id, a.birth_date, a.guardian_id, a.relation, a.held, a.device_hash, a.created_at, a.approved_at, a.guardian_called_at, u.name, coalesce(u.phone, '')::text AS phone, g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone
 FROM player_accounts a JOIN users u ON u.id = a.id JOIN users g ON g.id = a.guardian_id
 WHERE a.held <> '{}' ORDER BY a.approved_at LIMIT 100
 `
 
 type HeldAccountsRow struct {
-	ID              uuid.UUID
-	BirthDate       *time.Time
-	GuardianID      *uuid.UUID
-	Relation        string
-	Held            []string
-	DeviceHash      []byte
-	CreatedAt       time.Time
-	ApprovedAt      *time.Time
-	Name            string
-	Phone           string
-	GuardianName    string
-	GuardianPhone   string
-	GuardianChecked bool
+	ID               uuid.UUID
+	BirthDate        *time.Time
+	GuardianID       *uuid.UUID
+	Relation         string
+	Held             []string
+	DeviceHash       []byte
+	CreatedAt        time.Time
+	ApprovedAt       *time.Time
+	GuardianCalledAt *time.Time
+	Name             string
+	Phone            string
+	GuardianName     string
+	GuardianPhone    string
 }
 
 func (q *Queries) HeldAccounts(ctx context.Context) ([]HeldAccountsRow, error) {
@@ -429,11 +584,11 @@ func (q *Queries) HeldAccounts(ctx context.Context) ([]HeldAccountsRow, error) {
 			&i.DeviceHash,
 			&i.CreatedAt,
 			&i.ApprovedAt,
+			&i.GuardianCalledAt,
 			&i.Name,
 			&i.Phone,
 			&i.GuardianName,
 			&i.GuardianPhone,
-			&i.GuardianChecked,
 		); err != nil {
 			return nil, err
 		}
@@ -447,7 +602,7 @@ func (q *Queries) HeldAccounts(ctx context.Context) ([]HeldAccountsRow, error) {
 
 const insertGuardianRequest = `-- name: InsertGuardianRequest :one
 INSERT INTO guardian_requests (id, account_id, guardian_phone, language, sent_hash, shared_hash, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at
+VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at, queued_at
 `
 
 type InsertGuardianRequestParams struct {
@@ -485,6 +640,7 @@ func (q *Queries) InsertGuardianRequest(ctx context.Context, arg InsertGuardianR
 		&i.CorrectedAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.QueuedAt,
 	)
 	return i, err
 }
@@ -504,8 +660,51 @@ func (q *Queries) InsertPlayerAccount(ctx context.Context, arg InsertPlayerAccou
 	return err
 }
 
+const isLongEnded = `-- name: IsLongEnded :one
+SELECT NOT EXISTS (SELECT 1 FROM consents WHERE account_id = $1::uuid AND withdrawn_at IS NULL AND expires_at > now() - make_interval(days => $2::int))
+`
+
+type IsLongEndedParams struct {
+	AccountID uuid.UUID
+	Days      int32
+}
+
+func (q *Queries) IsLongEnded(ctx context.Context, arg IsLongEndedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isLongEnded, arg.AccountID, arg.Days)
+	var not_exists bool
+	err := row.Scan(&not_exists)
+	return not_exists, err
+}
+
+const lockOldRequestOfAccount = `-- name: LockOldRequestOfAccount :one
+SELECT id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at, queued_at FROM guardian_requests WHERE account_id = $1 FOR UPDATE
+`
+
+// Also one that is too old, for erasing it.
+func (q *Queries) LockOldRequestOfAccount(ctx context.Context, accountID uuid.UUID) (GuardianRequest, error) {
+	row := q.db.QueryRow(ctx, lockOldRequestOfAccount, accountID)
+	var i GuardianRequest
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.GuardianPhone,
+		&i.Language,
+		&i.LinkVersion,
+		&i.SentHash,
+		&i.SharedHash,
+		&i.Messages,
+		&i.LastMessageAt,
+		&i.RemindedAt,
+		&i.CorrectedAt,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.QueuedAt,
+	)
+	return i, err
+}
+
 const lockPlayerAccount = `-- name: LockPlayerAccount :one
-SELECT id, birth_date, guardian_id, relation, held, device_hash, created_at, approved_at FROM player_accounts WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, birth_date, guardian_id, relation, held, device_hash, created_at, approved_at, guardian_called_at FROM player_accounts WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockPlayerAccount(ctx context.Context, id uuid.UUID) (PlayerAccount, error) {
@@ -520,12 +719,13 @@ func (q *Queries) LockPlayerAccount(ctx context.Context, id uuid.UUID) (PlayerAc
 		&i.DeviceHash,
 		&i.CreatedAt,
 		&i.ApprovedAt,
+		&i.GuardianCalledAt,
 	)
 	return i, err
 }
 
 const lockRequest = `-- name: LockRequest :one
-SELECT id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at FROM guardian_requests WHERE id = $1 AND link_version = $2 AND expires_at > now() FOR UPDATE
+SELECT id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at, queued_at FROM guardian_requests WHERE id = $1 AND link_version = $2 AND expires_at > now() FOR UPDATE
 `
 
 type LockRequestParams struct {
@@ -550,12 +750,13 @@ func (q *Queries) LockRequest(ctx context.Context, arg LockRequestParams) (Guard
 		&i.CorrectedAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.QueuedAt,
 	)
 	return i, err
 }
 
 const lockRequestOfAccount = `-- name: LockRequestOfAccount :one
-SELECT id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at FROM guardian_requests WHERE account_id = $1 AND expires_at > now() FOR UPDATE
+SELECT id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at, queued_at FROM guardian_requests WHERE account_id = $1 AND expires_at > now() FOR UPDATE
 `
 
 func (q *Queries) LockRequestOfAccount(ctx context.Context, accountID uuid.UUID) (GuardianRequest, error) {
@@ -575,21 +776,51 @@ func (q *Queries) LockRequestOfAccount(ctx context.Context, accountID uuid.UUID)
 		&i.CorrectedAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.QueuedAt,
 	)
 	return i, err
 }
 
 const mark = `-- name: Mark :exec
-INSERT INTO phone_marks (kind, phone_hash) VALUES ($1, $2)
+INSERT INTO phone_marks (kind, phone_hash, other_hash) VALUES ($1, $2, $3)
 `
 
 type MarkParams struct {
 	Kind      string
 	PhoneHash []byte
+	OtherHash []byte
 }
 
 func (q *Queries) Mark(ctx context.Context, arg MarkParams) error {
-	_, err := q.db.Exec(ctx, mark, arg.Kind, arg.PhoneHash)
+	_, err := q.db.Exec(ctx, mark, arg.Kind, arg.PhoneHash, arg.OtherHash)
+	return err
+}
+
+const messageGivenUp = `-- name: MessageGivenUp :exec
+UPDATE guardian_requests SET queued_at = last_message_at WHERE id = $1 AND link_version = $2
+`
+
+type MessageGivenUpParams struct {
+	ID          uuid.UUID
+	LinkVersion int32
+}
+
+func (q *Queries) MessageGivenUp(ctx context.Context, arg MessageGivenUpParams) error {
+	_, err := q.db.Exec(ctx, messageGivenUp, arg.ID, arg.LinkVersion)
+	return err
+}
+
+const messageLeft = `-- name: MessageLeft :exec
+UPDATE guardian_requests SET last_message_at = now() WHERE id = $1 AND link_version = $2
+`
+
+type MessageLeftParams struct {
+	ID          uuid.UUID
+	LinkVersion int32
+}
+
+func (q *Queries) MessageLeft(ctx context.Context, arg MessageLeftParams) error {
+	_, err := q.db.Exec(ctx, messageLeft, arg.ID, arg.LinkVersion)
 	return err
 }
 
@@ -627,8 +858,21 @@ func (q *Queries) NotifyFamily(ctx context.Context, arg NotifyFamilyParams) erro
 	return err
 }
 
+const onlyHeldApproval = `-- name: OnlyHeldApproval :one
+SELECT (EXISTS (SELECT 1 FROM users u JOIN player_accounts a ON a.guardian_id = u.id WHERE u.id = $1 AND u.by_link AND a.held <> '{}')
+   AND NOT EXISTS (SELECT 1 FROM player_accounts a WHERE a.guardian_id = $1 AND a.held = '{}'))::bool
+`
+
+// This account came by a link, and so far every approval that could vouch for it is held.
+func (q *Queries) OnlyHeldApproval(ctx context.Context, who uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, onlyHeldApproval, who)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const playerAccount = `-- name: PlayerAccount :one
-SELECT id, birth_date, guardian_id, relation, held, device_hash, created_at, approved_at FROM player_accounts WHERE id = $1
+SELECT id, birth_date, guardian_id, relation, held, device_hash, created_at, approved_at, guardian_called_at FROM player_accounts WHERE id = $1
 `
 
 func (q *Queries) PlayerAccount(ctx context.Context, id uuid.UUID) (PlayerAccount, error) {
@@ -643,8 +887,38 @@ func (q *Queries) PlayerAccount(ctx context.Context, id uuid.UUID) (PlayerAccoun
 		&i.DeviceHash,
 		&i.CreatedAt,
 		&i.ApprovedAt,
+		&i.GuardianCalledAt,
 	)
 	return i, err
+}
+
+const playerAccountsAmong = `-- name: PlayerAccountsAmong :many
+SELECT id, account_state(id)::text AS state FROM player_accounts WHERE id = ANY($1::uuid[])
+`
+
+type PlayerAccountsAmongRow struct {
+	ID    uuid.UUID
+	State string
+}
+
+func (q *Queries) PlayerAccountsAmong(ctx context.Context, ids []uuid.UUID) ([]PlayerAccountsAmongRow, error) {
+	rows, err := q.db.Query(ctx, playerAccountsAmong, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlayerAccountsAmongRow{}
+	for rows.Next() {
+		var i PlayerAccountsAmongRow
+		if err := rows.Scan(&i.ID, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const playersUnderGuardian = `-- name: PlayersUnderGuardian :one
@@ -661,16 +935,29 @@ func (q *Queries) PlayersUnderGuardian(ctx context.Context, guardianID uuid.UUID
 }
 
 const releaseAccount = `-- name: ReleaseAccount :exec
-UPDATE player_accounts SET held = '{}' WHERE id = $1
+UPDATE player_accounts SET held = '{}', guardian_called_at = now() WHERE id = $1
 `
 
+// The reviewer called the guardian, which is what opens the account.
 func (q *Queries) ReleaseAccount(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, releaseAccount, id)
 	return err
 }
 
+const reminded = `-- name: Reminded :execrows
+UPDATE guardian_requests SET reminded_at = now() WHERE id = $1 AND reminded_at IS NULL
+`
+
+func (q *Queries) Reminded(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, reminded, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const requestByLink = `-- name: RequestByLink :one
-SELECT r.id, r.account_id, r.guardian_phone, r.language, r.link_version, r.sent_hash, r.shared_hash, r.messages, r.last_message_at, r.reminded_at, r.corrected_at, r.expires_at, r.created_at, a.id, a.birth_date, a.guardian_id, a.relation, a.held, a.device_hash, a.created_at, a.approved_at, u.name, coalesce(u.phone, '')::text AS player_phone, (r.sent_hash = $1)::bool AS from_message
+SELECT r.id, r.account_id, r.guardian_phone, r.language, r.link_version, r.sent_hash, r.shared_hash, r.messages, r.last_message_at, r.reminded_at, r.corrected_at, r.expires_at, r.created_at, r.queued_at, a.id, a.birth_date, a.guardian_id, a.relation, a.held, a.device_hash, a.created_at, a.approved_at, a.guardian_called_at, u.name, coalesce(u.phone, '')::text AS player_phone, (r.sent_hash = $1)::bool AS from_message
 FROM guardian_requests r JOIN player_accounts a ON a.id = r.account_id JOIN users u ON u.id = a.id
 WHERE $1::bytea IN (r.sent_hash, r.shared_hash) AND r.expires_at > now()
 `
@@ -700,6 +987,7 @@ func (q *Queries) RequestByLink(ctx context.Context, hash []byte) (RequestByLink
 		&i.GuardianRequest.CorrectedAt,
 		&i.GuardianRequest.ExpiresAt,
 		&i.GuardianRequest.CreatedAt,
+		&i.GuardianRequest.QueuedAt,
 		&i.PlayerAccount.ID,
 		&i.PlayerAccount.BirthDate,
 		&i.PlayerAccount.GuardianID,
@@ -708,6 +996,7 @@ func (q *Queries) RequestByLink(ctx context.Context, hash []byte) (RequestByLink
 		&i.PlayerAccount.DeviceHash,
 		&i.PlayerAccount.CreatedAt,
 		&i.PlayerAccount.ApprovedAt,
+		&i.PlayerAccount.GuardianCalledAt,
 		&i.Name,
 		&i.PlayerPhone,
 		&i.FromMessage,
@@ -715,8 +1004,44 @@ func (q *Queries) RequestByLink(ctx context.Context, hash []byte) (RequestByLink
 	return i, err
 }
 
+const requestLinks = `-- name: RequestLinks :many
+SELECT id, link_version, sent_hash, shared_hash FROM guardian_requests ORDER BY id FOR UPDATE
+`
+
+type RequestLinksRow struct {
+	ID          uuid.UUID
+	LinkVersion int32
+	SentHash    []byte
+	SharedHash  []byte
+}
+
+func (q *Queries) RequestLinks(ctx context.Context) ([]RequestLinksRow, error) {
+	rows, err := q.db.Query(ctx, requestLinks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RequestLinksRow{}
+	for rows.Next() {
+		var i RequestLinksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LinkVersion,
+			&i.SentHash,
+			&i.SharedHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const requestOfAccount = `-- name: RequestOfAccount :one
-SELECT id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at FROM guardian_requests WHERE account_id = $1 AND expires_at > now()
+SELECT id, account_id, guardian_phone, language, link_version, sent_hash, shared_hash, messages, last_message_at, reminded_at, corrected_at, expires_at, created_at, queued_at FROM guardian_requests WHERE account_id = $1 AND expires_at > now()
 `
 
 func (q *Queries) RequestOfAccount(ctx context.Context, accountID uuid.UUID) (GuardianRequest, error) {
@@ -736,55 +1061,9 @@ func (q *Queries) RequestOfAccount(ctx context.Context, accountID uuid.UUID) (Gu
 		&i.CorrectedAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.QueuedAt,
 	)
 	return i, err
-}
-
-const requestsToRemind = `-- name: RequestsToRemind :many
-UPDATE guardian_requests g SET reminded_at = now() FROM users p
-WHERE p.id = g.account_id AND g.id IN (SELECT r.id FROM guardian_requests r WHERE r.reminded_at IS NULL AND r.created_at < now() - interval '24 hours'
-             AND r.expires_at > now() ORDER BY r.id LIMIT 100 FOR UPDATE SKIP LOCKED)
-RETURNING g.id, g.account_id, g.guardian_phone, g.language, g.link_version, g.sent_hash, g.shared_hash, g.messages, g.last_message_at, g.reminded_at, g.corrected_at, g.expires_at, g.created_at, coalesce(p.phone, '')::text AS player_phone
-`
-
-type RequestsToRemindRow struct {
-	GuardianRequest GuardianRequest
-	PlayerPhone     string
-}
-
-func (q *Queries) RequestsToRemind(ctx context.Context) ([]RequestsToRemindRow, error) {
-	rows, err := q.db.Query(ctx, requestsToRemind)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []RequestsToRemindRow{}
-	for rows.Next() {
-		var i RequestsToRemindRow
-		if err := rows.Scan(
-			&i.GuardianRequest.ID,
-			&i.GuardianRequest.AccountID,
-			&i.GuardianRequest.GuardianPhone,
-			&i.GuardianRequest.Language,
-			&i.GuardianRequest.LinkVersion,
-			&i.GuardianRequest.SentHash,
-			&i.GuardianRequest.SharedHash,
-			&i.GuardianRequest.Messages,
-			&i.GuardianRequest.LastMessageAt,
-			&i.GuardianRequest.RemindedAt,
-			&i.GuardianRequest.CorrectedAt,
-			&i.GuardianRequest.ExpiresAt,
-			&i.GuardianRequest.CreatedAt,
-			&i.PlayerPhone,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const setBirthDate = `-- name: SetBirthDate :execrows
@@ -802,4 +1081,19 @@ func (q *Queries) SetBirthDate(ctx context.Context, arg SetBirthDateParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setRequestLinks = `-- name: SetRequestLinks :exec
+UPDATE guardian_requests SET sent_hash = $2, shared_hash = $3 WHERE id = $1
+`
+
+type SetRequestLinksParams struct {
+	ID         uuid.UUID
+	SentHash   []byte
+	SharedHash []byte
+}
+
+func (q *Queries) SetRequestLinks(ctx context.Context, arg SetRequestLinksParams) error {
+	_, err := q.db.Exec(ctx, setRequestLinks, arg.ID, arg.SentHash, arg.SharedHash)
+	return err
 }

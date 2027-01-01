@@ -44,7 +44,7 @@ UPDATE players SET status = @status, review_note = @review_note, updated_at = no
 WHERE id = @id AND status = ANY(@from_status::text[]);
 
 -- name: PlayersInReview :many
-SELECT sqlc.embed(p), g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, (g.verified_at IS NOT NULL)::bool AS guardian_checked,
+SELECT sqlc.embed(p), g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, call_needed(p.id)::bool AS call_needed,
     coalesce(a.relation, '')::text AS relation
 FROM players p JOIN users g ON g.id = p.guardian_id LEFT JOIN player_accounts a ON a.id = p.player_user_id
 WHERE p.status = 'in_review' ORDER BY p.updated_at LIMIT 100;

@@ -35,6 +35,7 @@ type mySignUp struct {
 	GuardianPhone string  `json:"guardian_phone"`
 	ShareLink     string  `json:"share_link"`
 	MessageSentAt *string `json:"message_sent_at"`
+	OnItsWay      bool    `json:"message_on_its_way"`
 	NextMessageAt *string `json:"next_message_at"`
 	CanCorrect    bool    `json:"can_correct"`
 	BirthDate     *string `json:"birth_date"`
@@ -72,6 +73,9 @@ func (d signedUp) signup() (s mySignUp) {
 	d.do("GET", "/signup", nil, 200, &s)
 	return s
 }
+
+// messaged says whether we wrote to the guardian, or are about to.
+func (s mySignUp) messaged() bool { return s.MessageSentAt != nil || s.OnItsWay }
 
 func secretOf(link string) string { return link[strings.Index(link, "#")+1:] }
 
@@ -133,7 +137,7 @@ func (w *world) publish(player, guardian device, id string) {
 	guardian.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 200, nil)
 	player.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	reviewer := w.signIn(seed.Reviewer)
-	reviewer.do("POST", "/review/people/"+guardian.me().ID+"/verify", nil, 204, nil)
+	reviewer.do("POST", "/review/players/"+id+"/guardian-called", nil, 204, nil)
 	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": w.count("SELECT revision FROM players WHERE id = $1", id)}, 204, nil)
 }
 
@@ -186,7 +190,7 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 	w := newWorld(t)
 	p := w.signUp(1, stranger1)
 	s := p.signup()
-	if s.State != "waiting" || s.GuardianPhone != "+20*******201" || !s.CanCorrect || s.MessageSentAt == nil {
+	if s.State != "waiting" || s.GuardianPhone != "+20*******201" || !s.CanCorrect || !s.messaged() {
 		t.Fatalf("%+v", s)
 	}
 	if !strings.HasPrefix(s.ShareLink, webOrigin+"/approve#") {
@@ -209,8 +213,13 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 	var accounts []struct {
 		ID, State, Relation string
 		PlayerID            *string `json:"player_id"`
+		Agreed              struct{ Version int }
+		AgreedIn            string `json:"agreed_in"`
 	}
 	g.do("GET", "/player-accounts", nil, 200, &accounts)
+	if a := accounts[0]; a.Agreed.Version != 1 || a.AgreedIn != "ar" {
+		t.Fatalf("%+v", a)
+	}
 	if len(accounts) != 1 || accounts[0].State != "open" || accounts[0].Relation != "mother" || accounts[0].PlayerID != nil {
 		t.Fatalf("%+v", accounts)
 	}
@@ -234,13 +243,13 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 			ID         string
 			OwnAccount bool `json:"own_account"`
 			Guardian   struct {
-				ID, Phone string
-				Checked   bool
+				ID, Phone  string
+				CallNeeded bool `json:"call_needed"`
 			}
 		}
 	}
 	reviewer.do("GET", "/review/queue", nil, 200, &queue)
-	if q := queue.Players; len(q) != 1 || !q[0].OwnAccount || q[0].Guardian.Phone != stranger1 || q[0].Guardian.Checked {
+	if q := queue.Players; len(q) != 1 || !q[0].OwnAccount || q[0].Guardian.Phone != stranger1 || !q[0].Guardian.CallNeeded {
 		t.Fatalf("queue: %+v", q)
 	}
 	reviewer.refused("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 409, "guardian_not_checked")
@@ -248,6 +257,8 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 	hidden("before the call")
 	w.sql("UPDATE players SET status = 'in_review' WHERE id = $1", id)
 	reviewer.do("POST", "/review/people/"+queue.Players[0].Guardian.ID+"/verify", nil, 204, nil)
+	reviewer.refused("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 409, "guardian_not_checked") // an identity isn't a call
+	reviewer.do("POST", "/review/players/"+id+"/guardian-called", nil, 204, nil)
 	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 204, nil)
 	if !sees(coach, need, id) {
 		t.Fatal("the coach doesn't see the card after both yeses and the call")
@@ -627,7 +638,7 @@ func TestReminder(t *testing.T) {
 	p := w.signUp(1, stranger1)
 	p.sent()
 	w.cleanUp()
-	w.sql("UPDATE guardian_requests SET created_at = now() - interval '25 hours'")
+	w.sql("UPDATE guardian_requests SET created_at = now() - interval '25 hours', queued_at = now() - interval '25 hours', last_message_at = now() - interval '25 hours'")
 	w.cleanUp()
 	eventually(t, "the reminder", func() bool { return len(w.phones.texts(stranger1)) == 2 })
 	w.cleanUp()
@@ -641,7 +652,9 @@ func TestMessageLimits(t *testing.T) {
 	w := newWorld(t)
 	p := w.signUp(1, stranger1)
 	p.refused("POST", "/signup/resend", nil, 429, "too_soon")
-	later := func() { w.sql("UPDATE guardian_requests SET last_message_at = now() - interval '2 hours'") }
+	later := func() {
+		w.sql("UPDATE guardian_requests SET queued_at = now() - interval '2 hours', last_message_at = now() - interval '2 hours'")
+	}
 	for range 2 {
 		later()
 		p.do("POST", "/signup/resend", nil, 200, nil)
@@ -671,6 +684,7 @@ func TestMessageLimits(t *testing.T) {
 
 	// One player who starts over with new numbers: six in a week.
 	for i := range 8 {
+		w.sql("DELETE FROM phone_marks WHERE kind = 'code_signup'") // the limit on codes comes sooner
 		q := w.signUp(30, fmt.Sprintf("+2019000004%02d", i))
 		q.do("DELETE", "/me", nil, 204, nil)
 	}
@@ -688,17 +702,17 @@ func TestDeclinedPhoneGetsNoMoreMessages(t *testing.T) {
 	// Through the link the player shares, only that pair is quiet: the player may have opened it.
 	p := w.signUp(1, stranger1)
 	decline(p.shared(), false)
-	if s := w.signUp(1, stranger1).signup(); s.State != "waiting" || s.MessageSentAt != nil || s.ShareLink == "" {
+	if s := w.signUp(1, stranger1).signup(); s.State != "waiting" || s.messaged() || s.ShareLink == "" {
 		t.Fatalf("same pair again: %+v", s)
 	}
 	q := w.signUp(2, stranger1)
-	if q.signup().MessageSentAt == nil {
+	if !q.signup().messaged() {
 		t.Fatal("somebody else's no, through a shared link, silenced this phone")
 	}
 	// Through the link we sent, everybody is.
 	decline(q.sent(), false)
 	r := w.signUp(3, stranger1)
-	if r.signup().MessageSentAt != nil {
+	if r.signup().messaged() {
 		t.Fatal("a phone that declined was messaged again")
 	}
 	r.approve(nil) // a changed mind still works
@@ -731,7 +745,7 @@ func TestSignUpRefusals(t *testing.T) {
 	d.refused("POST", "/signup", w.signUpBody(seed.Guardian, stranger1), 409, "phone_taken")
 	// A guardian with an account and one without look the same to the player.
 	a, b := w.signUp(2, seed.Guardian).signup(), w.signUp(3, stranger2).signup()
-	if a.State != b.State || (a.MessageSentAt == nil) != (b.MessageSentAt == nil) || a.CanCorrect != b.CanCorrect {
+	if a.State != b.State || a.messaged() != b.messaged() || a.CanCorrect != b.CanCorrect {
 		t.Fatalf("%+v and %+v", a, b)
 	}
 	// Stranger's phones get fewer codes than a login.
@@ -787,7 +801,6 @@ func TestAgreementRunsOutAndIsRenewed(t *testing.T) {
 	g := p.approve(nil)
 	w.sql("UPDATE consents SET expires_at = now() WHERE kind = 'open_account'")
 	p.refused("GET", "/players", nil, 403, "account_closed")
-	p.refused("DELETE", "/me", nil, 403, "account_closed")
 	g.refused("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 9, "language": "ar"}, 409, "consent_text_changed")
 	g.do("POST", "/player-accounts/"+p.me().ID+"/agree", obj{"version": 1, "language": "en"}, 204, nil)
 	p.addCard()

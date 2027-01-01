@@ -147,6 +147,14 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
+-- Without player_accounts a player would count as an adult. Those nobody approved go; the
+-- others are stopped, signed out and taken off their invitations.
+UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = 'no_longer_allowed', ended_by = 'system', updated_at = now()
+WHERE state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
+  AND player_id IN (SELECT id FROM players WHERE player_user_id IS NOT NULL);
+DELETE FROM users WHERE id IN (SELECT id FROM player_accounts WHERE guardian_id IS NULL OR held <> '{}');
+UPDATE users SET suspended_at = now() WHERE suspended_at IS NULL AND id IN (SELECT id FROM player_accounts);
+DELETE FROM sessions WHERE user_id IN (SELECT id FROM player_accounts);
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION player_is_visible(player uuid) RETURNS boolean
 LANGUAGE sql STABLE AS $$

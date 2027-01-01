@@ -56,7 +56,10 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 		Guardian: guardian.Rules{
 			MinAge: number("SIGNUP_MIN_AGE", 13), WaitDays: number("GUARDIAN_WAIT_DAYS", 7), DeclinedDays: number("KEEP_DECLINED_DAYS", 90),
 			PlayersEach: number("PLAYERS_PER_GUARDIAN", 4), PerRequest: 3, PerPhone: 3, PerPlayer: 6, NotMyChildMax: 2, ResendAfter: time.Hour,
-			Key: []byte(env("LINK_KEY", "only for development")),
+			HeldDays: number("HELD_APPROVAL_DAYS", 30),
+			// Placeholder. Karim and the lawyer decide.
+			EndedDays: number("KEEP_ENDED_DAYS", 90),
+			LinkKey:   []byte(env("LINK_KEY", "only for development")), PhoneKey: []byte(env("PHONE_KEY", "only for development")),
 		},
 	}
 	if command == "openapi" {
@@ -112,11 +115,13 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 }
 
 func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.Pool) error {
+	cfg.WebOrigins = strings.Split(env("WEB_ORIGINS", "http://localhost:8080,http://localhost:5173"), ",")
+	cfg.Guardian.Site = cfg.WebOrigins[0]
 	if !cfg.Dev {
+		if err := readyForPeople(cfg); err != nil {
+			return err
+		}
 		return errors.New("there is no SMS or WhatsApp sender yet, so only APP_ENV=dev can run")
-	}
-	if !cfg.Dev && len(os.Getenv("LINK_KEY")) < 32 {
-		return errors.New("LINK_KEY must be a secret of 32 characters or more: it makes the guardians' links")
 	}
 	for _, program := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(program); err != nil {
@@ -127,6 +132,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 		return err
 	} else if behind {
 		return errors.New("the database is older than this program: run `scouting migrate` first")
+	}
+	if ahead, err := db.Ahead(ctx, pool); err != nil {
+		return err
+	} else if ahead {
+		return errors.New("the database is newer than this program. Undo the newer migrations first, with the newer program's files; see the README")
 	}
 	// Before touching the work folder: another server that is still running uses it.
 	port, err := net.Listen("tcp", env("LISTEN", ":8080"))
@@ -143,14 +153,15 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 		return errors.New("S3_ENDPOINT must be a full address, such as http://localhost:8333")
 	}
 	cfg.WebDir, cfg.VideoOrigin = os.Getenv("WEB_DIR"), public.Scheme+"://"+public.Host
-	cfg.WebOrigins = strings.Split(env("WEB_ORIGINS", "http://localhost:8080,http://localhost:5173"), ",")
-	cfg.Guardian.Site = cfg.WebOrigins[0]
 	store := storage.New(storage.Config{
 		Endpoint: os.Getenv("S3_ENDPOINT"), PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"), Region: env("S3_REGION", "auto"),
 		Bucket: env("S3_BUCKET", "videos"), AccessKey: os.Getenv("S3_ACCESS_KEY"), SecretKey: os.Getenv("S3_SECRET_KEY"),
 	})
 	if err := store.EnsureBucket(ctx, cfg.WebOrigins...); err != nil {
 		return fmt.Errorf("storage: %w", err)
+	}
+	if err := jobs.RenewLinks(ctx, pool, cfg.Guardian); err != nil {
+		return fmt.Errorf("guardians' links: %w", err)
 	}
 	sender := logSender{log}
 	work, err := jobs.New(jobs.Deps{
@@ -192,6 +203,19 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	end, cancel = context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return errors.Join(err, work.StopAndCancel(end))
+}
+
+// readyForPeople checks the settings that only matter outside development.
+func readyForPeople(cfg api.Config) error {
+	if len(cfg.Guardian.LinkKey) < 32 || len(cfg.Guardian.PhoneKey) < 32 || string(cfg.Guardian.LinkKey) == string(cfg.Guardian.PhoneKey) {
+		return errors.New("LINK_KEY and PHONE_KEY must be two different secrets of 32 characters or more")
+	}
+	for _, origin := range cfg.WebOrigins {
+		if u, err := url.Parse(origin); err != nil || u.Scheme != "https" || u.Host == "" {
+			return fmt.Errorf("WEB_ORIGINS must hold https addresses: the guardians' links go there. This isn't one: %q", origin)
+		}
+	}
+	return nil
 }
 
 // logSender stands in for SMS during development.

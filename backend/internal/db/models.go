@@ -72,6 +72,7 @@ type GuardianRequest struct {
 	CorrectedAt   *time.Time
 	ExpiresAt     time.Time
 	CreatedAt     time.Time
+	QueuedAt      *time.Time
 }
 
 type Invitation struct {
@@ -100,15 +101,16 @@ type Invitation struct {
 }
 
 type LoginCode struct {
-	ID         uuid.UUID
-	Phone      string
-	CodeHash   []byte
-	Attempts   int32
-	ExpiresAt  time.Time
-	ConsumedAt *time.Time
-	CreatedAt  time.Time
-	Address    string
-	Purpose    string
+	ID                uuid.UUID
+	Phone             string
+	CodeHash          []byte
+	Attempts          int32
+	ExpiresAt         time.Time
+	ConsumedAt        *time.Time
+	CreatedAt         time.Time
+	Address           string
+	Purpose           string
+	GuardianRequestID *uuid.UUID
 }
 
 type Mandate struct {
@@ -177,6 +179,7 @@ type PhoneMark struct {
 	Kind      string
 	PhoneHash []byte
 	CreatedAt time.Time
+	OtherHash []byte
 }
 
 type Player struct {
@@ -206,17 +209,19 @@ type Player struct {
 	UpdatedAt        time.Time
 	Revision         int32
 	PlayerUserID     *uuid.UUID
+	GuardianCalledAt *time.Time
 }
 
 type PlayerAccount struct {
-	ID         uuid.UUID
-	BirthDate  *time.Time
-	GuardianID *uuid.UUID
-	Relation   string
-	Held       []string
-	DeviceHash []byte
-	CreatedAt  time.Time
-	ApprovedAt *time.Time
+	ID               uuid.UUID
+	BirthDate        *time.Time
+	GuardianID       *uuid.UUID
+	Relation         string
+	Held             []string
+	DeviceHash       []byte
+	CreatedAt        time.Time
+	ApprovedAt       *time.Time
+	GuardianCalledAt *time.Time
 }
 
 type Report struct {
@@ -275,6 +280,7 @@ type User struct {
 	ErasedAt    *time.Time
 	CreatedAt   time.Time
 	Language    *string
+	ByLink      bool
 }
 
 type Video struct {

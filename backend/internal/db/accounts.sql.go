@@ -62,12 +62,14 @@ SELECT (count(*) FILTER (WHERE address = $1 AND created_at > now() - interval '1
     (count(*) FILTER (WHERE address = $1))::int AS here_today,
     (count(*) FILTER (WHERE created_at > now() - interval '2 hours'))::int AS lately, count(*)::int AS today
 FROM login_codes WHERE phone = $2 AND purpose = $3 AND created_at > now() - interval '1 day'
+  AND guardian_request_id IS NOT DISTINCT FROM $4::uuid
 `
 
 type CountCodesParams struct {
-	Address string
-	Phone   string
-	Purpose string
+	Address           string
+	Phone             string
+	Purpose           string
+	GuardianRequestID *uuid.UUID
 }
 
 type CountCodesRow struct {
@@ -79,7 +81,12 @@ type CountCodesRow struct {
 
 // Each purpose counts alone, so sign-up codes can't use up the owner's login codes.
 func (q *Queries) CountCodes(ctx context.Context, arg CountCodesParams) (CountCodesRow, error) {
-	row := q.db.QueryRow(ctx, countCodes, arg.Address, arg.Phone, arg.Purpose)
+	row := q.db.QueryRow(ctx, countCodes,
+		arg.Address,
+		arg.Phone,
+		arg.Purpose,
+		arg.GuardianRequestID,
+	)
 	var i CountCodesRow
 	err := row.Scan(
 		&i.HereNow,
@@ -88,6 +95,15 @@ func (q *Queries) CountCodes(ctx context.Context, arg CountCodesParams) (CountCo
 		&i.Today,
 	)
 	return i, err
+}
+
+const deleteKeysOf = `-- name: DeleteKeysOf :exec
+DELETE FROM request_keys WHERE user_id = $1
+`
+
+func (q *Queries) DeleteKeysOf(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteKeysOf, userID)
+	return err
 }
 
 const deleteOldKeys = `-- name: DeleteOldKeys :exec
@@ -198,15 +214,16 @@ func (q *Queries) InsertClub(ctx context.Context, arg InsertClubParams) (Club, e
 }
 
 const insertCode = `-- name: InsertCode :one
-INSERT INTO login_codes (phone, code_hash, expires_at, address, purpose) VALUES ($1, $2, $3, $4, $5) RETURNING id
+INSERT INTO login_codes (phone, code_hash, expires_at, address, purpose, guardian_request_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
 `
 
 type InsertCodeParams struct {
-	Phone     string
-	CodeHash  []byte
-	ExpiresAt time.Time
-	Address   string
-	Purpose   string
+	Phone             string
+	CodeHash          []byte
+	ExpiresAt         time.Time
+	Address           string
+	Purpose           string
+	GuardianRequestID *uuid.UUID
 }
 
 func (q *Queries) InsertCode(ctx context.Context, arg InsertCodeParams) (uuid.UUID, error) {
@@ -216,6 +233,7 @@ func (q *Queries) InsertCode(ctx context.Context, arg InsertCodeParams) (uuid.UU
 		arg.ExpiresAt,
 		arg.Address,
 		arg.Purpose,
+		arg.GuardianRequestID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -299,8 +317,8 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 }
 
 const insertUser = `-- name: InsertUser :one
-INSERT INTO users (phone, name, is_reviewer, verified_at)
-VALUES ($1::text, $2, $3, CASE WHEN $4::bool THEN now() END) RETURNING id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language
+INSERT INTO users (phone, name, is_reviewer, verified_at, by_link)
+VALUES ($1::text, $2, $3, CASE WHEN $4::bool THEN now() END, $5) RETURNING id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link
 `
 
 type InsertUserParams struct {
@@ -308,6 +326,7 @@ type InsertUserParams struct {
 	Name       string
 	IsReviewer bool
 	Verified   bool
+	ByLink     bool
 }
 
 func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, error) {
@@ -316,6 +335,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, e
 		arg.Name,
 		arg.IsReviewer,
 		arg.Verified,
+		arg.ByLink,
 	)
 	var i User
 	err := row.Scan(
@@ -328,6 +348,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (User, e
 		&i.ErasedAt,
 		&i.CreatedAt,
 		&i.Language,
+		&i.ByLink,
 	)
 	return i, err
 }
@@ -396,7 +417,7 @@ func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]No
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language FROM users WHERE erased_at IS NULL ORDER BY id DESC LIMIT 200
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link FROM users WHERE erased_at IS NULL ORDER BY id DESC LIMIT 200
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -418,6 +439,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.ErasedAt,
 			&i.CreatedAt,
 			&i.Language,
+			&i.ByLink,
 		); err != nil {
 			return nil, err
 		}
@@ -624,7 +646,7 @@ func (q *Queries) RevokeUserMandates(ctx context.Context, userID uuid.UUID) erro
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, u.by_link, (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL
 `
 
@@ -647,6 +669,7 @@ func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (SessionUse
 		&i.User.ErasedAt,
 		&i.User.CreatedAt,
 		&i.User.Language,
+		&i.User.ByLink,
 		&i.SecondStep,
 		&i.Account,
 	)
@@ -714,15 +737,16 @@ func (q *Queries) TakeKey(ctx context.Context, arg TakeKeyParams) (int64, error)
 
 const tryCode = `-- name: TryCode :one
 UPDATE login_codes SET attempts = attempts + 1
-WHERE id = $1 AND phone = $2 AND purpose = $3
+WHERE id = $1 AND phone = $2 AND purpose = $3 AND guardian_request_id IS NOT DISTINCT FROM $4::uuid
   AND consumed_at IS NULL AND expires_at > now() AND attempts < 3
 RETURNING id, code_hash
 `
 
 type TryCodeParams struct {
-	RequestID uuid.UUID
-	Phone     string
-	Purpose   string
+	RequestID         uuid.UUID
+	Phone             string
+	Purpose           string
+	GuardianRequestID *uuid.UUID
 }
 
 type TryCodeRow struct {
@@ -733,7 +757,12 @@ type TryCodeRow struct {
 // Counts the attempt before the code is compared, so parallel guesses can't go over the limit.
 // Only the code of this request, so codes and guesses of somebody else don't get in the way.
 func (q *Queries) TryCode(ctx context.Context, arg TryCodeParams) (TryCodeRow, error) {
-	row := q.db.QueryRow(ctx, tryCode, arg.RequestID, arg.Phone, arg.Purpose)
+	row := q.db.QueryRow(ctx, tryCode,
+		arg.RequestID,
+		arg.Phone,
+		arg.Purpose,
+		arg.GuardianRequestID,
+	)
 	var i TryCodeRow
 	err := row.Scan(&i.ID, &i.CodeHash)
 	return i, err
@@ -752,7 +781,7 @@ func (q *Queries) UnsuspendUser(ctx context.Context, id uuid.UUID) (int64, error
 }
 
 const userByPhone = `-- name: UserByPhone :one
-SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language FROM users WHERE phone = $1::text AND suspended_at IS NULL
+SELECT id, phone, name, is_reviewer, verified_at, suspended_at, erased_at, created_at, language, by_link FROM users WHERE phone = $1::text AND suspended_at IS NULL
 `
 
 func (q *Queries) UserByPhone(ctx context.Context, phone string) (User, error) {
@@ -768,6 +797,7 @@ func (q *Queries) UserByPhone(ctx context.Context, phone string) (User, error) {
 		&i.ErasedAt,
 		&i.CreatedAt,
 		&i.Language,
+		&i.ByLink,
 	)
 	return i, err
 }

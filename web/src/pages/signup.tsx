@@ -360,7 +360,9 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
                 `بعتنا له رسالة، ${dayAndTime(s.message_sent_at)}، على الرقم اللي آخره ${end}.`,
                 `We messaged them, ${dayAndTime(s.message_sent_at)}, on the number ending in ${end}.`,
               )
-            : t(`ابعت له اللينك بنفسك. رقمه عندنا آخره ${end}.`, `Send them the link yourself. The number you wrote ends in ${end}.`)}
+            : s.message_on_its_way
+              ? t(`بنبعت له رسالة على الرقم اللي آخره ${end}. ممكن تتأخر، فابعت له اللينك بنفسك كمان.`, `We are messaging them on the number ending in ${end}. It may take a while, so send them the link too.`)
+              : t(`ابعت له اللينك بنفسك. رقمه عندنا آخره ${end}.`, `Send them the link yourself. The number you wrote ends in ${end}.`)}
         </p>
         <Act look="main wide" does={share}>
           <Icon name="msg" />

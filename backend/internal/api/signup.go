@@ -7,7 +7,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
+	"unicode"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -24,12 +27,12 @@ import (
 
 type SignUpRequest struct {
 	Body struct {
-		Phone         string    `json:"phone" pattern:"^\\+[1-9][0-9]{7,14}$" doc:"The player's own"`
+		Phone         string    `json:"phone" pattern:"^\\+201[0-9]{9}$" doc:"The player's own"`
 		Code          string    `json:"code" pattern:"^[0-9]{6}$"`
 		RequestID     uuid.UUID `json:"request_id" doc:"From the answer to /signup/code"`
-		FirstName     string    `json:"first_name" minLength:"1" maxLength:"40"`
+		FirstName     string    `json:"first_name" minLength:"1" maxLength:"40" doc:"Letters, spaces, hyphens and apostrophes: it goes into a message"`
 		BirthDate     string    `json:"birth_date" format:"date"`
-		GuardianPhone string    `json:"guardian_phone" pattern:"^\\+[1-9][0-9]{7,14}$"`
+		GuardianPhone string    `json:"guardian_phone" pattern:"^\\+201[0-9]{9}$"`
 		Language      string    `json:"language" enum:"ar,en" doc:"Of the screen. The guardian's message uses it too"`
 		Client        string    `json:"client" enum:"app,web" doc:"As in login"`
 	}
@@ -37,26 +40,27 @@ type SignUpRequest struct {
 
 type SignUpCodeRequest struct {
 	Body struct {
-		Phone    string `json:"phone" pattern:"^\\+[1-9][0-9]{7,14}$" example:"+201900000100"`
+		Phone    string `json:"phone" pattern:"^\\+201[0-9]{9}$" example:"+201900000100"`
 		Language string `json:"language" enum:"ar,en"`
 	}
 }
 
 // MySignUp is all a player sees until the account opens.
 type MySignUp struct {
-	State         string     `json:"state" enum:"waiting,held,open,closed" doc:"held: a reviewer looks at the approval first. closed: the guardian's agreement ended or an account was stopped"`
-	GuardianPhone string     `json:"guardian_phone,omitempty" doc:"Mostly hidden. This and the rest only while waiting"`
-	ShareLink     string     `json:"share_link,omitempty" doc:"For the share button, so the player sends it from their own WhatsApp"`
-	ExpiresAt     *time.Time `json:"expires_at,omitempty" doc:"Then the account is erased"`
-	MessageSentAt *time.Time `json:"message_sent_at,omitempty" doc:"Our last message to the guardian. Left out if we sent none: share the link instead"`
-	NextMessageAt *time.Time `json:"next_message_at,omitempty" doc:"When another message may be asked for. Left out if none are left"`
-	BirthDate     *string    `json:"birth_date,omitempty" doc:"Only while open without a card: send exactly this with the card. The guardian may have corrected it"`
-	CanCorrect    bool       `json:"can_correct" doc:"The guardian's phone can be corrected once"`
+	State           string     `json:"state" enum:"waiting,held,open,closed" doc:"held: a reviewer looks at the approval first. closed: the guardian's agreement ended or an account was stopped"`
+	GuardianPhone   string     `json:"guardian_phone,omitempty" doc:"Mostly hidden. This and the rest only while waiting"`
+	ShareLink       string     `json:"share_link,omitempty" doc:"For the share button, so the player sends it from their own WhatsApp"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty" doc:"Then the account is erased"`
+	MessageSentAt   *time.Time `json:"message_sent_at,omitempty" doc:"When our last message to the guardian left. Left out if none did: share the link instead"`
+	MessageOnItsWay bool       `json:"message_on_its_way,omitempty" doc:"A message waits to be sent. It may take a while"`
+	NextMessageAt   *time.Time `json:"next_message_at,omitempty" doc:"When another message may be asked for. Left out if none are left"`
+	BirthDate       *string    `json:"birth_date,omitempty" doc:"Only while open without a card: send exactly this with the card. The guardian may have corrected it"`
+	CanCorrect      bool       `json:"can_correct" doc:"The guardian's phone can be corrected once"`
 }
 
 type CorrectPhoneRequest struct {
 	Body struct {
-		GuardianPhone string `json:"guardian_phone" pattern:"^\\+[1-9][0-9]{7,14}$"`
+		GuardianPhone string `json:"guardian_phone" pattern:"^\\+201[0-9]{9}$"`
 	}
 }
 
@@ -96,13 +100,15 @@ type GuardianQuestion struct {
 
 // PlayerAccount is what the guardian sees of an account they approved.
 type PlayerAccount struct {
-	ID          uuid.UUID  `json:"id"`
-	FirstName   string     `json:"first_name"`
-	BirthDate   *string    `json:"birth_date" doc:"null once there is a card, which holds it"`
-	State       string     `json:"state" enum:"held,open,closed"`
-	Relation    string     `json:"relation" enum:"father,mother,other"`
-	AgreedUntil time.Time  `json:"agreed_until" doc:"Then the account closes, until the guardian agrees again"`
-	PlayerID    *uuid.UUID `json:"player_id" doc:"The card, once the player filled it in"`
+	ID          uuid.UUID   `json:"id"`
+	FirstName   string      `json:"first_name"`
+	BirthDate   *string     `json:"birth_date" doc:"null once there is a card, which holds it"`
+	State       string      `json:"state" enum:"held,open,closed"`
+	Relation    string      `json:"relation" enum:"father,mother,other"`
+	AgreedUntil time.Time   `json:"agreed_until" doc:"Then the account closes, until the guardian agrees again"`
+	PlayerID    *uuid.UUID  `json:"player_id" doc:"The card, once the player filled it in"`
+	Agreed      ConsentText `json:"agreed" doc:"The text the guardian agreed to, which may be older than the current one"`
+	AgreedIn    string      `json:"agreed_in" enum:"ar,en" doc:"The language it was read in"`
 }
 
 type AgreeAgainRequest struct {
@@ -121,23 +127,33 @@ type BirthDateRequest struct {
 }
 
 type HeldApproval struct {
-	ID              uuid.UUID `json:"id"`
-	FirstName       string    `json:"first_name"`
-	Age             int       `json:"age"`
-	PlayerPhone     string    `json:"player_phone"`
-	GuardianID      uuid.UUID `json:"guardian_id"`
-	GuardianName    string    `json:"guardian_name"`
-	GuardianPhone   string    `json:"guardian_phone"`
-	GuardianChecked bool      `json:"guardian_checked"`
-	Relation        string    `json:"relation" enum:"father,mother,other"`
-	Reasons         []string  `json:"reasons" enum:"club_or_reviewer,many_players,same_device" doc:"club_or_reviewer: the guardian is a coach, officer or reviewer. same_device: approved in the browser the player signed up in"`
-	ApprovedAt      time.Time `json:"approved_at"`
+	ID            uuid.UUID `json:"id"`
+	FirstName     string    `json:"first_name"`
+	Age           int       `json:"age"`
+	PlayerPhone   string    `json:"player_phone"`
+	GuardianID    uuid.UUID `json:"guardian_id"`
+	GuardianName  string    `json:"guardian_name"`
+	GuardianPhone string    `json:"guardian_phone"`
+	Relation      string    `json:"relation" enum:"father,mother,other"`
+	Reasons       []string  `json:"reasons" enum:"club_or_reviewer,many_players,same_device" doc:"club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in the browser the player signed up in"`
+	ApprovedAt    time.Time `json:"approved_at"`
 }
 
 type HeldDecisionRequest struct {
 	ByID
 	Body struct {
-		Approve bool `json:"approve" doc:"false erases the player's account"`
+		Approve bool `json:"approve" doc:"true records that you called the guardian about this player. false erases the player's account, and the guardian's if this approval made it"`
+	}
+}
+
+// ApproveResult has no session when the approval came from where the player signed up:
+// the guardian's account must not stay open on the child's phone.
+type ApproveResult struct {
+	SetCookie []http.Cookie `header:"Set-Cookie"`
+	Body      struct {
+		SignedIn bool   `json:"signed_in" doc:"false if this was the player's device: the session there stays the player's, and the guardian signs in on their own phone"`
+		Token    string `json:"token,omitempty" doc:"Only for client=app"`
+		Me       *Me    `json:"me,omitempty" doc:"Left out if not signed_in"`
 	}
 }
 
@@ -150,6 +166,7 @@ var (
 	errGuardianOnly = fail(http.StatusForbidden, "guardian_only", "only the guardian can do this")
 	errSamePhone    = invalid("same_phone", "the guardian's phone must not be the player's")
 	errTextChanged  = conflict("consent_text_changed", "the text changed; read the current version first")
+	errOwnCase      = fail(http.StatusForbidden, "own_case", "another reviewer has to decide about your own family")
 	errAge          = invalid("age_not_accepted", "this age is not accepted")
 )
 
@@ -163,7 +180,7 @@ func (s *Server) signUpRoutes() {
 	handle(s, public, "guardian link", "open-guardian-request", "POST", "/guardian-requests/open", "What the link asks. Changes nothing", s.openLink)
 	handle(s, public, "guardian link", "decline-guardian-request", "POST", "/guardian-requests/decline", "Decline. The player's account is erased at once", s.declineLink)
 	handle(s, public, "guardian link", "guardian-code", "POST", "/guardian-requests/code", "Send a code to the guardian's phone, for approving", s.approvalCode)
-	handle(s, public, "guardian link", "approve-guardian-request", "POST", "/guardian-requests/approve", "Approve, with the code. Makes the guardian's account if the phone has none", s.approve)
+	handle(s, public, "guardian link", "approve-guardian-request", "POST", "/guardian-requests/approve", "Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is the player's device", s.approve)
 
 	handle(s, signedIn, "guardian", "list-player-accounts", "GET", "/player-accounts", "Accounts of players I approved", s.listAccounts)
 	handle(s, signedIn, "guardian", "agree-again", "POST", "/player-accounts/{id}/agree", "Agree to open_account again, before or after it ran out", s.agreeAgain)
@@ -172,7 +189,7 @@ func (s *Server) signUpRoutes() {
 		"Withdraw the agreement. Closes the account and erases it with the card, videos and invitations", s.deleteAccount)
 
 	handle(s, reviewer, "review", "list-held-approvals", "GET", "/review/approvals", "Approvals that need a reviewer before the account opens", s.listHeld)
-	handle(s, reviewer, "review", "decide-held-approval", "POST", "/review/approvals/{id}", "Open the account, or erase it", s.decideHeld)
+	handle(s, reviewer, "review", "decide-held-approval", "POST", "/review/approvals/{id}", "After a call to the guardian: open the account, or erase it", s.decideHeld)
 }
 
 // accountOf says what kind of account is signed in, as it was when the request arrived.
@@ -184,11 +201,31 @@ func accountOf(ctx context.Context) string {
 func isPlayer(ctx context.Context) bool { return accountOf(ctx) != "adult" }
 
 func (s *Server) signUpCode(ctx context.Context, _ db.User, in *SignUpCodeRequest) (*Out[CodeSent], error) {
-	return s.newCode(ctx, "signup", in.Body.Phone, in.Body.Language)
+	return s.newCode(ctx, codeFor{purpose: "signup", phone: in.Body.Phone, language: in.Body.Language})
+}
+
+// plainName accepts what a first name is made of. A link or a sentence isn't one.
+func plainName(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	letters := false
+	for _, r := range s {
+		switch {
+		case unicode.IsLetter(r):
+			letters = true
+		case unicode.IsMark(r), r == ' ', r == '-', r == '\'', r == '’':
+		default:
+			return "", false
+		}
+	}
+	return s, letters
 }
 
 func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*LoginResult, error) {
 	b, rules := in.Body, s.cfg.Guardian
+	name, ok := plainName(b.FirstName)
+	if !ok {
+		return nil, invalid("bad_name", "a first name has letters only")
+	}
 	birth, err := parseDate(b.BirthDate)
 	if err != nil {
 		return nil, err
@@ -201,7 +238,7 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 	case b.Phone == b.GuardianPhone:
 		return nil, errSamePhone
 	}
-	code, err := s.tryCode(ctx, "signup", b.Phone, b.Code, b.RequestID)
+	code, err := s.tryCode(ctx, "signup", b.Phone, b.Code, b.RequestID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +257,7 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 	}
 	var me db.User
 	err = s.tx(ctx, db.User{}, func(tx pgx.Tx, q *db.Queries) error {
-		if err := q.LockPhone(ctx, b.Phone); err != nil {
+		if err := lockPhones(ctx, q, b.Phone, b.GuardianPhone); err != nil {
 			return err
 		}
 		if err := useCode(ctx, q, code); err != nil {
@@ -231,14 +268,16 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		strikes, err := q.CountMarks(ctx, db.CountMarksParams{Kind: "not_my_child", PhoneHash: rules.HidePhone(b.Phone), Days: int32(rules.DeclinedDays)})
-		if err != nil {
-			return err
+		for kind, most := range map[string]int{"not_my_child": rules.NotMyChildMax, "suspended": 1} {
+			strikes, err := q.CountMarks(ctx, db.CountMarksParams{Kind: kind, PhoneHash: rules.HidePhone(b.Phone), Days: int32(rules.DeclinedDays)})
+			if err != nil {
+				return err
+			}
+			if int(strikes) >= most {
+				return fail(http.StatusForbidden, "signup_refused", "this phone can't open an account now")
+			}
 		}
-		if int(strikes) >= rules.NotMyChildMax {
-			return fail(http.StatusForbidden, "signup_refused", "people this phone named as guardian said they don't know the player")
-		}
-		if me, err = q.InsertUser(ctx, db.InsertUserParams{Phone: b.Phone, Name: b.FirstName}); err != nil {
+		if me, err = q.InsertUser(ctx, db.InsertUserParams{Phone: b.Phone, Name: name}); err != nil {
 			return err
 		}
 		if err := q.SetLanguage(ctx, db.SetLanguageParams{ID: me.ID, Language: b.Language}); err != nil {
@@ -293,11 +332,12 @@ func (s *Server) mySignUp(ctx context.Context, me db.User, _ *Empty) (*Out[MySig
 	v := MySignUp{
 		State: state, GuardianPhone: maskPhone(r.GuardianPhone), ShareLink: rules.URL(shared), ExpiresAt: &r.ExpiresAt,
 		MessageSentAt: r.LastMessageAt, CanCorrect: r.CorrectedAt == nil,
+		MessageOnItsWay: r.QueuedAt != nil && (r.LastMessageAt == nil || r.LastMessageAt.Before(*r.QueuedAt)),
 	}
 	if int(r.Messages) < rules.PerRequest {
 		next := time.Now()
-		if r.LastMessageAt != nil {
-			next = r.LastMessageAt.Add(rules.ResendAfter)
+		if r.QueuedAt != nil {
+			next = r.QueuedAt.Add(rules.ResendAfter)
 		}
 		v.NextMessageAt = &next
 	}
@@ -313,6 +353,17 @@ func maskPhone(phone string) string {
 	return string(stars)
 }
 
+// lockPhones takes several in one order, before anything else a change locks.
+func lockPhones(ctx context.Context, q *db.Queries, phones ...string) error {
+	slices.Sort(phones)
+	for _, p := range phones {
+		if err := q.LockPhone(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // waitingRequest locks my open request.
 func waitingRequest(ctx context.Context, q *db.Queries, me db.User) (db.GuardianRequest, error) {
 	r, err := q.LockRequestOfAccount(ctx, me.ID)
@@ -325,17 +376,23 @@ func waitingRequest(ctx context.Context, q *db.Queries, me db.User) (db.Guardian
 func (s *Server) correctPhone(ctx context.Context, me db.User, in *CorrectPhoneRequest) (*Out[MySignUp], error) {
 	rules := s.cfg.Guardian
 	err := s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
+		if err := q.LockPhone(ctx, in.Body.GuardianPhone); err != nil {
+			return err
+		}
 		r, err := waitingRequest(ctx, q, me)
 		if err != nil {
 			return err
 		}
-		if in.Body.GuardianPhone == *me.Phone {
+		switch in.Body.GuardianPhone {
+		case *me.Phone:
 			return errSamePhone
+		case r.GuardianPhone:
+			return invalid("same_guardian_phone", "this is the phone that is there already")
 		}
 		if r.CorrectedAt != nil {
 			return conflict("already_corrected", "the phone can be corrected once; cancel and start again")
 		}
-		if err := q.ForgetApprovalCodes(ctx, r.GuardianPhone); err != nil {
+		if err := q.ForgetCodesOfRequest(ctx, r.ID); err != nil {
 			return err
 		}
 		sent, shared := rules.Links(r.ID, r.LinkVersion+1)
@@ -356,11 +413,18 @@ func (s *Server) correctPhone(ctx context.Context, me db.User, in *CorrectPhoneR
 
 func (s *Server) resend(ctx context.Context, me db.User, _ *Empty) (*Out[MySignUp], error) {
 	err := s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
+		if r, err := q.RequestOfAccount(ctx, me.ID); err == nil {
+			if err := q.LockPhone(ctx, r.GuardianPhone); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		r, err := waitingRequest(ctx, q, me)
 		if err != nil {
 			return err
 		}
-		if r.LastMessageAt != nil && time.Since(*r.LastMessageAt) < s.cfg.Guardian.ResendAfter {
+		if r.QueuedAt != nil && time.Since(*r.QueuedAt) < s.cfg.Guardian.ResendAfter {
 			return fail(http.StatusTooManyRequests, "too_soon", "wait until next_message_at")
 		}
 		sent, err := jobs.AskGuardian(ctx, tx, q, s.jobs, s.cfg.Guardian, r, *me.Phone, guardian.Ask)
@@ -416,7 +480,7 @@ func (s *Server) declineLink(ctx context.Context, _ db.User, in *DeclineRequest)
 		return nil, err
 	}
 	rules, to := s.cfg.Guardian, r.GuardianRequest.GuardianPhone
-	return nil, s.tx(ctx, db.User{}, func(_ pgx.Tx, q *db.Queries) error {
+	return nil, s.tx(ctx, db.User{}, func(tx pgx.Tx, q *db.Queries) error {
 		if err := lockLink(ctx, q, r.GuardianRequest); err != nil {
 			return err
 		}
@@ -430,11 +494,11 @@ func (s *Server) declineLink(ctx context.Context, _ db.User, in *DeclineRequest)
 			return err
 		}
 		if in.Body.NotMyChild {
-			if err := q.Mark(ctx, db.MarkParams{Kind: "not_my_child", PhoneHash: rules.HidePhone(r.PlayerPhone)}); err != nil {
+			if err := q.Mark(ctx, db.MarkParams{Kind: "not_my_child", PhoneHash: rules.HidePhone(r.PlayerPhone), OtherHash: rules.HidePhone(to)}); err != nil {
 				return err
 			}
 		}
-		return jobs.EraseWaiting(ctx, q, r.PlayerAccount.ID, r.PlayerPhone, to)
+		return s.erasing(tx, q).Account(ctx, r.PlayerAccount.ID)
 	})
 }
 
@@ -443,17 +507,17 @@ func (s *Server) approvalCode(ctx context.Context, _ db.User, in *OpenLinkReques
 	if err != nil {
 		return nil, err
 	}
-	return s.newCode(ctx, "approve", r.GuardianRequest.GuardianPhone, r.GuardianRequest.Language)
+	return s.newCode(ctx, codeFor{purpose: "approve", phone: r.GuardianRequest.GuardianPhone, language: r.GuardianRequest.Language, request: &r})
 }
 
-func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*LoginResult, error) {
+func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*ApproveResult, error) {
 	b := in.Body
 	r, err := s.byLink(ctx, b.Token)
 	if err != nil {
 		return nil, err
 	}
 	phone, account := r.GuardianRequest.GuardianPhone, r.PlayerAccount
-	code, err := s.tryCode(ctx, "approve", phone, b.Code, b.RequestID)
+	code, err := s.tryCode(ctx, "approve", phone, b.Code, b.RequestID, &r.GuardianRequest.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -462,7 +526,7 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*L
 		return nil, err
 	}
 	var me db.User
-	res := &LoginResult{}
+	signedIn := &LoginResult{}
 	err = s.tx(ctx, db.User{}, func(tx pgx.Tx, q *db.Queries) error {
 		if err := q.LockPhone(ctx, phone); err != nil {
 			return err
@@ -475,7 +539,7 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*L
 		}
 		me, err = q.AnyUserByPhone(ctx, phone)
 		if errors.Is(err, pgx.ErrNoRows) {
-			if me, err = q.InsertUser(ctx, db.InsertUserParams{Phone: phone, Name: b.Name}); err != nil {
+			if me, err = q.InsertUser(ctx, db.InsertUserParams{Phone: phone, Name: b.Name, ByLink: true}); err != nil {
 				return err
 			}
 			if err := q.SetLanguage(ctx, db.SetLanguageParams{ID: me.ID, Language: b.Language}); err != nil {
@@ -508,8 +572,12 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*L
 		kind := "account_opened"
 		if len(held) > 0 {
 			kind = "account_held"
-			if _, err := q.NotifyReviewers(ctx, db.NotifyReviewersParams{Kind: "approval_held", ExceptIds: []uuid.UUID{me.ID}}); err != nil {
+			told, err := q.NotifyReviewers(ctx, db.NotifyReviewersParams{Kind: "approval_held", ExceptIds: []uuid.UUID{me.ID}})
+			if err != nil {
 				return err
+			}
+			if told == 0 { // the hourly job says it again
+				s.log.ErrorContext(ctx, "nobody can decide this approval: the only reviewer is the guardian. Add a reviewer", "account", account.ID)
 			}
 		}
 		if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: account.ID, Kind: kind}); err != nil {
@@ -518,12 +586,18 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*L
 		if _, err := s.jobs.InsertTx(ctx, tx, jobs.MessageGuardian{Message: guardian.Confirmed, AccountID: account.ID}, nil); err != nil {
 			return err
 		}
-		return s.startSession(ctx, q, me, b.Client, res)
+		if sameDevice {
+			return nil
+		}
+		return s.startSession(ctx, q, me, b.Client, signedIn)
 	})
-	if err != nil {
-		return nil, err
+	if err != nil || sameDevice {
+		return &ApproveResult{}, err
 	}
-	res.Body.Me, err = s.showMe(ctx, me)
+	res := &ApproveResult{SetCookie: signedIn.SetCookie}
+	res.Body.SignedIn, res.Body.Token = true, signedIn.Body.Token
+	m, err := s.showMe(ctx, me)
+	res.Body.Me = &m
 	return res, err
 }
 
@@ -549,7 +623,11 @@ func (s *Server) holdReasons(ctx context.Context, q *db.Queries, g db.User, same
 	if err != nil {
 		return nil, err
 	}
-	if state != "adult" || g.SuspendedAt != nil {
+	stopped, err := q.CountMarks(ctx, db.CountMarksParams{Kind: "suspended", PhoneHash: s.cfg.Guardian.HidePhone(*g.Phone), Days: int32(s.cfg.Guardian.DeclinedDays)})
+	if err != nil {
+		return nil, err
+	}
+	if state != "adult" || g.SuspendedAt != nil || stopped > 0 {
 		return nil, conflict("cannot_be_guardian", "this phone's account can't approve a player")
 	}
 	others, err := q.PlayersUnderGuardian(ctx, g.ID)
@@ -587,13 +665,13 @@ func agree(ctx context.Context, q *db.Queries, account, guardian uuid.UUID, vers
 func (s *Server) listAccounts(ctx context.Context, me db.User, _ *Empty) (*Out[[]PlayerAccount], error) {
 	rows, err := s.q.AccountsOfGuardian(ctx, me.ID)
 	return out(each(rows, func(a db.AccountsOfGuardianRow) PlayerAccount {
-		return PlayerAccount{a.ID, a.FirstName, showDate(a.BirthDate), a.State, a.Relation, a.AgreedUntil, a.PlayerID}
+		return PlayerAccount{a.ID, a.FirstName, showDate(a.BirthDate), a.State, a.Relation, a.Consent.ExpiresAt, a.PlayerID, showText(a.ConsentText), a.Consent.Language}
 	})), err
 }
 
 // myAccount locks an account I approved. A player isn't the guardian of their own.
 func myAccount(ctx context.Context, q *db.Queries, me db.User, id uuid.UUID) (db.PlayerAccount, error) {
-	a, err := q.LockPlayerAccount(ctx, id)
+	a, err := jobs.LockAccount(ctx, q, id)
 	if err == nil && (a.GuardianID == nil || *a.GuardianID != me.ID) {
 		return a, errNotFound
 	}
@@ -638,35 +716,20 @@ func (s *Server) deleteAccount(ctx context.Context, me db.User, in *ByID) (*Empt
 		if _, err := myAccount(ctx, q, me, in.ID); err != nil {
 			return err
 		}
-		return s.eraseAccount(ctx, tx, q, in.ID)
+		return s.erasing(tx, q).Account(ctx, in.ID)
 	})
-}
-
-// eraseAccount erases a player's own account with the card and everything on it.
-func (s *Server) eraseAccount(ctx context.Context, tx pgx.Tx, q *db.Queries, id uuid.UUID) error {
-	card, err := q.CardOfAccount(ctx, id)
-	if err == nil {
-		err = s.erasePlayer(ctx, tx, q, card)
-	}
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	if err := q.ForgetPlayerAccount(ctx, id); err != nil {
-		return err
-	}
-	return eraseUser(ctx, q, id)
 }
 
 func (s *Server) listHeld(ctx context.Context, _ db.User, _ *Empty) (*Out[[]HeldApproval], error) {
 	rows, err := s.q.HeldAccounts(ctx)
 	return out(each(rows, func(a db.HeldAccountsRow) HeldApproval {
-		return HeldApproval{a.ID, a.Name, ageToday(*a.BirthDate), a.Phone, *a.GuardianID, a.GuardianName, a.GuardianPhone, a.GuardianChecked, a.Relation, a.Held, *a.ApprovedAt}
+		return HeldApproval{a.ID, a.Name, ageToday(*a.BirthDate), a.Phone, *a.GuardianID, a.GuardianName, a.GuardianPhone, a.Relation, a.Held, *a.ApprovedAt}
 	})), err
 }
 
 func (s *Server) decideHeld(ctx context.Context, me db.User, in *HeldDecisionRequest) (*Empty, error) {
-	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		a, err := q.LockPlayerAccount(ctx, in.ID)
+	return nil, s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
+		a, err := jobs.LockAccount(ctx, q, in.ID)
 		if err != nil {
 			return err
 		}
@@ -674,11 +737,14 @@ func (s *Server) decideHeld(ctx context.Context, me db.User, in *HeldDecisionReq
 			return errNotWaiting
 		}
 		if *a.GuardianID == me.ID {
-			return fail(http.StatusForbidden, "own_case", "another reviewer has to decide about your own family")
+			return errOwnCase
 		}
 		if in.Body.Approve {
 			if err := q.ReleaseAccount(ctx, a.ID); err != nil {
 				return err
+			}
+			if state, err := q.AccountState(ctx, a.ID); err != nil || state != "open" {
+				return errors.Join(err, conflict("account_closed", "the guardian's agreement ended, or an account was stopped"))
 			}
 			for _, who := range []uuid.UUID{a.ID, *a.GuardianID} {
 				if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: who, Kind: "account_opened"}); err != nil {
@@ -687,27 +753,8 @@ func (s *Server) decideHeld(ctx context.Context, me db.User, in *HeldDecisionReq
 			}
 			return nil
 		}
-		if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "account_refused"}); err != nil {
-			return err
-		}
-		return eraseUnopened(ctx, q, a.ID)
+		return s.erasing(tx, q).Refuse(ctx, a)
 	})
-}
-
-// eraseUnopened erases an account that is waiting or held.
-func eraseUnopened(ctx context.Context, q *db.Queries, id uuid.UUID) error {
-	u, err := q.UsersByID(ctx, []uuid.UUID{id})
-	if err != nil || len(u) == 0 || u[0].Phone == nil {
-		return errors.Join(err, pgx.ErrNoRows)
-	}
-	guardianPhone := ""
-	r, err := q.LockRequestOfAccount(ctx, id)
-	if err == nil {
-		guardianPhone = r.GuardianPhone
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	return jobs.EraseWaiting(ctx, q, id, *u[0].Phone, guardianPhone)
 }
 
 const deviceCookie = "device"

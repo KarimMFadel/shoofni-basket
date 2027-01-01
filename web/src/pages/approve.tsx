@@ -10,7 +10,6 @@ import { Icon } from '../ui/icon';
 import { useSession } from '../ui/page';
 import { Act, Box, Check, Field, Form, Go, Note, Pick, showFirstProblem, Submit } from '../ui/parts';
 import { errorText, relations } from '../words';
-import { noteWaiting } from '../waiting';
 import { CodeField, Narrow } from './signup';
 
 /**
@@ -26,7 +25,7 @@ export function Approve() {
 function Question({ token }: { token: string }) {
   const [q, setQ] = useState<GuardianQuestion>(),
     [problem, setProblem] = useState<unknown>(),
-    [done, setDone] = useState<'no' | 'signed out'>();
+    [done, setDone] = useState<'no' | 'elsewhere'>();
   const ask = useCallback(async () => {
     try {
       setQ(await api.openRequest(token));
@@ -61,8 +60,8 @@ function Question({ token }: { token: string }) {
           <h1>{t('شكرًا، وصلتنا موافقتك', 'Thank you, we have your answer')}</h1>
           <p>
             {t(
-              'وافقت من موبايل اللاعب، فحد مننا هيكلّمك الأول قبل ما الحساب يفتح. وخرّجناك من هنا، عشان حسابك يفضل معاك إنت بس. ادخل عليه من موبايلك برقمك.',
-              "You agreed on the player's phone, so one of us calls you before the account opens. We signed you out here, so that your account stays yours alone. Sign in with your number on your own phone.",
+              'وافقت من موبايل اللاعب، فحد مننا هيكلّمك الأول قبل ما الحساب يفتح. وما دخّلناكش على حسابك من هنا، عشان يفضل معاك إنت بس. ادخل عليه من موبايلك برقمك.',
+              "You agreed on the player's phone, so one of us calls you before the account opens. We didn't sign you in here, so that your account stays yours alone. Sign in with your number on your own phone.",
             )}
           </p>
         </div>
@@ -106,7 +105,7 @@ function Question({ token }: { token: string }) {
 
 const minute = 60_000;
 
-function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion; again: () => Promise<void>; done: (how: 'no' | 'signed out') => void }) {
+function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion; again: () => Promise<void>; done: (how: 'no' | 'elsewhere') => void }) {
   const { me } = useSession(),
     onPlayersPhone = !!me?.player_account;
   const nothing = {
@@ -128,7 +127,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
   const [code, setCode] = useState(''),
     [tried, setTried] = useState(false),
     lost = useRef(false),
-    agreed = useRef(false);
+    agreed = useRef<'here' | 'elsewhere'>(undefined);
   const at = <K extends 'name' | 'relation' | 'agreed'>(key: K) => ({
     value: f[key],
     onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, at: Date.now() })),
@@ -140,17 +139,14 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
   };
   const shown: Partial<typeof wrong> = tried ? wrong : {};
 
-  async function answered() {
-    agreed.current = true; // If the rest fails, pressing again does only the rest.
-    if (onPlayersPhone) {
-      // Agreeing signs the guardian in. On the player's phone that would hand over the guardian's account.
-      await api.logout(false);
-      noteWaiting(false);
-      history.replaceState(null, '', '/approve');
-      keepDraft('approve', start, start);
-      return done('signed out');
-    }
+  function answered(where: 'here' | 'elsewhere') {
+    agreed.current = where; // The yes is given once.
     keepDraft('approve', start, start);
+    if (where === 'elsewhere') {
+      // The server signs nobody in on the player's phone: that would hand over the guardian's account.
+      history.replaceState(null, '', '/approve');
+      return done('elsewhere');
+    }
     location.replace('/players?agreed=1');
   }
   async function send() {
@@ -166,9 +162,9 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
     }
   }
   async function agree() {
-    if (agreed.current) return answered();
+    if (agreed.current) return answered(agreed.current);
     try {
-      await api.approve({
+      const { signed_in } = await api.approve({
         token,
         code,
         request_id: f.request,
@@ -178,11 +174,12 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
         language: lang,
         client: 'web',
       });
+      answered(signed_in ? 'here' : 'elsewhere');
     } catch (error) {
       if (error instanceof Offline || (error instanceof ApiError && error.status >= 500)) lost.current = true;
       if (error instanceof ApiError) {
         // The answer to an earlier try may have been lost. Then the link is over because it worked.
-        if (error.code === 'link_over' && lost.current && (await api.playerAccounts().catch(() => [])).length) return answered();
+        if (error.code === 'link_over' && lost.current && (await api.playerAccounts().catch(() => [])).length) return answered('here');
         if (error.code === 'consent_text_changed') {
           say(errorText(error));
           setF((now) => ({ ...now, agreed: false, request: '', devCode: undefined }));
@@ -191,7 +188,6 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
       }
       throw error;
     }
-    await answered();
   }
   async function no(not_my_child: boolean) {
     const yes = await sure(

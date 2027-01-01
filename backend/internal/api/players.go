@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"scouting/internal/db"
-	"scouting/internal/jobs"
 )
 
 // PlayerCard is the player card from the coach's kit. Position and height must
@@ -188,6 +187,11 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			if mine >= maxPlayers {
 				return errTooManyPlayers
 			}
+			if held, err := q.OnlyHeldApproval(ctx, me.ID); err != nil {
+				return err
+			} else if held {
+				return conflict("approval_held", "a reviewer looks at your approval first")
+			}
 		}
 		p, err = q.InsertPlayer(ctx, db.InsertPlayerParams{
 			GuardianID: guardian, PlayerUserID: account, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
@@ -328,31 +332,22 @@ func showCard(p db.Player) PlayerCard {
 
 func (s *Server) deletePlayer(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
-		p, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
+		mine := db.LockMyPlayerParams{ID: in.ID, Who: me.ID}
+		p, err := q.MyPlayer(ctx, db.MyPlayerParams(mine))
 		if err != nil {
 			return err
 		}
-		if p.PlayerUserID == nil {
-			return s.erasePlayer(ctx, tx, q, p)
+		if p.PlayerUserID != nil { // accounts are locked before cards
+			if p.GuardianID != me.ID {
+				return s.erasePlayerAccount(ctx, tx, q, me.ID)
+			}
+			return s.erasing(tx, q).Account(ctx, *p.PlayerUserID)
 		}
-		if p.GuardianID != me.ID {
-			return s.deletePlayerMe(ctx, tx, q, me)
+		if p, err = q.LockMyPlayer(ctx, mine); err != nil {
+			return err
 		}
-		return s.eraseAccount(ctx, tx, q, *p.PlayerUserID)
+		return s.erasing(tx, q).Player(ctx, p)
 	})
-}
-
-// erasePlayer deletes the player with everything attached, after telling the
-// club that any trial they expected is off.
-func (s *Server) erasePlayer(ctx context.Context, tx pgx.Tx, q *db.Queries, p db.Player) error {
-	if err := s.endConsent(ctx, tx, q, p, "show_profile"); err != nil {
-		return err
-	}
-	if _, err := q.DeletePlayer(ctx, p.ID); err != nil {
-		return err
-	}
-	_, err := s.jobs.InsertTx(ctx, tx, jobs.EraseFiles{Prefix: jobs.PlayerPrefix(p.ID)}, nil)
-	return err
 }
 
 func (s *Server) submitPlayer(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
@@ -419,30 +414,6 @@ func (s *Server) withdrawConsent(ctx context.Context, me db.User, in *WithdrawRe
 		if p.GuardianID != me.ID {
 			return errGuardianOnly
 		}
-		return s.endConsent(ctx, tx, q, p, in.Kind)
+		return s.erasing(tx, q).EndConsent(ctx, p, in.Kind)
 	})
-}
-
-func (s *Server) endConsent(ctx context.Context, tx pgx.Tx, q *db.Queries, p db.Player, kind string) error {
-	if _, err := q.WithdrawConsent(ctx, db.WithdrawConsentParams{PlayerID: p.ID, Kind: kind}); err != nil {
-		return err
-	}
-	if kind != "show_profile" {
-		return nil
-	}
-	if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: p.ID, Status: "draft", FromStatus: []string{"in_review", "published"}}); err != nil {
-		return err
-	}
-	videos, err := q.DeleteVideosOfPlayer(ctx, p.ID)
-	if err != nil {
-		return err
-	}
-	// One by one, not the player's whole folder: an erasure that is tried again
-	// late must not touch clips added after a new yes.
-	for _, v := range videos {
-		if _, err := s.jobs.InsertTx(ctx, tx, jobs.EraseFiles{Prefix: jobs.VideoPrefix(p.ID, v)}, nil); err != nil {
-			return err
-		}
-	}
-	return jobs.RecheckInvitations(ctx, q, &p.ID)
 }

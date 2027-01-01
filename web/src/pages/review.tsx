@@ -90,13 +90,13 @@ const Clip = ({ v, of }: { v: VideoToReview; of: string }) => (
 );
 
 /** The person to call. */
-const Guardian = ({ name, phone, relation, checked }: { name: string; phone: string; relation?: keyof typeof relations; checked: boolean }) => (
+const Guardian = ({ name, phone, relation, called }: { name: string; phone: string; relation?: keyof typeof relations; called: boolean }) => (
   <>
     <Facts
       of={[
         [t('الاسم', 'Name'), name],
         [t('الصلة', 'Relation'), relation && relations[relation]],
-        [t('المكالمة', 'The call'), checked ? <Tag tone="good">{t('اتسجّلت', 'Recorded')}</Tag> : <Tag tone="wait">{t('لسه', 'Not yet')}</Tag>],
+        [t('المكالمة', 'The call'), called ? <Tag tone="good">{t('اتسجّلت', 'Recorded')}</Tag> : <Tag tone="wait">{t('لسه', 'Not yet')}</Tag>],
       ]}
     />
     <a className="btn" href={`tel:${phone}`}>
@@ -151,17 +151,14 @@ export function Approvals() {
             ]}
           />
           <h3>{t('ولي الأمر', 'Guardian')}</h3>
-          <Guardian name={a.guardian_name} phone={a.guardian_phone} relation={a.relation} checked={a.guardian_checked} />
+          <Guardian name={a.guardian_name} phone={a.guardian_phone} relation={a.relation} called={false} />
           <div className="pair">
             <Act
               look="main"
               aria-label={t(`افتح حساب ${a.first_name}`, `Open ${a.first_name}'s account`)}
               does={async () => {
                 if (!(await called(a.guardian_name, a.first_name, t('أيوه، افتح الحساب', 'Yes, open the account')))) return;
-                await then(async () => {
-                  if (!a.guardian_checked) await api.verifyPerson(a.guardian_id);
-                  await api.decideHeld(a.id, true);
-                });
+                await then(() => api.decideHeld(a.id, true)); // This records the call too.
               }}
             >
               {t('كلّمته، افتح الحساب', 'I called them, open it')}
@@ -245,21 +242,26 @@ export function Queue() {
             ]}
           />
           <Link to={`/history/${p.id}`}>{t('سجل الكارت', 'Card history')}</Link>
-          {p.own_account && (
+          {(p.own_account || p.guardian.call_needed) && (
             <>
               <h3>{t('ولي الأمر', 'Guardian')}</h3>
               <p className="quiet">
-                {t(
-                  'اللاعب سجّل بنفسه، فالكارت ما يتنشرش غير لما تكلّم ولي أمره وتسجّل المكالمة.',
-                  "The player signed up themselves, so the card can't be published until you have called their guardian and recorded it.",
-                )}
+                {p.own_account
+                  ? t(
+                      'اللاعب سجّل بنفسه، فالكارت ما يتنشرش غير لما تكلّم ولي أمره وتسجّل المكالمة.',
+                      "The player signed up themselves, so the card can't be published until you have called their guardian and recorded it.",
+                    )
+                  : t(
+                      'ولي الأمر ده جه من لينك لاعب ومحدش كلّمه عن اللاعب ده، فالكارت ما يتنشرش غير بعد المكالمة.',
+                      "This guardian came through a player's link and nobody has called them about this player, so the card can't be published before the call.",
+                    )}
               </p>
-              <Guardian name={p.guardian.name} phone={p.guardian.phone} relation={p.guardian.relation} checked={p.guardian.checked} />
-              {!p.guardian.checked && (
+              <Guardian name={p.guardian.name} phone={p.guardian.phone} relation={p.guardian.relation} called={!p.guardian.call_needed} />
+              {p.guardian.call_needed && (
                 <Act
                   does={async () => {
                     if (!(await called(p.guardian.name, p.first_name, t('أيوه، سجّل المكالمة', 'Yes, record the call')))) return;
-                    await api.verifyPerson(p.guardian.id);
+                    await api.guardianCalled(p.id);
                     await revalidate();
                   }}
                 >

@@ -18,7 +18,10 @@ type Rules struct {
 	WaitDays      int    // how long the guardian has to answer
 	DeclinedDays  int    // no messages to a phone that declined
 	PlayersEach   int    // more players than this under one phone, and a reviewer looks
-	Key           []byte // makes links and hides phones. A new key ends every open link
+	HeldDays      int    // how long an approval waits for a reviewer, then counts as refused
+	EndedDays     int    // how long an account is kept after the guardian's yes ran out
+	LinkKey       []byte // makes links. A new key ends every open link; RenewLinks makes new ones
+	PhoneKey      []byte // hides phones. A new key forgets every no and every limit
 	Site          string // the website's address, for links
 	ResendAfter   time.Duration
 	PerRequest    int // messages for one request, the reminder included
@@ -27,23 +30,25 @@ type Rules struct {
 	NotMyChildMax int // after so many, that player's phone can't sign up for DeclinedDays
 }
 
-func (r Rules) mac(parts ...string) []byte {
-	h := hmac.New(sha256.New, r.Key)
+func mac(key []byte, parts ...string) []byte {
+	h := hmac.New(sha256.New, key)
 	h.Write([]byte(strings.Join(parts, "|")))
 	return h.Sum(nil)
 }
 
 // HidePhone gives what is kept of a phone after its request is erased.
-func (r Rules) HidePhone(phone string) []byte { return r.mac("phone", phone) }
+func (r Rules) HidePhone(phone string) []byte { return mac(r.PhoneKey, "phone", phone) }
 
 // HidePair is the same for one player's phone and one guardian's together.
-func (r Rules) HidePair(player, guardian string) []byte { return r.mac("pair", player, guardian) }
+func (r Rules) HidePair(player, guardian string) []byte {
+	return mac(r.PhoneKey, "pair", player, guardian)
+}
 
 // Links are the secret ends of the two links of a request. They can be made again
 // from the key, so the database only holds their hashes.
 func (r Rules) Links(request uuid.UUID, version int32) (sent, shared string) {
 	link := func(kind string) string {
-		return base64.RawURLEncoding.EncodeToString(r.mac("link", kind, request.String(), fmt.Sprint(version)))
+		return base64.RawURLEncoding.EncodeToString(mac(r.LinkKey, "link", kind, request.String(), fmt.Sprint(version)))
 	}
 	return link("sent"), link("shared")
 }
@@ -71,10 +76,10 @@ func Text(kind, language, name, url string) string {
 	ar, en := "", ""
 	switch kind {
 	case Ask:
-		ar = "%s عايز يفتح حساب لاعب سلة، ومحتاج موافقتك كولي أمر. اقرا التفاصيل ووافق أو ارفض من هنا: %s"
+		ar = "وصلنا طلب حساب لاعب سلة باسم %s، ورقمك مكتوب كولي الأمر. اقرا التفاصيل ووافق أو ارفض من هنا: %s"
 		en = "%s wants to open a basketball player account and needs your approval as their guardian. Read the details and approve or decline here: %s"
 	case Remind:
-		ar = "تذكير: %s لسه مستني ردك على فتح حساب لاعب السلة. وافق أو ارفض من هنا: %s"
+		ar = "تذكير: طلب حساب لاعب السلة باسم %s لسه مستني ردك. وافق أو ارفض من هنا: %s"
 		en = "Reminder: %s is still waiting for your answer about the basketball player account. Approve or decline here: %s"
 	case Confirmed:
 		ar = "وصلتنا موافقتك على حساب %s. تقدر تسحبها في أي وقت من حسابك هنا: %s"

@@ -46,6 +46,19 @@ func Behind(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 	return !state.OK, nil
 }
 
+// Ahead says whether a newer program has changed this database. An older one doesn't know
+// its rules: it would take a waiting player for an adult.
+func Ahead(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	p, done, err := ours(pool)
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	version, err := p.GetDBVersion(ctx)
+	sources := p.ListSources()
+	return err == nil && version > sources[len(sources)-1].Version, err
+}
+
 // Migrate brings our tables and River's job tables up to date.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	p, done, err := ours(pool)

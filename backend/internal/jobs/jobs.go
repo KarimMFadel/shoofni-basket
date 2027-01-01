@@ -135,8 +135,8 @@ func (w *eraseFiles) Work(ctx context.Context, job *river.Job[EraseFiles]) error
 }
 
 // CleanUp drops expired logins and abandoned uploads, picks up clips whose job
-// was lost, reminds guardians and coaches whose time to answer is running out, erases
-// accounts no guardian approved, ends invitations after the trial's time, and stops those whose mandate or consent ran out by date.
+// was lost, reminds guardians and coaches whose time to answer is running out, erases players'
+// accounts that no guardian approved, no reviewer released or nobody renewed, ends invitations after the trial's time, and stops those whose mandate or consent ran out by date.
 type CleanUp struct{}
 
 func (CleanUp) Kind() string { return "clean_up" }
@@ -146,7 +146,13 @@ type cleanUp struct {
 	Deps
 }
 
+func (w *cleanUp) Timeout(*river.Job[CleanUp]) time.Duration { return 10 * time.Minute }
+
 func (w *cleanUp) Work(ctx context.Context, _ *river.Job[CleanUp]) error {
+	return errors.Join(w.accounts(ctx), w.rest(ctx))
+}
+
+func (w *cleanUp) rest(ctx context.Context) error {
 	return db.InTx(ctx, w.Pool, uuid.Nil(), func(tx pgx.Tx, q *db.Queries) error {
 		if err := q.DeleteStaleLogins(ctx); err != nil {
 			return err
@@ -182,7 +188,7 @@ func (w *cleanUp) Work(ctx context.Context, _ *river.Job[CleanUp]) error {
 		if err := q.DeleteOldKeys(ctx); err != nil {
 			return err
 		}
-		if err := w.waitingAccounts(ctx, tx, q); err != nil {
+		if err := q.DeleteOldMarks(ctx, int32(w.Guardian.DeclinedDays)); err != nil {
 			return err
 		}
 		if err := q.RemindCoaches(ctx); err != nil {
