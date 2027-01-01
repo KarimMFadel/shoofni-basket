@@ -253,14 +253,14 @@ func (q *Queries) SavePhotoViews(ctx context.Context, arg SavePhotoViewsParams) 
 }
 
 const searchCards = `-- name: SearchCards :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, p.no_marketing, (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, p.no_marketing, p.other_positions, p.social, (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
     (SELECT coalesce(sum(v.duration_ms), 0) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips_ms,
     is_family($1, p.guardian_id, p.player_user_id)::bool AS mine
 FROM players p
 WHERE p.status = 'published'
   AND ($2::uuid IS NULL OR p.id < $2)
   AND ($3::text = '' OR p.category = $3)
-  AND ($4::text = '' OR $4 IN (p.position, p.second_position))
+  AND ($4::text = '' OR plays(p.position, p.other_positions, $4))
   AND age_today(p.birth_date) BETWEEN $5::int AND $6::int
   AND ($7::int = 0 OR p.height_cm IS NULL OR p.height_cm >= $7)
   AND ($8::text = '' OR p.governorate = $8)
@@ -323,7 +323,6 @@ func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]Sea
 			&i.Player.BirthDate,
 			&i.Player.Category,
 			&i.Player.Position,
-			&i.Player.SecondPosition,
 			&i.Player.HeightCm,
 			&i.Player.HeightMeasuredOn,
 			&i.Player.DominantHand,
@@ -348,6 +347,8 @@ func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]Sea
 			&i.Player.WeightKg,
 			&i.Player.Clubs,
 			&i.Player.NoMarketing,
+			&i.Player.OtherPositions,
+			&i.Player.Social,
 			&i.Clips,
 			&i.ClipsMs,
 			&i.Mine,
@@ -360,4 +361,15 @@ func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]Sea
 		return nil, err
 	}
 	return items, nil
+}
+
+const socialShown = `-- name: SocialShown :one
+SELECT social_shown($1)::bool
+`
+
+func (q *Queries) SocialShown(ctx context.Context, player uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, socialShown, player)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

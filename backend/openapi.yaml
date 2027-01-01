@@ -383,6 +383,21 @@ components:
         may_ask_previous_club:
           description: The guardian agreed that the coach asks about the player at their previous club
           type: boolean
+        other_positions:
+          description: Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it
+          items:
+            enum:
+              - point_guard
+              - shooting_guard
+              - small_forward
+              - power_forward
+              - center
+            type: string
+          maxItems: 4
+          type:
+            - array
+            - "null"
+          uniqueItems: true
         photo:
           $ref: "#/components/schemas/Photo"
           description: Left out when there is none to show
@@ -406,6 +421,8 @@ components:
             - $ref: "#/components/schemas/Response"
             - type: "null"
         second_position:
+          deprecated: true
+          description: The first of other_positions, for older apps. Ignored next to other_positions
           enum:
             - point_guard
             - shooting_guard
@@ -517,6 +534,19 @@ components:
         id:
           format: uuid
           type: string
+        other_positions:
+          description: In the player's own order
+          items:
+            enum:
+              - point_guard
+              - shooting_guard
+              - small_forward
+              - power_forward
+              - center
+            type: string
+          type:
+            - array
+            - "null"
         photo:
           $ref: "#/components/schemas/Photo"
           description: Left out when there is no approved one
@@ -535,6 +565,8 @@ components:
             - unsure
           type: string
         second_position:
+          deprecated: true
+          description: The first of other_positions
           enum:
             - point_guard
             - shooting_guard
@@ -560,6 +592,7 @@ components:
         - age
         - category
         - position
+        - other_positions
         - height_cm
         - registration
         - governorate
@@ -2670,6 +2703,21 @@ components:
         no_marketing:
           description: A reviewer recorded that the family, or the adult player, wants no marketing
           type: boolean
+        other_positions:
+          description: Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it
+          items:
+            enum:
+              - point_guard
+              - shooting_guard
+              - small_forward
+              - power_forward
+              - center
+            type: string
+          maxItems: 4
+          type:
+            - array
+            - "null"
+          uniqueItems: true
         own_account:
           description: The player signed up themselves, so deleting the card erases that account too
           type: boolean
@@ -2702,6 +2750,8 @@ components:
           format: int32
           type: integer
         second_position:
+          deprecated: true
+          description: The first of other_positions, for older apps. Ignored next to other_positions
           enum:
             - point_guard
             - shooting_guard
@@ -2716,6 +2766,17 @@ components:
             - coaches
             - everyone
           type: string
+        social:
+          description: Optional, one for each site. social_shown says whether others see them. Left out of a change, the list stays as it was; [] empties it
+          items:
+            $ref: "#/components/schemas/Social"
+          maxItems: 5
+          type:
+            - array
+            - "null"
+        social_shown:
+          description: Whether those who open the card see the social media names. If not, agree to the current text of show_profile or show_own_profile, which names them
+          type: boolean
         stats:
           description: The number, its season and its source
           maxLength: 500
@@ -2775,6 +2836,7 @@ components:
         - revision
         - status
         - shown_to
+        - social_shown
         - review_note
         - synthetic
         - consents
@@ -2913,6 +2975,21 @@ components:
             - former_coach
             - match_video
           type: string
+        other_positions:
+          description: Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it
+          items:
+            enum:
+              - point_guard
+              - shooting_guard
+              - small_forward
+              - power_forward
+              - center
+            type: string
+          maxItems: 4
+          type:
+            - array
+            - "null"
+          uniqueItems: true
         position:
           enum:
             - point_guard
@@ -2929,6 +3006,8 @@ components:
             - unsure
           type: string
         second_position:
+          deprecated: true
+          description: The first of other_positions, for older apps. Ignored next to other_positions
           enum:
             - point_guard
             - shooting_guard
@@ -2936,6 +3015,14 @@ components:
             - power_forward
             - center
           type: string
+        social:
+          description: Optional, one for each site. social_shown says whether others see them. Left out of a change, the list stays as it was; [] empties it
+          items:
+            $ref: "#/components/schemas/Social"
+          maxItems: 5
+          type:
+            - array
+            - "null"
         stats:
           description: The number, its season and its source
           maxLength: 500
@@ -3061,6 +3148,21 @@ components:
         no_marketing:
           description: A reviewer recorded that the family, or the adult player, wants no marketing
           type: boolean
+        other_positions:
+          description: Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it
+          items:
+            enum:
+              - point_guard
+              - shooting_guard
+              - small_forward
+              - power_forward
+              - center
+            type: string
+          maxItems: 4
+          type:
+            - array
+            - "null"
+          uniqueItems: true
         own_account:
           description: The player signed up themselves, so deleting the card erases that account too
           type: boolean
@@ -3093,6 +3195,8 @@ components:
           format: int32
           type: integer
         second_position:
+          deprecated: true
+          description: The first of other_positions, for older apps. Ignored next to other_positions
           enum:
             - point_guard
             - shooting_guard
@@ -3107,6 +3211,17 @@ components:
             - coaches
             - everyone
           type: string
+        social:
+          description: Optional, one for each site. social_shown says whether others see them. Left out of a change, the list stays as it was; [] empties it
+          items:
+            $ref: "#/components/schemas/Social"
+          maxItems: 5
+          type:
+            - array
+            - "null"
+        social_shown:
+          description: Whether those who open the card see the social media names. If not, agree to the current text of show_profile or show_own_profile, which names them
+          type: boolean
         stats:
           description: The number, its season and its source
           maxLength: 500
@@ -3167,6 +3282,7 @@ components:
         - revision
         - status
         - shown_to
+        - social_shown
         - review_note
         - synthetic
         - consents
@@ -3659,6 +3775,30 @@ components:
         - language
         - client
       type: object
+    Social:
+      additionalProperties: false
+      properties:
+        handle:
+          description: The name only, without @ or an address
+          maxLength: 60
+          minLength: 1
+          type: string
+        site:
+          enum:
+            - instagram
+            - facebook
+            - tiktok
+            - youtube
+            - x
+          type: string
+        url:
+          description: Built by the server. Ignored when sent
+          readOnly: true
+          type: string
+      required:
+        - site
+        - handle
+      type: object
     Terms:
       additionalProperties: false
       properties:
@@ -3988,6 +4128,19 @@ components:
         mine:
           description: My own card or that of a player I answer for, as others see it
           type: boolean
+        other_positions:
+          description: In the player's own order
+          items:
+            enum:
+              - point_guard
+              - shooting_guard
+              - small_forward
+              - power_forward
+              - center
+            type: string
+          type:
+            - array
+            - "null"
         photo:
           $ref: "#/components/schemas/Photo"
           description: Left out when there is no approved one
@@ -4006,6 +4159,8 @@ components:
             - unsure
           type: string
         second_position:
+          deprecated: true
+          description: The first of other_positions
           enum:
             - point_guard
             - shooting_guard
@@ -4013,6 +4168,13 @@ components:
             - power_forward
             - center
           type: string
+        social:
+          description: Their accounts elsewhere, as the player says them. Empty too when they aren't shown
+          items:
+            $ref: "#/components/schemas/Social"
+          type:
+            - array
+            - "null"
         strengths:
           items:
             type: string
@@ -4044,6 +4206,7 @@ components:
       required:
         - experience
         - clubs
+        - social
         - videos
         - mine
         - id
@@ -4051,6 +4214,7 @@ components:
         - age
         - category
         - position
+        - other_positions
         - height_cm
         - registration
         - governorate
@@ -4246,12 +4410,12 @@ paths:
               - boys
               - girls
             type: string
-        - description: As the first or the second position
+        - description: Everyone who plays it, as their main position or another
           explode: false
           in: query
           name: position
           schema:
-            description: As the first or the second position
+            description: Everyone who plays it, as their main position or another
             enum:
               - point_guard
               - shooting_guard
@@ -5547,6 +5711,42 @@ paths:
         - bearer: []
         - cookie: []
       summary: "Send the card's photo: the bytes of a JPEG, PNG or WebP of at most 5 MB and 25 megapixels. It waits for the reviewer, and the one before it stays until then"
+      tags:
+        - guardian
+  /v1/players/{id}/social/{site}:
+    delete:
+      operationId: remove-social
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: site
+          required: true
+          schema:
+            enum:
+              - instagram
+              - facebook
+              - tiktok
+              - youtube
+              - x
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Take one social media name off a card. A published card stays published
       tags:
         - guardian
   /v1/players/{id}/submit:

@@ -66,6 +66,7 @@ type ConsentText struct {
 	BodyEn    string
 	Everyone  bool
 	Marketing bool
+	Social    bool
 }
 
 type GuardianRequest struct {
@@ -209,7 +210,6 @@ type Player struct {
 	BirthDate        time.Time
 	Category         string
 	Position         string
-	SecondPosition   *string
 	HeightCm         *int32
 	HeightMeasuredOn *time.Time
 	DominantHand     *string
@@ -234,6 +234,8 @@ type Player struct {
 	WeightKg         *int32
 	Clubs            []byte
 	NoMarketing      bool
+	OtherPositions   []string
+	Social           []byte
 }
 
 type PlayerAccount struct {

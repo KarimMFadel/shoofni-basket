@@ -28,7 +28,7 @@ FROM players p
 WHERE p.status = 'published'
   AND (sqlc.narg('before')::uuid IS NULL OR p.id < sqlc.narg('before'))
   AND (@category::text = '' OR p.category = @category)
-  AND (@position::text = '' OR @position IN (p.position, p.second_position))
+  AND (@position::text = '' OR plays(p.position, p.other_positions, @position))
   AND age_today(p.birth_date) BETWEEN @min_age::int AND @max_age::int
   AND (@min_height_cm::int = 0 OR p.height_cm IS NULL OR p.height_cm >= @min_height_cm)
   AND (@governorate::text = '' OR p.governorate = @governorate)
@@ -43,6 +43,9 @@ SELECT viewer_sees_player(@viewer, p.id, @adults_need_check)::bool AS as_viewer,
     EXISTS (SELECT 1 FROM needs n WHERE n.coach_id = @viewer AND need_shows_player(n.id, p.id)) AS as_coach,
     is_family(@viewer, p.guardian_id, p.player_user_id)::bool AS as_family
 FROM players p WHERE p.id = @player;
+
+-- name: SocialShown :one
+SELECT social_shown(@player)::bool;
 
 -- name: CardShownTo :one
 SELECT card_shown_to(@player)::text;

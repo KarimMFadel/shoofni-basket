@@ -19,7 +19,7 @@ func TestWholeJourney(t *testing.T) {
 	guardian.do("POST", "/players", with(card(), "governorate", "أسوان"), 200, &p)
 	guardian.refused("POST", "/players/"+p.ID+"/submit", nil, 409, "consent_needed")
 	guardian.refused("POST", "/players/"+p.ID+"/consents", obj{"kind": "show_profile", "version": 9}, 409, "consent_text_changed")
-	guardian.do("POST", "/players/"+p.ID+"/consents", obj{"kind": "show_profile", "version": 4}, 200, nil)
+	guardian.do("POST", "/players/"+p.ID+"/consents", obj{"kind": "show_profile", "version": 5}, 200, nil)
 	guardian.do("POST", "/players/"+p.ID+"/submit", nil, 204, nil)
 
 	need := coach.need("center", nil)
@@ -292,7 +292,7 @@ func TestBirthdayCountsFromMidnightInEgypt(t *testing.T) {
 	guardian, coach, reviewer := w.signIn(seed.Guardian), w.signIn(seed.Coach), w.signIn(seed.Reviewer)
 	var p struct{ ID string }
 	guardian.do("POST", "/players", with(card(), "birth_date", bornToday(16).Format(time.DateOnly)), 200, &p)
-	guardian.do("POST", "/players/"+p.ID+"/consents", obj{"kind": "show_profile", "version": 4}, 200, nil)
+	guardian.do("POST", "/players/"+p.ID+"/consents", obj{"kind": "show_profile", "version": 5}, 200, nil)
 	guardian.do("POST", "/players/"+p.ID+"/submit", nil, 204, nil)
 	reviewer.do("POST", "/review/players/"+p.ID, obj{"revision": 1, "approve": true}, 204, nil)
 

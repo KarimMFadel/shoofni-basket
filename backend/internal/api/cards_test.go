@@ -188,7 +188,7 @@ func TestACardGoesAtOnce(t *testing.T) {
 	}
 	coach.do("GET", "/videos/"+video+"/link", nil, 200, nil)
 	coach.do("GET", "/cards/"+card, nil, 200, nil)
-	g.do("POST", "/players/"+card+"/consents", obj{"kind": "show_profile", "version": 4, "language": "ar"}, 200, nil)
+	g.do("POST", "/players/"+card+"/consents", obj{"kind": "show_profile", "version": 5, "language": "ar"}, 200, nil)
 	viewer.seesCard(card, video, true)
 	if shown(p.device) != "everyone" {
 		t.Fatal(shown(p.device))
@@ -308,7 +308,7 @@ func TestSearchingCards(t *testing.T) {
 	count("?governorate="+url.QueryEscape("إسكندرية"), 6)
 	count("?name="+url.QueryEscape("ادم"), 1) // typed without the hamza
 	count("?name="+url.QueryEscape("%"), 0)
-	w.sql("UPDATE players SET second_position = 'center', dominant_hand = 'left' WHERE first_name = 'سيف'")
+	w.sql("UPDATE players SET other_positions = '{center}', dominant_hand = 'left' WHERE first_name = 'سيف'")
 	count("?position=center", 5)
 	count("?dominant_hand=left", 1)
 

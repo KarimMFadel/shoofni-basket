@@ -26,6 +26,8 @@
 - What the club's side reads of a player in an invitation goes through `family_agrees`, and an officer the family blocked reads nothing (`is_blocked` with the viewer).
 - "My player" is `is_family` (the guardian, or the player while the account is open): use `MyPlayer`, `MyVideo`,
   `LockMyPlayer`. What only the guardian may do also checks `p.GuardianID == me.ID`. Tell both with `NotifyFamily`.
+- `plays` is the one rule for which position finds a player (main or any of `other_positions`), `social_shown` for whether others see
+  the social media names. Only names are stored, and only `GET /cards/{id}` shows them: never a list, a link preview or marketing.
 - A player of 18 or over is their own guardian: `guardian_id = id` on the account and the card. `card_is_agreed` is the one rule for
   whose yes counts at which age, `jobs.ShowKind` names it, and the age itself is `birth_of` (on the card once there is one).
 - `account_state` says what a player's account may do. `handle` with `signedIn` lets in only non-players and open

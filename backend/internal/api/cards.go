@@ -23,7 +23,8 @@ type Card struct {
 	Age              int       `json:"age"`
 	Category         string    `json:"category" enum:"boys,girls"`
 	Position         string    `json:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
-	SecondPosition   *string   `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
+	OtherPositions   []string  `json:"other_positions" enum:"point_guard,shooting_guard,small_forward,power_forward,center" doc:"In the player's own order"`
+	SecondPosition   *string   `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center" deprecated:"true" doc:"The first of other_positions"`
 	HeightCm         *int32    `json:"height_cm" nullable:"true" doc:"null means not known"`
 	HeightMeasuredIn string    `json:"height_measured_in,omitempty" doc:"The month, such as 2026-11"`
 	WeightKg         *int32    `json:"weight_kg,omitempty"`
@@ -47,6 +48,7 @@ type WholeCard struct {
 	Card
 	Experience string      `json:"experience"`
 	Clubs      []PlayedFor `json:"clubs" doc:"As the player says it, not checked by us"`
+	Social     []Social    `json:"social" doc:"Their accounts elsewhere, as the player says them. Empty too when they aren't shown"`
 	Videos     []CardClip  `json:"videos"`
 	// Where a child is and when, so only for a coach whose need shows them.
 	Travel       string   `json:"travel,omitempty" doc:"Only for a coach with an open need that shows this player"`
@@ -64,7 +66,7 @@ type CardClip struct {
 
 type SearchRequest struct {
 	Category    string `query:"category" enum:"boys,girls"`
-	Position    string `query:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center" doc:"As the first or the second position"`
+	Position    string `query:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center" doc:"Everyone who plays it, as their main position or another"`
 	MinAge      int32  `query:"min_age" minimum:"0" maximum:"100"`
 	MaxAge      int32  `query:"max_age" minimum:"0" maximum:"100" default:"100"`
 	MinHeightCm int32  `query:"min_height_cm" minimum:"0" maximum:"240" doc:"Players whose height isn't known are still shown"`
@@ -95,7 +97,7 @@ func (s *Server) cardRoutes() {
 
 func cardOf(p db.Player, clips, ms int32) Card {
 	c := Card{
-		ID: p.ID, FirstName: p.FirstName, Age: ageToday(p.BirthDate), Category: p.Category, Position: p.Position, SecondPosition: p.SecondPosition,
+		ID: p.ID, FirstName: p.FirstName, Age: ageToday(p.BirthDate), Category: p.Category, Position: p.Position, OtherPositions: p.OtherPositions, SecondPosition: second(p),
 		HeightCm: p.HeightCm, WeightKg: p.WeightKg, DominantHand: p.DominantHand, Registration: p.Registration, Governorate: p.Governorate,
 		Strengths: p.Strengths, Clips: clips, ClipsMs: ms, Synthetic: p.Synthetic,
 	}
@@ -193,7 +195,7 @@ func (s *Server) openCard(ctx context.Context, me db.User, in *ByID) (*Out[Whole
 		if err != nil {
 			return err
 		}
-		card = WholeCard{Experience: p.Experience, Mine: how.AsFamily, Videos: []CardClip{}, Clubs: []PlayedFor{}}
+		card = WholeCard{Experience: p.Experience, Mine: how.AsFamily, Videos: []CardClip{}, Clubs: []PlayedFor{}, Social: []Social{}}
 		var ms int32
 		for _, row := range videos {
 			v := showVideo(row)
@@ -207,6 +209,13 @@ func (s *Server) openCard(ctx context.Context, me db.User, in *ByID) (*Out[Whole
 				return err
 			}
 			card.Photo, card.Clubs = photos[p.ID], playedFor(p)
+			shown, err := q.SocialShown(ctx, p.ID)
+			if err != nil {
+				return err
+			}
+			if shown {
+				card.Social = socialOf(p)
+			}
 		}
 		if how.AsCoach {
 			card.Travel, card.TrainingDays = p.Travel, p.TrainingDays

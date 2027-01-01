@@ -100,6 +100,7 @@ Map<String, String> get notices => {
   'approval_held': t('موافقة ولي أمر مستنية المراجعة على الموقع', "A guardian's approval waits for review on the website"),
   'player_account_erased': t('لاعب مسح حسابه، والكارت والفيديوهات اتمسحوا معاه', 'A player deleted their account, and the card and videos went with it'),
   'player_card_added': t('فيه كارت جديد مستني موافقتك على العرض', 'A new card waits for your agreement to show it'),
+  'player_social_changed': t('اللاعب كتب أو غيّر حساب سوشيال ميديا على كارته', 'The player added or changed a social media account on their card'),
   'player_changed_card': t('اللاعب عدّل الكارت، ورجع للمراجع', 'The player changed the card, and it went back to the reviewer'),
   'invitation_without_officer': t('دعوة مستنية نادي مفيهوش حد يقدر يأكدها', 'An invitation waits for a club where nobody can confirm it'),
 };

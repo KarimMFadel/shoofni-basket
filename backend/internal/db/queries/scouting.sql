@@ -18,7 +18,7 @@ SELECT sqlc.embed(p), r.decision, r.note AS response_note, r.updated_at AS respo
     viewer_sees_player(n.coach_id, p.id, @adults_need_check)::bool AS current_yes -- an older one covers neither the photo nor the clubs
 FROM needs n
 -- The plain conditions are in need_shows_player too. Here they spare it most players.
-JOIN players p ON p.category = n.category AND n.position IN (p.position, p.second_position) AND p.status = 'published'
+JOIN players p ON p.category = n.category AND plays(p.position, p.other_positions, n.position) AND p.status = 'published'
     AND need_shows_player(n.id, p.id)
 LEFT JOIN responses r ON r.need_id = n.id AND r.player_id = p.id
 WHERE n.id = @need_id ORDER BY p.id LIMIT 200;
@@ -168,7 +168,7 @@ WITH due AS (
     UPDATE needs n SET reminded_at = now()
     WHERE n.closed_at IS NULL AND n.reminded_at IS NULL
       AND now() BETWEEN n.reply_by - (n.reply_by - n.created_at) / 3 AND n.reply_by
-      AND EXISTS (SELECT 1 FROM players p WHERE p.category = n.category AND n.position IN (p.position, p.second_position)
+      AND EXISTS (SELECT 1 FROM players p WHERE p.category = n.category AND plays(p.position, p.other_positions, n.position)
                   AND p.status = 'published' AND need_shows_player(n.id, p.id)
                   AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))
     RETURNING n.id, n.coach_id)
@@ -178,7 +178,7 @@ INSERT INTO notifications (user_id, kind, need_id) SELECT coach_id, 'answers_due
 -- Whether coaches answer, and in time. A changed answer keeps the time of the first one.
 SELECT sqlc.embed(n), u.name AS coach_name, c.name AS club_name,
     (SELECT count(*) FROM players p WHERE n.closed_at IS NULL AND p.category = n.category
-        AND n.position IN (p.position, p.second_position) AND p.status = 'published' AND need_shows_player(n.id, p.id)
+        AND plays(p.position, p.other_positions, n.position) AND p.status = 'published' AND need_shows_player(n.id, p.id)
         AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))::int AS waiting,
     count(r.need_id)::int AS answered,
     (count(*) FILTER (WHERE r.created_at <= n.reply_by))::int AS in_time,

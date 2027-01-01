@@ -729,6 +729,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/players/{id}/social/{site}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take one social media name off a card. A published card stays published */
+        delete: operations["remove-social"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/players/{id}/submit": {
         parameters: {
             query?: never;
@@ -1660,6 +1677,8 @@ export interface components {
             information_source: "player" | "former_coach" | "match_video";
             /** @description The guardian agreed that the coach asks about the player at their previous club */
             may_ask_previous_club: boolean;
+            /** @description Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it */
+            other_positions?: ("point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center")[] | null;
             /** @description Left out when there is none to show */
             photo?: components["schemas"]["Photo"];
             /** @enum {string} */
@@ -1670,7 +1689,11 @@ export interface components {
              */
             registration: "free" | "registered" | "unsure";
             response: components["schemas"]["Response"] | null;
-            /** @enum {string} */
+            /**
+             * @deprecated
+             * @description The first of other_positions, for older apps. Ignored next to other_positions
+             * @enum {string}
+             */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /** @description The number, its season and its source */
             stats?: string;
@@ -1714,13 +1737,19 @@ export interface components {
             height_measured_in?: string;
             /** Format: uuid */
             id: string;
+            /** @description In the player's own order */
+            other_positions: ("point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center")[] | null;
             /** @description Left out when there is no approved one */
             photo?: components["schemas"]["Photo"];
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /** @enum {string} */
             registration: "free" | "registered" | "unsure";
-            /** @enum {string} */
+            /**
+             * @deprecated
+             * @description The first of other_positions
+             * @enum {string}
+             */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             strengths: string[] | null;
             /** @description Made-up player. Always true for now */
@@ -2830,6 +2859,8 @@ export interface components {
             information_source: "player" | "former_coach" | "match_video";
             /** @description A reviewer recorded that the family, or the adult player, wants no marketing */
             no_marketing: boolean;
+            /** @description Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it */
+            other_positions?: ("point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center")[] | null;
             /** @description The player signed up themselves, so deleting the card erases that account too */
             own_account: boolean;
             /** @description At most one in each state */
@@ -2847,13 +2878,21 @@ export interface components {
              * @description Goes up with every edit. The reviewer sends back the one they read
              */
             revision: number;
-            /** @enum {string} */
+            /**
+             * @deprecated
+             * @description The first of other_positions, for older apps. Ignored next to other_positions
+             * @enum {string}
+             */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /**
              * @description Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it
              * @enum {string}
              */
             shown_to: "nobody" | "coaches" | "everyone";
+            /** @description Optional, one for each site. social_shown says whether others see them. Left out of a change, the list stays as it was; [] empties it */
+            social?: components["schemas"]["Social"][] | null;
+            /** @description Whether those who open the card see the social media names. If not, agree to the current text of show_profile or show_own_profile, which names them */
+            social_shown: boolean;
             /** @description The number, its season and its source */
             stats?: string;
             /** @enum {string} */
@@ -2931,6 +2970,8 @@ export interface components {
             improving?: string;
             /** @enum {string} */
             information_source: "player" | "former_coach" | "match_video";
+            /** @description Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it */
+            other_positions?: ("point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center")[] | null;
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /**
@@ -2938,8 +2979,14 @@ export interface components {
              * @enum {string}
              */
             registration: "free" | "registered" | "unsure";
-            /** @enum {string} */
+            /**
+             * @deprecated
+             * @description The first of other_positions, for older apps. Ignored next to other_positions
+             * @enum {string}
+             */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            /** @description Optional, one for each site. social_shown says whether others see them. Left out of a change, the list stays as it was; [] empties it */
+            social?: components["schemas"]["Social"][] | null;
             /** @description The number, its season and its source */
             stats?: string;
             strengths?: string[] | null;
@@ -2987,6 +3034,8 @@ export interface components {
             information_source: "player" | "former_coach" | "match_video";
             /** @description A reviewer recorded that the family, or the adult player, wants no marketing */
             no_marketing: boolean;
+            /** @description Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it */
+            other_positions?: ("point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center")[] | null;
             /** @description The player signed up themselves, so deleting the card erases that account too */
             own_account: boolean;
             /** @description At most one in each state */
@@ -3004,13 +3053,21 @@ export interface components {
              * @description Goes up with every edit. The reviewer sends back the one they read
              */
             revision: number;
-            /** @enum {string} */
+            /**
+             * @deprecated
+             * @description The first of other_positions, for older apps. Ignored next to other_positions
+             * @enum {string}
+             */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /**
              * @description Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it
              * @enum {string}
              */
             shown_to: "nobody" | "coaches" | "everyone";
+            /** @description Optional, one for each site. social_shown says whether others see them. Left out of a change, the list stays as it was; [] empties it */
+            social?: components["schemas"]["Social"][] | null;
+            /** @description Whether those who open the card see the social media names. If not, agree to the current text of show_profile or show_own_profile, which names them */
+            social_shown: boolean;
             /** @description The number, its season and its source */
             stats?: string;
             /** @enum {string} */
@@ -3290,6 +3347,14 @@ export interface components {
              */
             version?: number;
         };
+        Social: {
+            /** @description The name only, without @ or an address */
+            handle: string;
+            /** @enum {string} */
+            site: "instagram" | "facebook" | "tiktok" | "youtube" | "x";
+            /** @description Built by the server. Ignored when sent */
+            readonly url?: string;
+        };
         Terms: {
             /**
              * Format: uri
@@ -3456,14 +3521,22 @@ export interface components {
             id: string;
             /** @description My own card or that of a player I answer for, as others see it */
             mine: boolean;
+            /** @description In the player's own order */
+            other_positions: ("point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center")[] | null;
             /** @description Left out when there is no approved one */
             photo?: components["schemas"]["Photo"];
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /** @enum {string} */
             registration: "free" | "registered" | "unsure";
-            /** @enum {string} */
+            /**
+             * @deprecated
+             * @description The first of other_positions
+             * @enum {string}
+             */
             second_position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
+            /** @description Their accounts elsewhere, as the player says them. Empty too when they aren't shown */
+            social: components["schemas"]["Social"][] | null;
             strengths: string[] | null;
             /** @description Made-up player. Always true for now */
             synthetic: boolean;
@@ -3678,7 +3751,7 @@ export interface operations {
         parameters: {
             query?: {
                 category?: "boys" | "girls";
-                /** @description As the first or the second position */
+                /** @description Everyone who plays it, as their main position or another */
                 position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
                 min_age?: number;
                 max_age?: number;
@@ -5051,6 +5124,36 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "remove-social": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                site: "instagram" | "facebook" | "tiktok" | "youtube" | "x";
             };
             cookie?: never;
         };

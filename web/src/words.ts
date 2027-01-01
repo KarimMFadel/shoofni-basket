@@ -206,6 +206,7 @@ export const notices: Words = {
   account_refused: t('المراجع ما فتحش حساب اللاعب، وبياناته اتمسحت', "The reviewer didn't open the player's account, and its details are erased"),
   approval_held: t('حساب لاعب محتاج مراجع قبل ما يفتح', "A player's account needs a reviewer before it opens"),
   player_card_added: t('اللاعب عمل كارته. راجعه وقرر يتعرض ولا لأ', 'The player made their card. Read it and decide if it may be shown'),
+  player_social_changed: t('اللاعب كتب أو غيّر حساب سوشيال ميديا على كارته', 'The player added or changed a social media account on their card'),
   player_changed_card: t('اللاعب عدّل كارته، ورجع للمراجع', 'The player changed their card, and it went back to the reviewer'),
   player_account_erased: t('اللاعب مسح حسابه وكل اللي فيه', 'The player deleted their account and everything in it'),
   player_soon_18: t(

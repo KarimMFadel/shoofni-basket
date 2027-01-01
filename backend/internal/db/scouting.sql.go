@@ -944,12 +944,12 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 }
 
 const playersForNeed = `-- name: PlayersForNeed :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, p.no_marketing, r.decision, r.note AS response_note, r.updated_at AS responded_at,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, p.no_marketing, p.other_positions, p.social, r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
             AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club,
     viewer_sees_player(n.coach_id, p.id, $1)::bool AS current_yes -- an older one covers neither the photo nor the clubs
 FROM needs n
-JOIN players p ON p.category = n.category AND n.position IN (p.position, p.second_position) AND p.status = 'published'
+JOIN players p ON p.category = n.category AND plays(p.position, p.other_positions, n.position) AND p.status = 'published'
     AND need_shows_player(n.id, p.id)
 LEFT JOIN responses r ON r.need_id = n.id AND r.player_id = p.id
 WHERE n.id = $2 ORDER BY p.id LIMIT 200
@@ -987,7 +987,6 @@ func (q *Queries) PlayersForNeed(ctx context.Context, arg PlayersForNeedParams) 
 			&i.Player.BirthDate,
 			&i.Player.Category,
 			&i.Player.Position,
-			&i.Player.SecondPosition,
 			&i.Player.HeightCm,
 			&i.Player.HeightMeasuredOn,
 			&i.Player.DominantHand,
@@ -1012,6 +1011,8 @@ func (q *Queries) PlayersForNeed(ctx context.Context, arg PlayersForNeedParams) 
 			&i.Player.WeightKg,
 			&i.Player.Clubs,
 			&i.Player.NoMarketing,
+			&i.Player.OtherPositions,
+			&i.Player.Social,
 			&i.Decision,
 			&i.ResponseNote,
 			&i.RespondedAt,
@@ -1033,7 +1034,7 @@ WITH due AS (
     UPDATE needs n SET reminded_at = now()
     WHERE n.closed_at IS NULL AND n.reminded_at IS NULL
       AND now() BETWEEN n.reply_by - (n.reply_by - n.created_at) / 3 AND n.reply_by
-      AND EXISTS (SELECT 1 FROM players p WHERE p.category = n.category AND n.position IN (p.position, p.second_position)
+      AND EXISTS (SELECT 1 FROM players p WHERE p.category = n.category AND plays(p.position, p.other_positions, n.position)
                   AND p.status = 'published' AND need_shows_player(n.id, p.id)
                   AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))
     RETURNING n.id, n.coach_id)
@@ -1081,7 +1082,7 @@ func (q *Queries) SaveResponse(ctx context.Context, arg SaveResponseParams) (Res
 const trialNumbers = `-- name: TrialNumbers :many
 SELECT n.id, n.coach_id, n.club_id, n.category, n.position, n.min_age, n.max_age, n.min_height_cm, n.note, n.reply_by, n.closed_at, n.created_at, n.reminded_at, u.name AS coach_name, c.name AS club_name,
     (SELECT count(*) FROM players p WHERE n.closed_at IS NULL AND p.category = n.category
-        AND n.position IN (p.position, p.second_position) AND p.status = 'published' AND need_shows_player(n.id, p.id)
+        AND plays(p.position, p.other_positions, n.position) AND p.status = 'published' AND need_shows_player(n.id, p.id)
         AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.need_id = n.id AND r.player_id = p.id))::int AS waiting,
     count(r.need_id)::int AS answered,
     (count(*) FILTER (WHERE r.created_at <= n.reply_by))::int AS in_time,

@@ -21,7 +21,8 @@ type PlayerCard struct {
 	FirstName         string      `json:"first_name" minLength:"1" maxLength:"40"`
 	Category          string      `json:"category" enum:"boys,girls"`
 	Position          string      `json:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
-	SecondPosition    *string     `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
+	OtherPositions    []string    `json:"other_positions,omitempty" maxItems:"4" uniqueItems:"true" enum:"point_guard,shooting_guard,small_forward,power_forward,center" doc:"Every other position they play, in their own order. Left out of a change, the list stays as it was, except for what second_position says; [] empties it"`
+	SecondPosition    *string     `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center" deprecated:"true" doc:"The first of other_positions, for older apps. Ignored next to other_positions"`
 	HeightCm          *int32      `json:"height_cm" required:"true" nullable:"true" minimum:"50" maximum:"240" doc:"null means not known"`
 	HeightMeasuredOn  *string     `json:"height_measured_on,omitempty" format:"date"`
 	WeightKg          *int32      `json:"weight_kg,omitempty" minimum:"2" maximum:"250" doc:"As the player or the guardian says it"`
@@ -49,7 +50,8 @@ type PlayedFor struct {
 
 type PlayerInput struct {
 	PlayerCard
-	BirthDate string `json:"birth_date" format:"date" doc:"Coaches only ever see the age"`
+	BirthDate string   `json:"birth_date" format:"date" doc:"Coaches only ever see the age"`
+	Social    []Social `json:"social,omitempty" maxItems:"5" doc:"Optional, one for each site. social_shown says whether others see them. Left out of a change, the list stays as it was; [] empties it"`
 }
 
 // Player is what the family and the reviewer see.
@@ -59,6 +61,7 @@ type Player struct {
 	Revision    int32      `json:"revision" doc:"Goes up with every edit. The reviewer sends back the one they read"`
 	Status      string     `json:"status" enum:"draft,in_review,published,rejected"`
 	ShownTo     string     `json:"shown_to" enum:"nobody,coaches,everyone" doc:"Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it"`
+	SocialShown bool       `json:"social_shown" doc:"Whether those who open the card see the social media names. If not, agree to the current text of show_profile or show_own_profile, which names them"`
 	ReviewNote  string     `json:"review_note"`
 	Synthetic   bool       `json:"synthetic" doc:"Made-up player. Always true for now"`
 	Consents    []Consent  `json:"consents"`
@@ -120,6 +123,7 @@ func (s *Server) playerRoutes() {
 	handle(s, signedIn, "guardian", "get-player", "GET", "/players/{id}", "One of my players", s.getPlayer)
 	handle(s, signedIn, "guardian", "change-player", "PUT", "/players/{id}", "Change a card. A published card goes back to review. The birth date belongs to the guardian, and for an adult to a reviewer", s.changePlayer)
 	handle(s, evenClosed, "guardian", "delete-player", "DELETE", "/players/{id}", "Erase a player, their videos and invitations. Also the player's own account, if own_account", s.deletePlayer)
+	handle(s, evenClosed, "guardian", "remove-social", "DELETE", "/players/{id}/social/{site}", "Take one social media name off a card. A published card stays published", s.removeSocial)
 	handle(s, signedIn, "guardian", "submit-player", "POST", "/players/{id}/submit", "Send the card to the reviewer. Needs the consent to show it: show_profile, or show_own_profile from an adult", s.submitPlayer)
 	handle(s, public, "guardian", "list-consent-texts", "GET", "/consent-texts", "The current consent texts. open_own_account and show_own_profile are for adult players", s.listConsentTexts)
 	handle(s, signedIn, "guardian", "grant-consent", "POST", "/players/{id}/consents", "Agree to one text", s.grantConsent)
@@ -144,6 +148,9 @@ func checkPlayer(in PlayerInput) (d playerDates, err error) {
 		if strings.TrimSpace(c.Name) == "" || c.FromYear > year || c.ToYear != nil && (*c.ToYear > year || *c.ToYear < c.FromYear) {
 			return d, invalid("bad_clubs", "each club has a name, and years in order that aren't in the future")
 		}
+	}
+	if err := checkSocial(in.Social); err != nil {
+		return d, err
 	}
 	d.measured, err = parseOptionalDate(in.HeightMeasuredOn)
 	return d, err
@@ -215,17 +222,24 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 		if err != nil {
 			return err
 		}
+		social, err := keepSocial(b.Social)
+		if err != nil {
+			return err
+		}
 		p, err = q.InsertPlayer(ctx, db.InsertPlayerParams{
 			GuardianID: answers, PlayerUserID: account, GuardianCalledAt: called, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
-			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
+			OtherPositions: otherPositions(b.PlayerCard, nil), HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
-			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg, Clubs: clubs,
+			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg, Clubs: clubs, Social: social,
 		})
 		if err != nil {
 			return err
 		}
 		if account != nil { // the next step, agreeing to show it, is the guardian's
 			if err := q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: "player_card_added", PlayerID: p.ID, ExceptID: me.ID}); err != nil {
+				return err
+			}
+			if err := tellSocial(ctx, q, me.ID, p, nil); err != nil {
 				return err
 			}
 		}
@@ -296,13 +310,22 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 				return err
 			}
 		}
+		social := before.Social
+		if b.Social != nil {
+			if social, err = keepSocial(b.Social); err != nil {
+				return err
+			}
+		}
 		p, err = q.UpdatePlayer(ctx, db.UpdatePlayerParams{
 			ID: in.ID, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
-			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
+			OtherPositions: otherPositions(b.PlayerCard, before.OtherPositions), HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
-			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg, Clubs: clubs,
+			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource, WeightKg: b.WeightKg, Clubs: clubs, Social: social,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return tellSocial(ctx, q, me.ID, p, socialOf(before))
 	})
 	if err != nil {
 		return nil, err
@@ -343,6 +366,10 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 	if err != nil {
 		return nil, err
 	}
+	social, err := s.q.SocialShown(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	shown, err := s.q.CardShownTo(ctx, p.ID)
 	if err != nil {
 		return nil, err
@@ -358,8 +385,8 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 		}
 	}
 	return out(Player{
-		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout)},
-		Revision: p.Revision, Status: p.Status, ShownTo: shown, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
+		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout), Social: socialOf(p)},
+		Revision: p.Revision, Status: p.Status, ShownTo: shown, SocialShown: social, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
 		Consents: each(consents, showConsent),
 		Videos:   each(videos, showVideo), Photos: photos, OwnAccount: p.PlayerUserID != nil, NoMarketing: p.NoMarketing, Adult: isAdult(p),
 	}), nil
@@ -378,7 +405,7 @@ func playedFor(p db.Player) []PlayedFor {
 func showCard(p db.Player) PlayerCard {
 	return PlayerCard{
 		Clubs:     playedFor(p),
-		FirstName: p.FirstName, Category: p.Category, Position: p.Position, SecondPosition: p.SecondPosition,
+		FirstName: p.FirstName, Category: p.Category, Position: p.Position, OtherPositions: p.OtherPositions, SecondPosition: second(p),
 		HeightCm: p.HeightCm, HeightMeasuredOn: showDate(p.HeightMeasuredOn), WeightKg: p.WeightKg, DominantHand: p.DominantHand, Experience: p.Experience,
 		Registration: p.Registration, Governorate: p.Governorate, Travel: p.Travel, TrainingDays: p.TrainingDays,
 		Strengths: p.Strengths, Improving: p.Improving, Stats: p.Stats, InformationSource: p.Source,

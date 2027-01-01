@@ -95,7 +95,7 @@ func (q *Queries) AccountsLongEnded(ctx context.Context, arg AccountsLongEndedPa
 
 const accountsOfGuardian = `-- name: AccountsOfGuardian :many
 SELECT a.id, a.birth_date, a.guardian_id, a.relation, a.held, a.created_at, a.approved_at, a.guardian_called_at, a.same_device, a.reviewer_note, a.told_soon_18, a.told_18, u.name, p.id AS player_id, coalesce(p.first_name, u.name)::text AS first_name, account_state(a.id)::text AS state,
-    c.id, c.player_id, c.kind, c.version, c.granted_by, c.granted_at, c.expires_at, c.withdrawn_at, c.language, c.account_id, t.kind, t.version, t.body_ar, t.valid_days, t.body_en, t.everyone, t.marketing
+    c.id, c.player_id, c.kind, c.version, c.granted_by, c.granted_at, c.expires_at, c.withdrawn_at, c.language, c.account_id, t.kind, t.version, t.body_ar, t.valid_days, t.body_en, t.everyone, t.marketing, t.social
 FROM player_accounts a JOIN users u ON u.id = a.id LEFT JOIN players p ON p.player_user_id = a.id
 JOIN consents c ON c.account_id = a.id AND c.withdrawn_at IS NULL JOIN consent_texts t ON t.kind = c.kind AND t.version = c.version
 WHERE a.guardian_id = $1::uuid AND a.id <> $1::uuid AND age_today(birth_of(a.id)) < 18 ORDER BY a.id
@@ -166,6 +166,7 @@ func (q *Queries) AccountsOfGuardian(ctx context.Context, guardianID uuid.UUID) 
 			&i.ConsentText.BodyEn,
 			&i.ConsentText.Everyone,
 			&i.ConsentText.Marketing,
+			&i.ConsentText.Social,
 		); err != nil {
 			return nil, err
 		}
@@ -320,7 +321,7 @@ func (q *Queries) BirthOf(ctx context.Context, accountID uuid.UUID) (time.Time, 
 }
 
 const cardOfAccount = `-- name: CardOfAccount :one
-SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, second_position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg, clubs, no_marketing FROM players WHERE player_user_id = $1::uuid FOR NO KEY UPDATE
+SELECT id, guardian_id, synthetic, first_name, birth_date, category, position, height_cm, height_measured_on, dominant_hand, experience, registration, governorate, travel, training_days, strengths, improving, stats, source, status, review_note, created_at, updated_at, revision, player_user_id, guardian_called_at, told_soon_18, told_18, weight_kg, clubs, no_marketing, other_positions, social FROM players WHERE player_user_id = $1::uuid FOR NO KEY UPDATE
 `
 
 func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Player, error) {
@@ -334,7 +335,6 @@ func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Playe
 		&i.BirthDate,
 		&i.Category,
 		&i.Position,
-		&i.SecondPosition,
 		&i.HeightCm,
 		&i.HeightMeasuredOn,
 		&i.DominantHand,
@@ -359,6 +359,8 @@ func (q *Queries) CardOfAccount(ctx context.Context, accountID uuid.UUID) (Playe
 		&i.WeightKg,
 		&i.Clubs,
 		&i.NoMarketing,
+		&i.OtherPositions,
+		&i.Social,
 	)
 	return i, err
 }

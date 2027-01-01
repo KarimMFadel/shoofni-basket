@@ -153,12 +153,12 @@ func (p profile) publish(ctx context.Context, q *db.Queries, guardian uuid.UUID,
 	row, err := q.InsertPlayer(ctx, db.InsertPlayerParams{
 		GuardianID: guardian, PlayerUserID: account, FirstName: p.name, BirthDate: time.Now().AddDate(-p.age, 0, -90), Category: "boys",
 		Position: p.position, HeightCm: height, Experience: p.experience, Registration: p.registration,
-		Governorate: p.governorate, TrainingDays: []string{}, Strengths: []string{}, Source: "player", Clubs: []byte("[]"),
+		Governorate: p.governorate, TrainingDays: []string{}, Strengths: []string{}, Source: "player", Clubs: []byte("[]"), OtherPositions: []string{}, Social: []byte("[]"),
 	})
 	if err != nil {
 		return err
 	}
-	if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: consent, Version: 4, Language: "ar", GrantedBy: guardian}); err != nil {
+	if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: consent, Version: 5, Language: "ar", GrantedBy: guardian}); err != nil {
 		return err
 	}
 	_, err = q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: row.ID, Status: "published", FromStatus: []string{"draft"}})
