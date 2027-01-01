@@ -372,7 +372,7 @@ export function Queue() {
       )}
       {pictures.map((x) => (
         <Box key={x.id} title={t(`${x.first_name}، ${years(x.age)}`, `${x.first_name}, ${years(x.age)}`)}>
-          {x.adult && <SaysAdult />}
+          {x.adult && <SaysAdult id={x.account_id} />}
           <Picture p={x} />
         </Box>
       ))}
@@ -398,7 +398,7 @@ export function Queue() {
       )}
       {alone.map((v) => (
         <Box key={v.id} title={t(`${v.first_name}، ${years(v.age)}`, `${v.first_name}, ${years(v.age)}`)}>
-          {v.adult && <SaysAdult />}
+          {v.adult && <SaysAdult id={v.account_id} />}
           <Clip v={v} of={v.first_name} />
         </Box>
       ))}

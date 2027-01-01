@@ -4,6 +4,7 @@
 # With arguments it is Playwright itself: npm run e2e -- cards
 cd "$(dirname "$0")/.."
 [ $# -gt 0 ] && exec npx playwright test "$@"
+npx vite build >/dev/null || exit 1 # The servers show what is in dist.
 mkdir -p tmp
 port=8100
 for file in e2e/*.spec.ts; do echo "$((port++)) $file"; done |
