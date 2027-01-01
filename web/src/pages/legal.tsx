@@ -542,8 +542,8 @@ const terms: Part[] = [
     <List
       of={[
         t(
-          'البند ده لسه ما اشتغلش. مش هنبدأ قبل ما نص الموافقة نفسه يقول التسويق بوضوح ونطلبه منك.',
-          "This point doesn't apply yet. We won't start before the consent text itself clearly names marketing and we ask you for it.",
+          'البند ده لسه ما اشتغلش. مش هنبدأ قبل ما الشروط تتقبل وقت التسجيل، ونص الموافقة نفسه يقول التسويق بوضوح ونطلبه منك.',
+          "This point doesn't apply yet. We won't start before the terms are accepted at sign-up, and the consent text itself clearly names marketing and we ask you for it.",
         ),
         t(
           'الموقع خدمة مجانية، وفي المقابل بتسمح لنا نستخدم الصور والفيديوهات وبيانات الكارت اللي بترفعها في التسويق للموقع، زي صفحاتنا على السوشيال ميديا وإعلاناتنا، ومن غير مقابل مادي. مش هنبيعها ولا نديها لحد يسوّق بيها لنفسه.',
@@ -554,8 +554,8 @@ const terms: Part[] = [
           'From 18, whoever uploads gives the permission, and confirms that it is theirs to give. Anyone else who can be recognised must have agreed too.',
         ),
         t(
-          'لو اللاعب تحت ١٨ سنة، الإذن بييجي من ولي أمره، حتى لو اللاعب هو اللي رفع.',
-          'If the player is under 18, the permission comes from their guardian, also when the player did the uploading.',
+          'لو اللاعب تحت ١٨ سنة، الإذن بييجي من ولي أمره لما يقبل الشروط، حتى لو اللاعب هو اللي رفع. والإذن جزء من الشروط للكل، مش اختيار لوحده.',
+          'If the player is under 18, the permission comes from their guardian, who accepts these terms, also when the player did the uploading. It is part of the terms for everyone, not a separate choice.',
         ),
         t(
           'مش هننشر في التسويق رقم تليفون ولا تاريخ الميلاد ولا النادي الحالي للاعب تحت ١٨.',
