@@ -5,14 +5,21 @@ import girl from '../art/player-girl.webp';
 import type { Player } from '../api';
 import { digits } from '../format';
 import { positions } from '../words';
+import { Icon } from './icon';
 
-/** The player's photo, or the painting when there is none or its link has run out. The name is always beside it. */
+/** The player's photo, or the painting when there is none or its link has run out. The name is always beside it, and the painting says that it isn't them. */
 export function Face({ of, photo }: { of: Player['category']; photo?: string }) {
   const [broken, setBroken] = useState<string>();
   const own = photo !== broken && photo;
   return (
     <div className={own ? 'face own' : 'face'}>
       <img src={own || (of === 'girls' ? girl : boy)} alt="" onError={() => setBroken(photo)} />
+      {!own && (
+        <span className="none">
+          <Icon name="user" />
+          <span>{t('من غير صورة', 'No photo')}</span>
+        </span>
+      )}
     </div>
   );
 }
