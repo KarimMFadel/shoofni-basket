@@ -287,18 +287,25 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
   });
 
-  inBoth('a correction whose answer got lost shows the new number', (tester) async {
-    late Line line;
-    await openApp(tester, line: (backend) => line = Line(backend));
+  inBoth('a correction whose answer got lost is taken once, and never another number', (tester) async {
+    late _LosesOne line;
+    await openApp(tester, line: (backend) => line = _LosesOne(backend));
     await _signUp(tester);
     await tester.choose('ابعت الطلب لولي أمري');
-    await tester.scrollUntilVisible(find.text(w('الرقم غلط؟ صححه')), 200, scrollable: find.byType(Scrollable).first);
-    await tester.runAsync(() => line.backend.send(http.Request('PUT', Uri.parse('https://demo.invalid/v1/signup/guardian-phone'))
-      ..headers['Authorization'] = 'Bearer $demoPlayer'
-      ..body = jsonEncode({'guardian_phone': '+201900000077'})));
     await tester.choose('الرقم غلط؟ صححه');
-    await tester.write('رقم موبايل ولي أمرك', '01900000077');
-    await tester.choose('احفظ وابعت الطلب');
+    Future<void> save(String number) async {
+      await tester.write('رقم موبايل ولي أمرك', number);
+      await tester.choose('احفظ وابعت الطلب');
+      await tester.pump(const Duration(seconds: 10)); // The message at the bottom goes away.
+      await tester.pumpAndSettle();
+    }
+
+    line.lose = 'guardian-phone';
+    await save('01900000077');
+    await save('01900000088');
+    expect(find.text(w('تصحيح الرقم')), findsOneWidget); // The server has the first one, so this can't pass for saved.
+    await save('01900000077');
+    expect(find.text(w('تصحيح الرقم')), findsNothing);
     expect(find.text(w('الرقم غلط؟ صححه'), skipOffstage: false), findsNothing);
     expect(find.textContaining(t('٠٧٧', '077'), skipOffstage: false), findsOneWidget);
     await tester.pump(const Duration(seconds: 20));
@@ -383,9 +390,10 @@ void main() {
     test('a closed account shows at the first refusal', () async {
       FlutterSecureStorage.setMockInitialValues({'token': 'a'});
       var state = 'open';
+      final uploads = ListUploads();
       final session = Session(
           media: const _NoMedia(),
-          uploads: ListUploads(),
+          uploads: uploads,
           api: Api(
               MockClient((r) async => switch (r.url.path) {
                     '/v1/meta' => json(meta),
@@ -397,7 +405,10 @@ void main() {
       state = 'closed';
       await expectLater(session.api.players(), throwsA(isA<ApiError>()));
       await pumpEventQueue();
-      expect(session.me!.playerAccount, 'closed');
+      expect((session.me!.playerAccount, uploads.resumed), ('closed', 1));
+      state = 'open';
+      await session.look();
+      expect((session.me!.playerAccount, uploads.resumed), ('open', 2)); // What stopped then goes on.
     });
   });
 
@@ -435,6 +446,19 @@ Future<void> _ask(WidgetTester tester, String arabic) async {
   await tester.tap(find.text(w(arabic)));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
+}
+
+/// Loses one answer on the way back.
+class _LosesOne extends Line {
+  _LosesOne(super.backend);
+  String? lose;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final answer = await super.send(request);
+    if (lose == null || !request.url.path.endsWith(lose!)) return answer;
+    lose = null;
+    throw http.ClientException('lost');
+  }
 }
 
 class _NoMedia extends Media {

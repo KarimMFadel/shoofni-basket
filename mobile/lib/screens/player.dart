@@ -279,6 +279,7 @@ class _ClipRow extends StatelessWidget {
     if (sending && up != null) {
       note = switch (up.failure) {
         null => up.progress >= .99 ? t('اترفع، وبنتأكد منه', 'Uploaded, and we are checking it') : t('بنرفع ${digits((up.progress * 100).round())}٪', 'Uploading ${digits((up.progress * 100).round())}%'),
+        'closed' => t('الرفع واقف. هيكمّل لما الحساب يتفتح', 'The upload is paused. It will carry on when the account opens'),
         'signed_out' => t('سجّل دخولك من تاني عشان يكمّل', 'Sign in again so it can carry on'),
         _ => t('الرفع واقف. هيكمّل من مكانه أول ما تفتح التطبيق والنت شغال', 'The upload is paused. It will carry on when the app is open and the internet works'),
       };

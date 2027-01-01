@@ -72,6 +72,7 @@ final class _ClipHandler extends LogicalTaskHandler {
         await _delete(File(context.filePath(context.task)));
         return LogicalTaskResponse.fail(context.task, TaskException('gone'));
       case 403: // The player's account is closed for now. Kept too: it goes on once the account is open.
+        return LogicalTaskResponse.fail(context.task, TaskException('closed'));
       case 401: // Kept on the phone: it goes on after the next sign-in.
         return LogicalTaskResponse.fail(context.task, TaskException('signed_out'));
     }

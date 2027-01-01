@@ -44,8 +44,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final age = ageOn(_birth!, DateTime.now()), least = context.session.meta.minSignUpAge;
     if (age > 17) return t('الحسابات دي للاعيبة تحت ${digits(18)} سنة.', 'These accounts are for players under 18.');
     return age < least
-        ? t('تحت ${digits(least)} سنة، ولي الأمر هو اللي بيضيفك من حسابه. لو معندوش حساب، يكلّم اللي دعاكم للتجربة.',
-            'Under $least, your guardian adds you from their own account. Without one, they can contact whoever invited you.')
+        ? t('تحت ${digits(least)} سنة، ولي الأمر هو اللي بيضيفك من حسابه. لو معندوش حساب، يكلّم المسؤول عن التجربة.',
+            'Under $least, your guardian adds you from their own account. Without one, they can contact the person who runs this trial.')
         : null;
   }
 
@@ -253,7 +253,7 @@ class _WaitingState extends State<Waiting> {
               if (now.state != 'waiting') unawaited(session.look()); // Answered this very moment.
               return now;
             },
-            wayOut: Column(spacing: 12, children: [_signOut(context), _cancel(context)]),
+            wayOut: Column(spacing: 12, children: [_signOut(context), _cancel(context), const Danger()]),
             builder: (context, signUp, reload) => _Request(signUp, reload)),
         'held' => _plain(
             context,
@@ -382,6 +382,7 @@ class _CorrectPhone extends StatefulWidget {
 
 class _CorrectPhoneState extends State<_CorrectPhone> {
   final _form = GlobalKey<FormState>(), _phone = TextEditingController();
+  String? _sent; // Its answer never came.
 
   @override
   void dispose() {
@@ -398,10 +399,15 @@ class _CorrectPhoneState extends State<_CorrectPhone> {
             bottom: ActionButton(t('احفظ وابعت الطلب', 'Save and send the request'), () async {
               if (!_form.currentState!.validate()) return;
               final navigator = Navigator.of(context);
+              final phone = phoneToWire(_phone.text)!;
               try {
-                await context.api.correctGuardianPhone(phoneToWire(_phone.text)!);
+                await context.api.correctGuardianPhone(phone);
+              } on Offline {
+                _sent ??= phone;
+                rethrow;
               } on ApiError catch (e) {
-                if (e.code != 'already_corrected') rethrow; // The first try arrived, and only its answer was lost.
+                // The first try arrived, and only its answer was lost. But another number was not taken.
+                if (e.code != 'already_corrected' || phone != _sent) rethrow;
               }
               navigator.pop();
             }),

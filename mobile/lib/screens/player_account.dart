@@ -50,7 +50,7 @@ class PlayerAccountScreen extends StatelessWidget {
         if (left.isNegative)
           Note(t('الحساب مقفول لحد ما توافق تاني.', 'The account is closed until you agree again.'), title: t('موافقتك وقتها خلص', 'Your agreement has run out'))
         else if (a.state == 'closed')
-          Note(t('المراجع وقفه. لو مش عارف السبب، كلّم اللي دعاك للتجربة.', "The reviewer stopped it. If you don't know why, contact whoever invited you."), title: t('الحساب موقوف', 'The account is stopped')),
+          Note(t('المراجع وقفه. لو مش عارف السبب، كلّم المسؤول عن التجربة.', "The reviewer stopped it. If you don't know why, contact the person who runs this trial."), title: t('الحساب موقوف', 'The account is stopped')),
         Box(children: [
           Facts([
             (t('الحساب', 'Account'), accountStates[a.state] ?? t('حدّث التطبيق', 'Update the app')),

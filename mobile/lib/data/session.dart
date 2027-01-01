@@ -128,10 +128,12 @@ class Session extends ChangeNotifier {
   Future<void> refreshMe() async {
     final asked = api.token, now = await api.me();
     if (asked == null || asked != api.token) return; // Signed out meanwhile, or someone else came.
-    if (now.playerAccount != me?.playerAccount) tab = 0;
+    final changed = now.playerAccount != me?.playerAccount;
+    if (changed) tab = 0;
     me = now;
     await _remember(now.playerAccount);
     notifyListeners();
+    if (changed && now.playerAccount == 'open') await uploads.resume(); // They stopped when it closed.
   }
 
   /// Clips that were not sent yet stay with the person who chose them, so they
@@ -168,11 +170,14 @@ class Session extends ChangeNotifier {
     me = null;
     endedFrom = _stood;
     _go(Stage.signedOut);
+    // Clips wait for their owner to sign in again. But for a player this also means
+    // "erased", and then none may stay. Before the token: if the app is closed
+    // half way, the next start comes here again.
+    if (_stood != null) {
+      await uploads.cancelAll();
+      await media.clear();
+    }
     if (!demo) await _store.delete(key: tokenKey);
-    if (_stood == null) return; // Clips wait for their owner to sign in again.
-    // For a player this also means "erased", and then no clip of theirs may stay on the phone.
-    await uploads.cancelAll();
-    await media.clear();
   }
 
   void _go(Stage next) {
