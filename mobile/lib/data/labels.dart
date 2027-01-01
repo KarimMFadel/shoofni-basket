@@ -179,7 +179,7 @@ Map<String, String> get _errors => {
   'nobody_to_report': t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
   'note_needed': t('اكتب اللي حصل.', 'Tell us what happened.'),
   'own_side': t('ما ينفعش تبلّغ عن نفسك.', "You can't report yourself."),
-  'too_many_reports': t('عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.', 'You have 10 open reports. Wait for the reviewer to answer them. If there is danger, call 16000.'),
+  'too_many_reports': t('بعتّ بلاغات كتير. استنى المراجع يرد عليها. لو فيه خطر، كلّم ١٦٠٠٠.', 'You have sent many reports. Wait for the reviewer to answer them. If there is danger, call 16000.'),
   'invalid_request': t('فيه بيانات مش مظبوطة. راجعها وجرّب تاني.', 'Some details are not right. Check them and try again.'),
   'not_found': t('الحاجة دي ما بقتش متاحة. ممكن تكون اتمسحت أو اتقفلت.', 'This is no longer available. It may have been deleted or closed.'),
 };
