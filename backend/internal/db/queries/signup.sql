@@ -2,7 +2,7 @@
 SELECT account_state(@who)::text;
 
 -- name: InsertPlayerAccount :exec
-INSERT INTO player_accounts (id, birth_date, device_hash) VALUES ($1, $2, $3);
+INSERT INTO player_accounts (id, birth_date) VALUES ($1, $2);
 
 -- name: PlayerAccount :one
 SELECT * FROM player_accounts WHERE id = $1;
@@ -24,10 +24,12 @@ WHERE a.guardian_id = @guardian_id::uuid ORDER BY a.id;
 SELECT * FROM players WHERE player_user_id = @account_id::uuid FOR NO KEY UPDATE;
 
 -- name: SetBirthDate :execrows
-UPDATE player_accounts SET birth_date = @birth_date::date WHERE id = @id AND birth_date IS NOT NULL;
+UPDATE player_accounts SET birth_date = @birth_date::date, guardian_called_at = CASE WHEN birth_date = @birth_date::date THEN guardian_called_at END
+WHERE id = @id AND birth_date IS NOT NULL;
 
--- name: MoveBirthDate :exec
-UPDATE player_accounts SET birth_date = NULL WHERE id = $1;
+-- name: MoveToCard :exec
+-- The birth date and the call are on the card from now on.
+UPDATE player_accounts SET birth_date = NULL, guardian_called_at = NULL WHERE id = $1;
 
 -- name: ApproveAccount :exec
 UPDATE player_accounts SET guardian_id = @guardian_id::uuid, relation = @relation, held = @held, approved_at = now() WHERE id = @id;
@@ -35,9 +37,6 @@ UPDATE player_accounts SET guardian_id = @guardian_id::uuid, relation = @relatio
 -- name: ReleaseAccount :exec
 -- The reviewer called the guardian, which is what opens the account.
 UPDATE player_accounts SET held = '{}', guardian_called_at = now() WHERE id = $1;
-
--- name: GuardianCalledAboutAccount :exec
-UPDATE player_accounts SET guardian_called_at = now() WHERE id = $1;
 
 -- name: GuardianCalledAboutCard :exec
 UPDATE players SET guardian_called_at = now() WHERE id = $1;
@@ -61,7 +60,8 @@ DELETE FROM player_accounts WHERE id = $1;
 DELETE FROM users WHERE id = $1;
 
 -- name: ForgetCodes :exec
-DELETE FROM login_codes WHERE phone = $1;
+-- Codes to approve go with their request.
+DELETE FROM login_codes WHERE phone = $1 AND purpose <> 'approve';
 
 -- name: ForgetCodesOfRequest :exec
 DELETE FROM login_codes WHERE guardian_request_id = @request_id::uuid;
@@ -72,13 +72,13 @@ SELECT ((SELECT count(*) FROM players WHERE guardian_id = @guardian_id::uuid AND
       + (SELECT count(*) FROM player_accounts WHERE guardian_id = @guardian_id::uuid))::int;
 
 -- name: OnlyHeldApproval :one
--- This account came by a link, and so far every approval that could vouch for it is held.
-SELECT (EXISTS (SELECT 1 FROM users u JOIN player_accounts a ON a.guardian_id = u.id WHERE u.id = @who AND u.by_link AND a.held <> '{}')
-   AND NOT EXISTS (SELECT 1 FROM player_accounts a WHERE a.guardian_id = @who AND a.held = '{}'))::bool;
+-- This person approved a player, and no approval of theirs counts yet.
+SELECT (EXISTS (SELECT 1 FROM player_accounts a WHERE a.guardian_id = @who::uuid AND a.held <> '{}')
+   AND NOT EXISTS (SELECT 1 FROM player_accounts a WHERE a.guardian_id = @who::uuid AND a.held = '{}'))::bool;
 
 -- name: HasNothingLeft :one
--- An account made by an approval, with nobody and nothing under it any more.
-SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = @who AND u.by_link AND NOT u.is_reviewer
+-- An account made by the approval of that moment, with nobody and nothing under it any more.
+SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = @who::uuid AND u.by_link AND u.created_at = @approved_at AND NOT u.is_reviewer
     AND NOT EXISTS (SELECT 1 FROM player_accounts a WHERE a.guardian_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM players p WHERE p.guardian_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM mandates m WHERE m.user_id = u.id));
@@ -128,20 +128,22 @@ UPDATE guardian_requests SET guardian_phone = @guardian_phone, link_version = li
     sent_hash = @sent_hash, shared_hash = @shared_hash, corrected_at = now(), queued_at = NULL, last_message_at = NULL
 WHERE id = @id RETURNING *;
 
--- name: CountMessage :exec
-UPDATE guardian_requests SET messages = messages + 1, queued_at = now() WHERE id = $1;
+-- name: CountMessage :one
+UPDATE guardian_requests SET messages = messages + 1, queued_at = now() WHERE id = $1 RETURNING queued_at::timestamptz;
 
 -- name: MessageLeft :exec
 UPDATE guardian_requests SET last_message_at = now() WHERE id = $1 AND link_version = $2;
 
 -- name: MessageGivenUp :exec
-UPDATE guardian_requests SET queued_at = last_message_at WHERE id = $1 AND link_version = $2;
+-- Unless another one was asked for since.
+UPDATE guardian_requests SET queued_at = last_message_at WHERE id = @id AND queued_at = @queued_at::timestamptz;
 
 -- name: RequestLinks :many
 SELECT id, link_version, sent_hash, shared_hash FROM guardian_requests ORDER BY id FOR UPDATE;
 
 -- name: SetRequestLinks :exec
-UPDATE guardian_requests SET sent_hash = $2, shared_hash = $3 WHERE id = $1;
+-- What was sent holds the old link, so it counts as not sent.
+UPDATE guardian_requests SET sent_hash = $2, shared_hash = $3, queued_at = NULL, last_message_at = NULL WHERE id = $1;
 
 -- name: AccountsToRemind :many
 -- Once, a day after the first message, and never right after another one.
@@ -174,12 +176,15 @@ SELECT NOT EXISTS (SELECT 1 FROM consents WHERE account_id = @account_id::uuid A
 -- name: Mark :exec
 INSERT INTO phone_marks (kind, phone_hash, other_hash) VALUES ($1, $2, $3);
 
+-- name: ForgetMarks :exec
+DELETE FROM phone_marks WHERE kind = $1 AND phone_hash = $2;
+
 -- name: CountMarks :one
 -- Marks that name somebody else count once for each of them.
 SELECT count(DISTINCT coalesce(other_hash, uuid_send(id)))::int FROM phone_marks WHERE kind = @kind AND phone_hash = @phone_hash AND created_at > now() - make_interval(days => @days::int);
 
 -- name: DeleteOldMarks :exec
-DELETE FROM phone_marks WHERE created_at < now() - make_interval(days => CASE WHEN kind IN ('asked', 'asked_by', 'code_signup', 'code_shared', 'code_sent', 'code_after_no') THEN 7 ELSE @declined_days::int END);
+DELETE FROM phone_marks WHERE created_at < now() - make_interval(days => CASE WHEN kind IN ('asked', 'asked_by', 'code_signup', 'code_shared', 'code_sent', 'code_after_no', 'code_pair') THEN 7 ELSE @declined_days::int END);
 
 -- name: NotifyFamily :exec
 -- The guardian, and the player if they have an account of their own.

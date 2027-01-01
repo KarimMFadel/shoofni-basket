@@ -116,7 +116,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is the player's device */
+        /** Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is a player's device */
         post: operations["approve-guardian-request"];
         delete?: never;
         options?: never;
@@ -630,7 +630,7 @@ export interface paths {
         };
         /** One of my players */
         get: operations["get-player"];
-        /** Change a card. A published card goes back to review */
+        /** Change a card. A published card goes back to review. Another name, birth date or category may also need a new call, which calls off its invitations */
         put: operations["change-player"];
         post?: never;
         /** Erase a player, their videos and invitations. Also the player's own account, if own_account */
@@ -1269,7 +1269,7 @@ export interface components {
             readonly $schema?: string;
             /** @description Left out if not signed_in */
             me?: components["schemas"]["Me"];
-            /** @description false if this was the player's device: the session there stays the player's, and the guardian signs in on their own phone */
+            /** @description false if this was a player's device: the session there stays the player's, and the guardian signs in on their own phone */
             signed_in: boolean;
             /** @description Only for client=app */
             token?: string;
@@ -1329,6 +1329,19 @@ export interface components {
              * @enum {string}
              */
             who: "coach" | "club";
+        };
+        CalledRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CalledRequestBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int32
+             * @description Of the card that was read during the call. An edit since then is refused with card_changed
+             */
+            revision: number;
         };
         CancelRequestBody: {
             /**
@@ -1636,8 +1649,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             player_phone: string;
-            /** @description club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in the browser the player signed up in */
-            reasons: ("club_or_reviewer" | "many_players" | "same_device")[] | null;
+            /** @description refused_before: a reviewer refused an approval with one of these phones lately. club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in a browser where a player signed up or is signed in */
+            reasons: ("club_or_reviewer" | "many_players" | "same_device" | "refused_before")[] | null;
             /** @enum {string} */
             relation: "father" | "mother" | "other";
         };
@@ -4822,7 +4835,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalledRequestBody"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {

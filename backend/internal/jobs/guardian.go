@@ -48,12 +48,15 @@ type MessageGuardian struct {
 	RequestID   uuid.UUID `json:"request_id"` // for ask and remind
 	LinkVersion int32     `json:"link_version"`
 	AccountID   uuid.UUID `json:"account_id"` // for confirmed
+	QueuedAt    time.Time `json:"queued_at"`  // for ask and remind
 }
 
 func (MessageGuardian) Kind() string { return "message_guardian" }
 
 // 14 tries take about a day.
-func (MessageGuardian) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 14} }
+func (MessageGuardian) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 14, Queue: messageQueue}
+}
 
 // Two messages that waited for the provider together don't both go out.
 const apart = 30 * time.Minute
@@ -70,6 +73,12 @@ func (w *messageGuardian) NextRetry(job *river.Job[MessageGuardian]) time.Time {
 func (w *messageGuardian) Work(ctx context.Context, job *river.Job[MessageGuardian]) error {
 	q, a := db.New(w.Pool), job.Args
 	var phone, text string
+	givenUp := func() error { // the player no longer reads that a message is on its way
+		if a.Message == guardian.Confirmed {
+			return nil
+		}
+		return q.MessageGivenUp(ctx, db.MessageGivenUpParams{ID: a.RequestID, QueuedAt: a.QueuedAt})
+	}
 	if a.Message == guardian.Confirmed {
 		r, err := q.ApprovedAccount(ctx, a.AccountID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -88,7 +97,7 @@ func (w *messageGuardian) Work(ctx context.Context, job *river.Job[MessageGuardi
 			return err
 		}
 		if last := r.GuardianRequest.LastMessageAt; last != nil && time.Since(*last) < apart {
-			return nil
+			return givenUp()
 		}
 		sent, _ := w.Guardian.Links(a.RequestID, a.LinkVersion)
 		phone, text = r.GuardianRequest.GuardianPhone, guardian.Text(a.Message, r.GuardianRequest.Language, r.Name, w.Guardian.URL(sent))
@@ -98,9 +107,7 @@ func (w *messageGuardian) Work(ctx context.Context, job *river.Job[MessageGuardi
 	if err := SendError(w.Sender.SendText(soon, phone, text)); err != nil {
 		if job.Attempt >= job.MaxAttempts {
 			w.Log.ErrorContext(ctx, "a message to a guardian was given up", "message", a.Message, "job", job.ID)
-			if a.Message != guardian.Confirmed {
-				return errors.Join(err, q.MessageGivenUp(ctx, db.MessageGivenUpParams{ID: a.RequestID, LinkVersion: a.LinkVersion}))
-			}
+			return errors.Join(err, givenUp())
 		}
 		return err
 	}
@@ -144,10 +151,11 @@ func AskGuardian(ctx context.Context, tx pgx.Tx, q *db.Queries, queue *Client, r
 	if err := q.Mark(ctx, db.MarkParams{Kind: "asked_by", PhoneHash: by}); err != nil {
 		return false, err
 	}
-	if err := q.CountMessage(ctx, r.ID); err != nil {
+	queued, err := q.CountMessage(ctx, r.ID)
+	if err != nil {
 		return false, err
 	}
-	_, err := queue.InsertTx(ctx, tx, MessageGuardian{Message: kind, RequestID: r.ID, LinkVersion: r.LinkVersion}, nil)
+	_, err = queue.InsertTx(ctx, tx, MessageGuardian{Message: kind, RequestID: r.ID, LinkVersion: r.LinkVersion, QueuedAt: queued}, nil)
 	return err == nil, err
 }
 
@@ -211,14 +219,11 @@ func (w *cleanUp) accounts(ctx context.Context) error {
 		}),
 		w.each(ctx, q.AccountsToRemind, func(e Erasing, id uuid.UUID) error { return w.remind(ctx, e, id) }),
 	)
-	if err != nil {
-		return err
-	}
-	alone, err := q.CountHeldWithoutReviewer(ctx)
-	if err == nil && alone > 0 {
+	alone, failed := q.CountHeldWithoutReviewer(ctx)
+	if alone > 0 {
 		w.Log.ErrorContext(ctx, "approvals wait that no reviewer may decide. Add a reviewer", "approvals", alone)
 	}
-	return err
+	return errors.Join(err, failed)
 }
 
 // each goes through accounts in the order of their ids, a hundred at a time.

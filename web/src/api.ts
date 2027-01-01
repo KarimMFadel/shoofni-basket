@@ -245,7 +245,8 @@ export const api = {
   people: () => all(call('get', '/v1/review/people')),
   person: (id: string) => call('get', '/v1/review/people/{id}', { path: { id } }),
   createPerson: (name: string, phone: string) => call('post', '/v1/review/people', { body: { name, phone } }),
-  guardianCalled: (player: string) => call('post', '/v1/review/players/{id}/guardian-called', { path: { id: player } }),
+  guardianCalled: (player: string, revision: number) =>
+    call('post', '/v1/review/players/{id}/guardian-called', { path: { id: player }, body: { revision } }),
   erasePerson: (id: string) => call('delete', '/v1/review/people/{id}', { path: { id } }),
   verifyPerson: (id: string) => call('post', '/v1/review/people/{id}/verify', { path: { id } }),
   suspendPerson: (id: string) => call('post', '/v1/review/people/{id}/suspend', { path: { id } }),

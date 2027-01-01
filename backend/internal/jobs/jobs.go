@@ -38,7 +38,10 @@ type Deps struct {
 	limits        *limits // only tests set it
 }
 
-const videoQueue = "video"
+const (
+	videoQueue   = "video"
+	messageQueue = "messages"
+)
 
 // errorLog makes every failed try of a job visible. River itself logs them as information only.
 type errorLog struct{ log *slog.Logger }
@@ -80,6 +83,8 @@ func New(d Deps) (*Client, error) {
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault: {MaxWorkers: 4},
 			videoQueue:         {MaxWorkers: 1}, // FFmpeg is the heaviest thing on the one server
+			// One after another, so each sees what the one before it sent. A provider that hangs holds up nothing else.
+			messageQueue: {MaxWorkers: 1},
 		},
 		PeriodicJobs: []*river.PeriodicJob{
 			river.NewPeriodicJob(river.PeriodicInterval(time.Hour),

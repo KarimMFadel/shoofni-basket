@@ -135,7 +135,7 @@ type HeldApproval struct {
 	GuardianName  string    `json:"guardian_name"`
 	GuardianPhone string    `json:"guardian_phone"`
 	Relation      string    `json:"relation" enum:"father,mother,other"`
-	Reasons       []string  `json:"reasons" enum:"club_or_reviewer,many_players,same_device" doc:"club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in the browser the player signed up in"`
+	Reasons       []string  `json:"reasons" enum:"club_or_reviewer,many_players,same_device,refused_before" doc:"refused_before: a reviewer refused an approval with one of these phones lately. club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in a browser where a player signed up or is signed in"`
 	ApprovedAt    time.Time `json:"approved_at"`
 }
 
@@ -151,7 +151,7 @@ type HeldDecisionRequest struct {
 type ApproveResult struct {
 	SetCookie []http.Cookie `header:"Set-Cookie"`
 	Body      struct {
-		SignedIn bool   `json:"signed_in" doc:"false if this was the player's device: the session there stays the player's, and the guardian signs in on their own phone"`
+		SignedIn bool   `json:"signed_in" doc:"false if this was a player's device: the session there stays the player's, and the guardian signs in on their own phone"`
 		Token    string `json:"token,omitempty" doc:"Only for client=app"`
 		Me       *Me    `json:"me,omitempty" doc:"Left out if not signed_in"`
 	}
@@ -180,7 +180,7 @@ func (s *Server) signUpRoutes() {
 	handle(s, public, "guardian link", "open-guardian-request", "POST", "/guardian-requests/open", "What the link asks. Changes nothing", s.openLink)
 	handle(s, public, "guardian link", "decline-guardian-request", "POST", "/guardian-requests/decline", "Decline. The player's account is erased at once", s.declineLink)
 	handle(s, public, "guardian link", "guardian-code", "POST", "/guardian-requests/code", "Send a code to the guardian's phone, for approving", s.approvalCode)
-	handle(s, public, "guardian link", "approve-guardian-request", "POST", "/guardian-requests/approve", "Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is the player's device", s.approve)
+	handle(s, public, "guardian link", "approve-guardian-request", "POST", "/guardian-requests/approve", "Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is a player's device", s.approve)
 
 	handle(s, signedIn, "guardian", "list-player-accounts", "GET", "/player-accounts", "Accounts of players I approved", s.listAccounts)
 	handle(s, signedIn, "guardian", "agree-again", "POST", "/player-accounts/{id}/agree", "Agree to open_account again, before or after it ran out", s.agreeAgain)
@@ -210,6 +210,8 @@ func plainName(s string) (string, bool) {
 	letters := false
 	for _, r := range s {
 		switch {
+		case unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r): // letters that show nothing
+			return "", false
 		case unicode.IsLetter(r):
 			letters = true
 		case unicode.IsMark(r), r == ' ', r == '-', r == '\'', r == '’':
@@ -243,15 +245,9 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 		return nil, err
 	}
 	// From here the caller has proved that the phone is theirs, so it may be told about it.
-	var device []byte
 	res := &LoginResult{}
 	if b.Client == "web" {
-		secret, err := newSecret()
-		if err != nil {
-			return nil, err
-		}
-		device = guardian.HashLink(secret)
-		c := s.cookie(secret, 365*24*3600)
+		c := s.cookie("player", 365*24*3600)
 		c.Name, c.Path = deviceCookie, "/v1/guardian-requests"
 		res.SetCookie = append(res.SetCookie, c)
 	}
@@ -284,7 +280,7 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 			return err
 		}
 		me.Language = &b.Language
-		if err := q.InsertPlayerAccount(ctx, db.InsertPlayerAccountParams{ID: me.ID, BirthDate: &birth, DeviceHash: device}); err != nil {
+		if err := q.InsertPlayerAccount(ctx, db.InsertPlayerAccountParams{ID: me.ID, BirthDate: &birth}); err != nil {
 			return err
 		}
 		id := uuid.NewV7()
@@ -521,7 +517,7 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*A
 	if err != nil {
 		return nil, err
 	}
-	sameDevice, err := s.sameDevice(ctx, account)
+	sameDevice, err := s.sameDevice(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -556,7 +552,7 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*A
 		if _, err := q.LockUser(ctx, me.ID); err != nil {
 			return err
 		}
-		held, err := s.holdReasons(ctx, q, me, sameDevice)
+		held, err := s.holdReasons(ctx, q, me, r.PlayerPhone, sameDevice)
 		if err != nil {
 			return err
 		}
@@ -601,12 +597,13 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*A
 	return res, err
 }
 
-// sameDevice says whether the approval comes from where the player signed up. An
+// sameDevice says whether the approval comes from a browser where a player signed up or is
+// signed in. Any player counts, since it may be a brother or sister. An
 // approval in another browser on the same phone can't be told apart; the code to the
 // guardian's phone and the reviewer's call are for that.
-func (s *Server) sameDevice(ctx context.Context, a db.PlayerAccount) (bool, error) {
+func (s *Server) sameDevice(ctx context.Context) (bool, error) {
 	from, _ := ctx.Value(cameFromKey{}).(cameFrom)
-	if from.device != "" && string(guardian.HashLink(from.device)) == string(a.DeviceHash) {
+	if from.device != "" {
 		return true, nil
 	}
 	hash := sha256.Sum256([]byte(from.session))
@@ -614,11 +611,18 @@ func (s *Server) sameDevice(ctx context.Context, a db.PlayerAccount) (bool, erro
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
-	return session.User.ID == a.ID, err
+	if err != nil {
+		return false, err
+	}
+	_, err = s.q.PlayerAccount(ctx, session.User.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // holdReasons also refuses people who can't be a guardian at all.
-func (s *Server) holdReasons(ctx context.Context, q *db.Queries, g db.User, sameDevice bool) ([]string, error) {
+func (s *Server) holdReasons(ctx context.Context, q *db.Queries, g db.User, playerPhone string, sameDevice bool) ([]string, error) {
 	state, err := q.AccountState(ctx, g.ID)
 	if err != nil {
 		return nil, err
@@ -650,6 +654,17 @@ func (s *Server) holdReasons(ctx context.Context, q *db.Queries, g db.User, same
 	}
 	if sameDevice {
 		held = append(held, "same_device")
+	}
+	rules := s.cfg.Guardian
+	for _, phone := range []string{*g.Phone, playerPhone} {
+		n, err := q.CountMarks(ctx, db.CountMarksParams{Kind: "refused", PhoneHash: rules.HidePhone(phone), Days: int32(rules.DeclinedDays)})
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			held = append(held, "refused_before")
+			break
+		}
 	}
 	return held, nil
 }

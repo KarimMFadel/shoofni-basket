@@ -49,6 +49,13 @@ type ReviewRequest struct {
 	}
 }
 
+type CalledRequest struct {
+	ByID
+	Body struct {
+		Revision int32 `json:"revision" doc:"Of the card that was read during the call. An edit since then is refused with card_changed"`
+	}
+}
+
 type ReviewPlayerRequest struct {
 	ByID
 	Body struct {
@@ -244,6 +251,9 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewPlayerR
 			return errCardChanged
 		}
 		if in.Body.Approve {
+			if p.GuardianID == me.ID {
+				return errOwnCase
+			}
 			if needed, err := q.CallNeeded(ctx, p.ID); err != nil {
 				return err
 			} else if needed {
@@ -266,22 +276,19 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewPlayerR
 	})
 }
 
-func (s *Server) guardianCalled(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
+func (s *Server) guardianCalled(ctx context.Context, me db.User, in *CalledRequest) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		p, err := q.Player(ctx, in.ID)
+		p, err := q.LockPlayer(ctx, in.ID)
 		if err != nil {
 			return err
 		}
 		if p.GuardianID == me.ID {
 			return errOwnCase
 		}
-		if p.PlayerUserID == nil {
-			return q.GuardianCalledAboutCard(ctx, p.ID)
+		if p.Revision != in.Body.Revision {
+			return errCardChanged
 		}
-		if _, err := jobs.LockAccount(ctx, q, *p.PlayerUserID); err != nil {
-			return err
-		}
-		return q.GuardianCalledAboutAccount(ctx, *p.PlayerUserID)
+		return q.GuardianCalledAboutCard(ctx, p.ID)
 	})
 }
 
@@ -354,6 +361,13 @@ func (s *Server) reviewVideo(ctx context.Context, me db.User, in *ReviewRequest)
 		v, err := q.Video(ctx, in.ID)
 		if err != nil {
 			return err
+		}
+		if in.Body.Approve {
+			if p, err := q.Player(ctx, v.PlayerID); err != nil {
+				return err
+			} else if p.GuardianID == me.ID {
+				return errOwnCase
+			}
 		}
 		n, err := q.SetVideoStatus(ctx, db.SetVideoStatusParams{ID: v.ID, FromStatus: from, Status: status, Failure: in.Body.Reason})
 		if err != nil {
@@ -472,6 +486,10 @@ func (s *Server) createPerson(ctx context.Context, me db.User, in *NewPersonRequ
 	var u db.User
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) (err error) {
 		if err := q.LockPhone(ctx, in.Body.Phone); err != nil { // a player may be signing up with it
+			return err
+		}
+		// A reviewer who adds the phone again knows that it was stopped.
+		if err := q.ForgetMarks(ctx, db.ForgetMarksParams{Kind: "suspended", PhoneHash: s.cfg.Guardian.HidePhone(in.Body.Phone)}); err != nil {
 			return err
 		}
 		u, err = q.InsertUser(ctx, db.InsertUserParams{Phone: in.Body.Phone, Name: in.Body.Name})

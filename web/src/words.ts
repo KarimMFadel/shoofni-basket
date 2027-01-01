@@ -121,7 +121,8 @@ export const accountTones: Record<PlayerAccount['state'] | 'waiting', Tone> = { 
 export const heldReasons: Words = {
   club_or_reviewer: t('ولي الأمر مدرب أو إداري أو مراجع عندنا', 'The guardian is a coach, a club officer or a reviewer here'),
   many_players: t('نفس الرقم ولي أمر للاعيبة كتير', 'The same number is the guardian of many players'),
-  same_device: t('الموافقة جت من نفس الجهاز اللي اللاعب سجّل منه', 'The approval came from the device the player signed up on'),
+  same_device: t('الموافقة جت من نفس الجهاز اللي اللاعب أو لاعب تاني سجّل منه', 'The approval came from a device this player or another one signed up on'),
+  refused_before: t('رقم من الاتنين كان في موافقة اترفضت قريب', 'One of the two phones was in an approval refused lately'),
 };
 export const mandateKinds: Record<Mandate['kind'], string> = { coach: t('مدرب', 'Coach'), officer: t('إداري', 'Club officer') };
 export const reportAbout: Record<ReportAbout, string> = {

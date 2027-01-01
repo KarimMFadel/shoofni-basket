@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"scouting/internal/db"
+	"scouting/internal/jobs"
 )
 
 // PlayerCard is the player card from the coach's kit. Position and height must
@@ -100,7 +101,7 @@ func (s *Server) playerRoutes() {
 	handle(s, signedIn, "guardian", "list-my-players", "GET", "/players", "My players", s.listPlayers)
 	handle(s, signedIn, "guardian", "create-player", "POST", "/players", "Add a player card", s.createPlayer)
 	handle(s, signedIn, "guardian", "get-player", "GET", "/players/{id}", "One of my players", s.getPlayer)
-	handle(s, signedIn, "guardian", "change-player", "PUT", "/players/{id}", "Change a card. A published card goes back to review", s.changePlayer)
+	handle(s, signedIn, "guardian", "change-player", "PUT", "/players/{id}", "Change a card. A published card goes back to review. Another name, birth date or category may also need a new call, which calls off its invitations", s.changePlayer)
 	handle(s, signedIn, "guardian", "delete-player", "DELETE", "/players/{id}", "Erase a player, their videos and invitations. Also the player's own account, if own_account", s.deletePlayer)
 	handle(s, signedIn, "guardian", "submit-player", "POST", "/players/{id}/submit", "Send the card to the reviewer. Needs the show_profile consent", s.submitPlayer)
 	handle(s, signedIn, "guardian", "list-consent-texts", "GET", "/consent-texts", "The current consent texts", s.listConsentTexts)
@@ -173,10 +174,15 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			p, err = q.MyPlayer(ctx, db.MyPlayerParams{ID: *earlier, Who: me.ID})
 			return err
 		}
-		guardian, account := me.ID, (*uuid.UUID)(nil)
+		guardian, account, called := me.ID, (*uuid.UUID)(nil), (*time.Time)(nil)
 		if isPlayer(ctx) {
-			if guardian, err = ownCard(ctx, q, me, d.birth); err != nil {
+			a, err := ownCard(ctx, q, me, d.birth)
+			if err != nil {
 				return err
+			}
+			guardian = *a.GuardianID
+			if b.FirstName == me.Name { // otherwise the call was about somebody else
+				called = a.GuardianCalledAt
 			}
 			account = &me.ID
 		} else {
@@ -194,7 +200,7 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			}
 		}
 		p, err = q.InsertPlayer(ctx, db.InsertPlayerParams{
-			GuardianID: guardian, PlayerUserID: account, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
+			GuardianID: guardian, PlayerUserID: account, GuardianCalledAt: called, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
 			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
@@ -218,23 +224,23 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 var errTooManyPlayers = conflict("too_many_players", "this account has the most players it can have")
 
 // ownCard checks that a player may make their card now, and moves the birth date the
-// guardian approved onto it. It returns the guardian.
-func ownCard(ctx context.Context, q *db.Queries, me db.User, birth time.Time) (uuid.UUID, error) {
+// guardian approved onto it. It returns the account as it was.
+func ownCard(ctx context.Context, q *db.Queries, me db.User, birth time.Time) (db.PlayerAccount, error) {
 	a, err := q.LockPlayerAccount(ctx, me.ID)
 	if err != nil {
-		return uuid.UUID{}, err
+		return a, err
 	}
 	// Again under the lock: the guardian may have withdrawn since the request came in.
 	if state, err := q.AccountState(ctx, me.ID); err != nil || state != "open" {
-		return uuid.UUID{}, errors.Join(err, errClosed)
+		return a, errors.Join(err, errClosed)
 	}
 	if a.BirthDate == nil {
-		return uuid.UUID{}, conflict("card_exists", "this account already has its card")
+		return a, conflict("card_exists", "this account already has its card")
 	}
 	if !birth.Equal(*a.BirthDate) {
-		return uuid.UUID{}, errGuardianOnly
+		return a, errGuardianOnly
 	}
-	return *a.GuardianID, q.MoveBirthDate(ctx, me.ID)
+	return a, q.MoveToCard(ctx, me.ID)
 }
 
 func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerRequest) (*Out[Player], error) {
@@ -268,7 +274,10 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
 			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return jobs.RecheckInvitations(ctx, q, &p.ID) // perhaps for another child, whom nobody called about
 	})
 	if err != nil {
 		return nil, err

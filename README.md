@@ -103,14 +103,21 @@ With `SHOTS=folder` it also saves pictures of the screens.
   declines. Approving always needs a code sent to the guardian's own phone.
 - After that, coaches see the card only once the guardian agreed a second time (`show_profile`) and a
   reviewer called them about this player and recorded it. A call is not an identity check, and counts for
-  one player. A card that such a guardian makes for another child needs its own call. The player edits the card and clips, and reads invitations
+  one player. A card that such a guardian makes for another child needs its own call. Another first name,
+  birth date or category on the card needs a new call and calls off its invitations. The player edits the card and clips, and reads invitations
   without phones. Consents, answers and blocks are the guardian's.
 - An approval waits for a reviewer when the guardian is a reviewer, is or was a coach or officer, has more
-  than 4 players, or approved in the browser or session the player signed up in, where nobody is signed in by
+  than 4 players, or approved in a browser where any player signed up or is signed in, where nobody is signed in by
   it. Until then a new guardian can add no card. A no, or 30 days without an answer, erases the player's account,
-  and the guardian's if the approval made it. The guardian's own club never sees the player.
+  and the guardian's if the approval made it. Otherwise that guardian needs a call for every child they
+  add later. For 90 days, the next approval with either phone waits for a reviewer too. Nobody publishes
+  a card or clip of their own family. The guardian's own club never sees the player.
 - Codes to a phone that may be a stranger's are counted by marks that outlive the request: 6 in a day and 12
-  in 7 days, apart for the shared link and the link we sent, and 2 in 7 days through a shared link after a no.
+  in 7 days, apart for the shared link and the link we sent. So that a stranger can't use these up, a player
+  who asked for fewer than 2 codes to that guardian in 7 days still gets one, and so does an address that
+  signs up for the first time that day, up to 20 in 7 days. After a no, a shared link gets 2 codes for each player
+  and 8 in all in 7 days.
+- Messages to guardians go out one at a time, at least 30 minutes apart for one phone.
 - A player may erase the account also while it is closed. A reviewer can erase an account for somebody who
   can't. The phone of an account that was stopped can't open or approve one for 90 days after that.
 - No answer in 7 days, a no, or a cancel erases the player's account at once. A keyed hash of the phones

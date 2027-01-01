@@ -69,17 +69,34 @@ func (e Erasing) Account(ctx context.Context, id uuid.UUID) error {
 }
 
 // Refuse ends an approval that waited for a reviewer. The guardian's account goes too if
-// this approval made it and nothing else is under it.
+// this approval made it and nothing else is under it. Otherwise it needs a call for every
+// child it adds from now on. Both phones are remembered for a while: the next approval with one
+// of them waits for a reviewer as well.
 func (e Erasing) Refuse(ctx context.Context, a db.PlayerAccount) error {
+	people, err := e.Q.UsersByID(ctx, []uuid.UUID{a.ID, *a.GuardianID})
+	if err != nil {
+		return err
+	}
+	for _, u := range people {
+		if u.Phone == nil {
+			continue
+		}
+		if err := e.Q.Mark(ctx, db.MarkParams{Kind: "refused", PhoneHash: e.Rules.HidePhone(*u.Phone)}); err != nil {
+			return err
+		}
+	}
 	if err := e.Account(ctx, a.ID); err != nil {
 		return err
 	}
-	empty, err := e.Q.HasNothingLeft(ctx, *a.GuardianID)
+	empty, err := e.Q.HasNothingLeft(ctx, db.HasNothingLeftParams{Who: *a.GuardianID, ApprovedAt: *a.ApprovedAt})
 	if err != nil {
 		return err
 	}
 	if empty {
 		return e.User(ctx, *a.GuardianID)
+	}
+	if err := e.Q.RefuseUser(ctx, *a.GuardianID); err != nil {
+		return err
 	}
 	return e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "account_refused"})
 }

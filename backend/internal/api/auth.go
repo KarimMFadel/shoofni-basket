@@ -131,16 +131,23 @@ type codeFor struct {
 
 // For signing up and approving, where the phone may belong to a stranger, codes are counted
 // by marks that stay when the account or the request is erased.
+//
+// Past the usual number only newcomers get a code, up to the most there is, so that one
+// stranger can't use up what somebody else needs. A newcomer is a player who asked for
+// fewer than 2 codes to this guardian in 7 days or, when signing up, an address that
+// hasn't asked that day.
 type codeBudget struct {
-	mark          string
-	aDay, in7Days int
+	mark                  string
+	aDay, in7Days, atMost int
 }
 
+const codesForPair = 2
+
 var (
-	signUpCodes = codeBudget{"code_signup", 6, 12}
-	sharedCodes = codeBudget{"code_shared", 6, 12}
-	sentCodes   = codeBudget{"code_sent", 6, 12} // through the link we sent: others can't use these up
-	afterNo     = codeBudget{"code_after_no", 2, 2}
+	signUpCodes = codeBudget{"code_signup", 6, 12, 20}
+	sharedCodes = codeBudget{"code_shared", 6, 12, 20}
+	sentCodes   = codeBudget{"code_sent", 6, 12, 12}   // through the link we sent: others can't use these up
+	afterNo     = codeBudget{"code_after_no", 0, 0, 8} // newcomers only
 )
 
 func (s *Server) authRoutes() {
@@ -244,12 +251,23 @@ func (s *Server) mayGetCode(ctx context.Context, q *db.Queries, c codeFor, reque
 		}
 		return nil
 	}
-	budget, rules := signUpCodes, s.cfg.Guardian
+	budget, rules, newcomer := signUpCodes, s.cfg.Guardian, recent.HereToday == 0
 	hash := rules.HidePhone(c.phone)
+	count := func(kind string, hash []byte, days int32) (int, error) {
+		n, err := q.CountMarks(ctx, db.CountMarksParams{Kind: kind, PhoneHash: hash, Days: days})
+		return int(n), err
+	}
+	var pair []byte
 	if c.request != nil {
 		if budget = sharedCodes; c.request.FromMessage {
 			budget = sentCodes
 		} else {
+			pair = rules.HidePair(c.request.PlayerPhone, c.phone)
+			asked, err := count("code_pair", pair, 7)
+			if err != nil {
+				return err
+			}
+			newcomer = asked < codesForPair
 			no, err := saidNo(ctx, q, rules, c.request.PlayerPhone, c.phone)
 			if err != nil {
 				return err
@@ -259,13 +277,20 @@ func (s *Server) mayGetCode(ctx context.Context, q *db.Queries, c codeFor, reque
 			}
 		}
 	}
-	for days, most := range map[int32]int{1: budget.aDay, 7: budget.in7Days} {
-		n, err := q.CountMarks(ctx, db.CountMarksParams{Kind: budget.mark, PhoneHash: hash, Days: days})
-		if err != nil {
+	today, err := count(budget.mark, hash, 1)
+	if err != nil {
+		return err
+	}
+	week, err := count(budget.mark, hash, 7)
+	if err != nil {
+		return err
+	}
+	if usual := today < budget.aDay && week < budget.in7Days; !usual && !newcomer || week >= budget.atMost {
+		return errTooManyCodes
+	}
+	if pair != nil {
+		if err := q.Mark(ctx, db.MarkParams{Kind: "code_pair", PhoneHash: pair}); err != nil {
 			return err
-		}
-		if int(n) >= most {
-			return errTooManyCodes
 		}
 	}
 	return q.Mark(ctx, db.MarkParams{Kind: budget.mark, PhoneHash: hash})

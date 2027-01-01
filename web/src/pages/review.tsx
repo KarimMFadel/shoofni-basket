@@ -254,8 +254,8 @@ export function Queue() {
                       "The player signed up themselves, so the card can't be published until you have called their guardian and recorded it.",
                     )
                   : t(
-                      'ولي الأمر ده جه من لينك لاعب ومحدش كلّمه عن اللاعب ده، فالكارت ما يتنشرش غير بعد المكالمة.',
-                      "This guardian came through a player's link and nobody has called them about this player, so the card can't be published before the call.",
+                      'محدش كلّم ولي الأمر ده عن اللاعب ده لسه، فالكارت ما يتنشرش غير بعد المكالمة.',
+                      "Nobody has called this guardian about this player yet, so the card can't be published before the call.",
                     )}
               </p>
               <Guardian name={p.guardian.name} phone={p.guardian.phone} relation={p.guardian.relation} called={!p.guardian.call_needed} />
@@ -263,7 +263,7 @@ export function Queue() {
                 <Act
                   does={async () => {
                     if (!(await called(p.guardian.name, p.first_name, t('أيوه، سجّل المكالمة', 'Yes, record the call')))) return;
-                    await api.guardianCalled(p.id);
+                    await api.guardianCalled(p.id, p.revision);
                     await revalidate();
                   }}
                 >

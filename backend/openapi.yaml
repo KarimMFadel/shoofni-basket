@@ -96,7 +96,7 @@ components:
           $ref: "#/components/schemas/Me"
           description: Left out if not signed_in
         signed_in:
-          description: "false if this was the player's device: the session there stays the player's, and the guardian signs in on their own phone"
+          description: "false if this was a player's device: the session there stays the player's, and the guardian signs in on their own phone"
           type: boolean
         token:
           description: Only for client=app
@@ -212,6 +212,23 @@ components:
       required:
         - invitation_id
         - who
+      type: object
+    CalledRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CalledRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        revision:
+          description: Of the card that was read during the call. An edit since then is refused with card_changed
+          format: int32
+          type: integer
+      required:
+        - revision
       type: object
     CancelRequestBody:
       additionalProperties: false
@@ -812,12 +829,13 @@ components:
         player_phone:
           type: string
         reasons:
-          description: "club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in the browser the player signed up in"
+          description: "refused_before: a reviewer refused an approval with one of these phones lately. club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in a browser where a player signed up or is signed in"
           items:
             enum:
               - club_or_reviewer
               - many_players
               - same_device
+              - refused_before
             type: string
           type:
             - array
@@ -3346,7 +3364,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      summary: Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is the player's device
+      summary: Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is a player's device
       tags:
         - guardian link
   /v1/guardian-requests/code:
@@ -4347,7 +4365,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Change a card. A published card goes back to review
+      summary: Change a card. A published card goes back to review. Another name, birth date or category may also need a new call, which calls off its invitations
       tags:
         - guardian
   /v1/players/{id}/consents:
@@ -4995,6 +5013,12 @@ paths:
           schema:
             format: uuid
             type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalledRequestBody"
+        required: true
       responses:
         "204":
           description: No Content

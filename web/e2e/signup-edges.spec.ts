@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { answer, comeBack, fingerprint, forgetCodes, guardian1, look, reviewer, signIn, sql } from './helpers';
+import { answer, comeBack, fingerprint, forgetCodes, guardian2, look, reviewer, signIn, sql } from './helpers';
 
 // What goes wrong between a player and a guardian: lost answers, late answers, two people at once. Egypt has no 019 numbers.
 test.beforeEach(forgetCodes);
@@ -225,14 +225,14 @@ test('the answer to a no is lost, and pressing again says it is done', async ({ 
 });
 
 test('a guardian of one player is not thanked for another yes that never arrived', async ({ browser }) => {
-  const guardian = await signIn(browser, guardian1),
+  const guardian = await signIn(browser, guardian2),
     first = await open(browser),
     second = await open(browser);
-  await toCode(guardian, await signUp(first, number(), guardian1));
+  await toCode(guardian, await signUp(first, number(), guardian2));
   await confirm(guardian);
   await expect(guardian.getByText('وصلتنا موافقتك، شكرًا')).toBeVisible();
   forgetCodes();
-  await toCode(guardian, await signUp(second, number(), guardian1));
+  await toCode(guardian, await signUp(second, number(), guardian2));
   await guardian.context().setOffline(true); // Nothing at all gets through, also not the question of which accounts there are.
   await confirm(guardian);
   await expect(guardian.getByRole('status')).toContainText(/النت|السيرفر/);

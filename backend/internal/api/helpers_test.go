@@ -90,6 +90,7 @@ type phones struct {
 	mu   sync.Mutex
 	sent []message
 	down error // the provider's answer, while it takes nothing
+	slow time.Duration
 }
 
 func (p *phones) fail(err error) {
@@ -104,7 +105,17 @@ func (p *phones) SendCode(_ context.Context, purpose, phone, language, _ string)
 	return p.SendText(context.Background(), phone, "code:"+purpose+":"+language)
 }
 
+func (p *phones) slowly(by time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.slow = by
+}
+
 func (p *phones) SendText(_ context.Context, phone, text string) error {
+	p.mu.Lock()
+	slow := p.slow
+	p.mu.Unlock()
+	time.Sleep(slow)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.down != nil {

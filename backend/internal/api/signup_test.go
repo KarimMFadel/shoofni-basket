@@ -137,7 +137,7 @@ func (w *world) publish(player, guardian device, id string) {
 	guardian.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 200, nil)
 	player.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 	reviewer := w.signIn(seed.Reviewer)
-	reviewer.do("POST", "/review/players/"+id+"/guardian-called", nil, 204, nil)
+	reviewer.do("POST", "/review/players/"+id+"/guardian-called", obj{"revision": w.count("SELECT revision FROM players WHERE id = $1", id)}, 204, nil)
 	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": w.count("SELECT revision FROM players WHERE id = $1", id)}, 204, nil)
 }
 
@@ -258,7 +258,7 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 	w.sql("UPDATE players SET status = 'in_review' WHERE id = $1", id)
 	reviewer.do("POST", "/review/people/"+queue.Players[0].Guardian.ID+"/verify", nil, 204, nil)
 	reviewer.refused("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 409, "guardian_not_checked") // an identity isn't a call
-	reviewer.do("POST", "/review/players/"+id+"/guardian-called", nil, 204, nil)
+	reviewer.do("POST", "/review/players/"+id+"/guardian-called", obj{"revision": w.count("SELECT revision FROM players WHERE id = $1", id)}, 204, nil)
 	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 204, nil)
 	if !sees(coach, need, id) {
 		t.Fatal("the coach doesn't see the card after both yeses and the call")
@@ -348,7 +348,6 @@ func TestApprovalFromThePlayersOwnDeviceIsHeld(t *testing.T) {
 	if n := w.count("SELECT count(*) FROM player_accounts WHERE held = '{same_device}'"); n != 2 {
 		t.Fatalf("%d held", n)
 	}
-
 	reviewer := w.signIn(seed.Reviewer)
 	var list []struct {
 		ID, GuardianPhone string
@@ -366,6 +365,14 @@ func TestApprovalFromThePlayersOwnDeviceIsHeld(t *testing.T) {
 	reviewer.do("POST", "/review/approvals/"+list[1].ID, obj{"approve": false}, 204, nil)
 	if n := w.count("SELECT count(*) FROM users WHERE phone = $1", playerPhone(2)); n != 0 {
 		t.Fatal("a refused account is still there")
+	}
+
+	// A brother's session, and the browser a brother signed up in.
+	stranger5, stranger6 := "+201900000205", "+201900000206"
+	p.do("POST", "/guardian-requests/approve", w.approval(w.signUp(3, stranger5).shared()), 200, nil)
+	post("/guardian-requests/approve", w.approval(w.signUp(4, stranger6).shared()), cookies)
+	if n := w.count("SELECT count(*) FROM player_accounts WHERE held = '{same_device}'"); n != 2 {
+		t.Fatalf("%d held with the brothers", n)
 	}
 }
 

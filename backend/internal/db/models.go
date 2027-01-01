@@ -210,6 +210,7 @@ type Player struct {
 	Revision         int32
 	PlayerUserID     *uuid.UUID
 	GuardianCalledAt *time.Time
+	ChildSince       time.Time
 }
 
 type PlayerAccount struct {
@@ -218,7 +219,6 @@ type PlayerAccount struct {
 	GuardianID       *uuid.UUID
 	Relation         string
 	Held             []string
-	DeviceHash       []byte
 	CreatedAt        time.Time
 	ApprovedAt       *time.Time
 	GuardianCalledAt *time.Time
@@ -281,6 +281,7 @@ type User struct {
 	CreatedAt   time.Time
 	Language    *string
 	ByLink      bool
+	RefusedAt   *time.Time
 }
 
 type Video struct {

@@ -59,6 +59,9 @@ UPDATE users SET verified_at = now() WHERE id = $1 AND erased_at IS NULL;
 -- name: SuspendUser :execrows
 UPDATE users SET suspended_at = now() WHERE id = $1 AND suspended_at IS NULL AND erased_at IS NULL;
 
+-- name: RefuseUser :exec
+UPDATE users SET refused_at = now() WHERE id = $1;
+
 -- name: UnsuspendUser :execrows
 UPDATE users SET suspended_at = NULL WHERE id = $1 AND erased_at IS NULL;
 
