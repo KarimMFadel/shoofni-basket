@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { t } from '../lang';
 import boy from '../art/player-boy.svg';
 import girl from '../art/player-girl.svg';
@@ -7,11 +7,16 @@ import { digits } from '../format';
 import { positions } from '../words';
 
 /** One drawing for every boy and one for every girl. It never guesses at a real child's looks. */
-export const Face = ({ of }: { of: Player['category'] }) => (
-  <div className="face">
-    <img src={of === 'girls' ? girl : boy} alt="" />
-  </div>
-);
+/** The player's photo, or the drawing when there is none or its link has run out. The name is always beside it. */
+export function Face({ of, photo }: { of: Player['category']; photo?: string }) {
+  const [broken, setBroken] = useState<string>();
+  const own = photo !== broken && photo;
+  return (
+    <div className={own ? 'face own' : 'face'}>
+      <img src={own || (of === 'girls' ? girl : boy)} alt="" onError={() => setBroken(photo)} />
+    </div>
+  );
+}
 
 type Position = Player['position'];
 /** Where each position stands on the half court below, as in the app, and its usual number. The court never turns with the language. */

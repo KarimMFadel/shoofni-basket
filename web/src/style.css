@@ -939,6 +939,9 @@ progress::-moz-progress-bar {
   object-fit: cover;
   object-position: 50% 100%;
 }
+.face.own img {
+  object-position: 50% 20%;
+}
 .person {
   display: grid;
   grid-template-columns: 6.5rem minmax(0, 1fr);
@@ -1353,6 +1356,117 @@ progress::-moz-progress-bar {
   font-weight: 400;
 }
 
+/* Search for players: filters, results, and the chosen one beside them */
+.finder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.filters {
+  display: block;
+}
+.filters summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  font-weight: var(--bold);
+  cursor: pointer;
+}
+.filters form {
+  margin-block-start: var(--space-4);
+}
+.finder .found {
+  display: grid;
+  gap: var(--space-2);
+}
+.finder .found li {
+  position: relative;
+  border-color: var(--border);
+  background: var(--card);
+}
+.found a {
+  display: inline-block;
+  color: inherit;
+  font: 400 1.5rem / 1.3 var(--font-head);
+  text-decoration: none;
+}
+.found a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.found li:focus-within {
+  border-color: var(--main);
+}
+.beside {
+  display: none;
+}
+.beside .face {
+  width: 6rem;
+  aspect-ratio: 1;
+}
+.beside h2 {
+  font-size: 2.125rem;
+}
+.beside .skills {
+  margin-block: var(--space-2);
+}
+.sizes {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) 2.5rem;
+}
+.sizes dt {
+  color: var(--quiet);
+}
+.sizes em {
+  font-size: 4rem;
+  line-height: 1.1;
+}
+
+/* The clubs of a player's CV */
+.facts + h3 {
+  margin-block-start: var(--space-4);
+}
+.career {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-2);
+}
+.career li {
+  padding-inline-start: var(--space-4);
+  border-inline-start: 3px solid var(--main);
+  overflow-wrap: anywhere;
+}
+
+/* A skill and its empty bar */
+.skills {
+  display: grid;
+  gap: 0.875rem;
+}
+.skills > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.skills > div::after {
+  content: '';
+  flex: 0 0 100%;
+  height: 6px;
+  margin-block-start: 4px;
+  border-radius: 99px;
+  background: var(--border);
+}
+.skills dd {
+  color: var(--quiet);
+  font-size: var(--text-s);
+}
+
 /* Front page */
 .front main {
   padding: 0;
@@ -1652,6 +1766,18 @@ footer .in {
 
 /* Letters at twice their size, or a very narrow screen: everything goes under each other. */
 @media (max-width: 17rem) {
+  .found li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .found .face {
+    width: 3.5rem;
+  }
+  .filters summary {
+    gap: 0 var(--space-2);
+  }
+  .empty h2 {
+    font-size: 1.375rem;
+  }
   .person,
   .hero-card,
   .tall,
@@ -2104,6 +2230,29 @@ footer .in {
   .g3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: 2.5rem;
+  }
+}
+@media (min-width: 66rem) {
+  .finder {
+    grid-template-columns: 17.5rem minmax(0, 1fr) 21rem;
+  }
+  .filters summary {
+    display: none;
+  }
+  .filters form {
+    margin: 0;
+  }
+  .finder .found .on {
+    border-color: var(--main);
+    background: var(--main-soft);
+  }
+  .beside {
+    display: grid;
+    position: sticky;
+    inset-block-start: var(--space-5);
+  }
+  .sizes {
+    grid-column: auto;
   }
 }
 @media (hover: hover) {

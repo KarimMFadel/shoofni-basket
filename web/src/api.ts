@@ -128,6 +128,12 @@ export type Report = Omit<Typed<Schemas['Report']>, 'reported' | 'invitation'> &
 };
 export type Block = Schemas['Block'];
 
+/** What everyone with an open account may read of a player. */
+export type Card = Schemas['Card'];
+export type CardPage = Schemas['CardPage'];
+export type WholeCard = Schemas['WholeCard'];
+export type CardSearch = NonNullable<paths['/v1/cards']['get']['parameters']['query']>;
+
 export type MySignUp = Schemas['MySignUp'];
 export type GuardianQuestion = Schemas['GuardianQuestion'];
 export type PlayerAccount = Schemas['PlayerAccount'];
@@ -204,6 +210,9 @@ export const api = {
   completeVideo: (id: string) => call('post', '/v1/videos/{id}/complete', { path: { id } }),
   deleteVideo: (id: string) => call('delete', '/v1/videos/{id}', { path: { id } }),
   watchLink: async (id: string, quality: '480' | '720') => (await call('get', '/v1/videos/{id}/link', { path: { id }, query: { quality } })).url,
+
+  cards: (query: CardSearch) => call('get', '/v1/cards', { query: JSON.parse(JSON.stringify(query)) as CardSearch }), // Leaves out what is undefined.
+  card: (id: string) => call('get', '/v1/cards/{id}', { path: { id } }),
 
   needs: () => all(call('get', '/v1/needs')),
   createNeed: (body: NeedInput) => once('need', body, (header) => call('post', '/v1/needs', { body, header })),

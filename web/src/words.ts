@@ -26,6 +26,15 @@ export const by = (category: Player['category'], boy: string, girl: string) => (
 
 export const modes = { device: t('زي الجهاز', 'Same as device'), dark: t('غامق', 'Dark'), light: t('فاتح', 'Light') } as const;
 
+/** Nobody rates these yet, and who will isn't decided. The pages show their places, empty. */
+export const skills = [
+  t('التسديد', 'Shooting'),
+  t('الدفاع', 'Defence'),
+  t('اللياقة', 'Fitness'),
+  t('السرعة', 'Speed'),
+  t('ذكاء اللعب', 'Game intelligence'),
+  t('الإمكانيات', 'Potential'),
+];
 export const positions = {
   point_guard: t('صانع ألعاب', 'Point guard'),
   shooting_guard: t('مدافع مسدد', 'Shooting guard'),
@@ -268,6 +277,8 @@ const errors: Words = {
   last_passkey: t('ده آخر مفتاح. ضيف واحد تاني قبل ما تمسحه.', 'This is the last passkey. Add another before you delete it.'),
   nobody_to_report: t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
   own_side: t('ما ينفعش تبلّغ عن نفسك.', "You can't report yourself."),
+  too_many_cards: t('فتحت كروت كتير النهارده. جرّب تاني بكرة.', 'You opened many cards today. Try again tomorrow.'),
+  too_many_searches: t('دوّرت كتير في وقت قصير. استنى شوية وجرّب تاني.', 'Too many searches in a short time. Wait a while and try again.'),
   too_many_reports: t(
     'بعت بلاغات كتير. استنى المراجعين يردوا عليها، وجرّب تاني بعدين. لو فيه خطر، كلّم ١٦٠٠٠.',
     'You have sent many reports. Wait for the reviewers to answer them, and try again later. If there is danger, call 16000.',

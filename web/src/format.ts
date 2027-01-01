@@ -45,6 +45,7 @@ export function addMonths(t: Date, months: number) {
 }
 
 export const height = (cm: number | null | undefined) => (cm == null ? t('مش معروف', 'Not known') : `${digits(cm)} ${t('سم', 'cm')}`);
+export const weight = (kg: number) => `${digits(kg)} ${t('كجم', 'kg')}`;
 export const years = (n: number) => t(`${digits(n)} ${n >= 3 && n <= 10 ? 'سنين' : 'سنة'}`, `${n} years old`);
 
 /** 65000 becomes ١:٠٥ */

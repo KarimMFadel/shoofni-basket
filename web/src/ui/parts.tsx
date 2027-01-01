@@ -404,12 +404,12 @@ export function Over() {
 }
 
 /** Who has said yes so far: coach, club, guardian, always in this order. */
-export function Way({ club, guardian, coach = 'good' }: { coach?: Tone; club: Tone; guardian: Tone }) {
+export function Way({ club, guardian, coach = 'good' }: { coach?: Tone; club?: Tone; guardian: Tone }) {
   const said: Record<Tone, string> = { good: t('تمام', 'Confirmed'), wait: t('مستنيين الرد', 'Waiting'), bad: t('لأ', 'No'), quiet: t('لسه', 'Not yet') };
   const icons: Record<Tone, IconName> = { good: 'ok', wait: 'clock', bad: 'no', quiet: 'user' };
   const steps: [string, Tone][] = [
     [t('المدرب', 'Coach'), coach],
-    [t('النادي', 'Club'), club],
+    ...(club ? [[t('النادي', 'Club'), club] as [string, Tone]] : []),
     [t('ولي الأمر', 'Guardian'), guardian],
   ];
   return (

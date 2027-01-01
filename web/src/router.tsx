@@ -77,12 +77,12 @@ type Id = { id: string };
  * the same page again without a connection, or while the server is unwell, keeps
  * what it shows, so a weak line never takes away a half-filled form.
  */
-function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
+function load<T>(get: (params: Id, url: URL) => Promise<T>, sameEverywhere = false) {
   let last: { url: string; data: T; whose?: string } | undefined,
     told = 0;
   return async ({ params, request: { url } }: LoaderFunctionArgs) => {
     try {
-      const data = await get(params as Id);
+      const data = await get(params as Id, new URL(url));
       last = { url, data, whose };
       told = 0;
       return data;
@@ -121,6 +121,7 @@ function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
 }
 
 const guardian = () => import('./pages/guardian');
+const cards = () => import('./pages/cards');
 const coach = () => import('./pages/coach');
 const review = () => import('./pages/review');
 const invitations = () => import('./pages/invitations');
@@ -226,6 +227,10 @@ export const router = createBrowserRouter([
             loader: load(async ({ id }) => ({ player: await api.player(id), texts: await api.consentTexts() })),
             lazy: page(guardian, 'ConsentPage'),
           },
+
+          { path: 'cards', loader: load(async (_, url) => api.cards((await cards()).searchFrom(url.searchParams))), lazy: page(cards, 'Cards') },
+          { path: 'cards/:id', loader: load(({ id }) => api.card(id)), lazy: page(cards, 'CardDetails') },
+          { path: 'cards/:id/report', lazy: page(reports, 'ReportSeenCard') },
 
           { path: 'needs', loader: load(api.needs), lazy: page(coach, 'Needs') },
           { path: 'needs/new', lazy: page(coach, 'NewNeed') },

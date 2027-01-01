@@ -257,6 +257,14 @@ export function ReportCard() {
   );
 }
 
+/** The same, from the card that everyone with an account can open. */
+export function ReportSeenCard() {
+  const { id } = useParams();
+  return (
+    <ReportForm abouts={['player_card']} reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']} target={{ player_id: id }} back={`/cards/${id}`} />
+  );
+}
+
 /** About anything, from anybody who is signed in. */
 export function ReportAnything() {
   return (

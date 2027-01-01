@@ -1,7 +1,7 @@
 # Shoofni Basket · شوفني باسكت
 
 Connects basketball players in Egypt with coaches and clubs. The name is the working name for now;
-the website and the app still show the older one, CourtScout.
+the app still shows the older one, CourtScout.
 
 One repository for the whole product: `backend/` (Go), `mobile/` (Flutter) and
 `web/` (React with TypeScript). What was discussed and decided is in

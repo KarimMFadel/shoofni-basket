@@ -9,7 +9,7 @@ import { errorText, moments, settings } from '../words';
  * Links from the server stop working after a few minutes, so this asks for a new
  * one when playing breaks, and goes on from the same second.
  */
-export function Watch({ video }: { video: Omit<Video, '$schema'> }) {
+export function Watch({ video }: { video: Pick<Video, 'id' | 'duration_ms' | 'setting' | 'moments'> & Partial<Pick<Video, 'recorded_on' | 'jersey'>> }) {
   const player = useRef<HTMLVideoElement>(null);
   const [quality, setQuality] = useState<'480' | '720'>('480');
   const [link, setLink] = useState<string>(),

@@ -20,23 +20,23 @@ const steps: [IconName, string, string][] = [
     t('بيدوّر بالمركز والسن والطول. لو عايزك، يدعيك لتمرينة.', 'They search by position, age and height. If they want you, they invite you to a tryout.'),
   ],
   [
-    'club',
-    t('النادي يأكد', 'The club confirms'),
-    t('إداري النادي يأكد الميعاد والمكان ومين هيستقبل اللاعب.', 'A club officer confirms the time, the place and who meets the player.'),
+    'cal',
+    t('الدعوة توصلك', 'The invitation reaches you'),
+    t('فيها اسم المدرب والنادي والمكان والميعاد، من غير انتظار.', 'It has the coach, the club, the place and the time, with no waiting.'),
   ],
   ['ok', t('إنت تقرر', 'You decide'), t('توافق أو ترفض. ولو اللاعب صغير، القرار لولي أمره.', 'Say yes or no. For a young player, the guardian decides.')],
 ];
 const strip: [string, string][] = [
   [t('كل الأعمار', 'Every age'), t('بنين وبنات', 'Boys and girls')],
   [t('دقيقتين', '2 minutes'), t('فيديو في كارت كل لاعب', "of video on each player's card")],
-  [t('النادي', 'The club'), t('بيأكد كل دعوة لتمرينة', 'confirms every tryout')],
+  [t('الدعوة', 'Invitations'), t('من المدرب للاعب على طول', 'go straight from coach to player')],
   [t('الأهل', 'The family'), t('قرارهم لأي لاعب صغير', 'decides for a young player')],
 ];
 const platform: [IconName, string, string][] = [
   ['shield', t('مدربين راجعناهم', 'Checked coaches'), t('بنراجع شغل المدرب في النادي قبل ما يدعي أي لاعب.', "We check a coach's role at the club before they can invite anyone.")],
   ['vid', t('اللحظة على طول', 'Straight to the moment'), t('دوس على «تسديد» أو «من غير كورة» والفيديو يروح لها.', 'Press "Shooting" or "Off the ball" and the video jumps there.')],
   ['list', t('احتياجك محفوظ', 'Your need is saved'), t('اكتب المركز والسن والطول مرة، وارجع للمناسبين في أي وقت.', 'Write the position, age and height once, and come back to who fits any time.')],
-  ['club', t('الدعوة عن طريق النادي', 'Invite through the club'), t('الإداري يأكدها، وبعدها اللاعب أو ولي أمره يقرر.', 'The officer confirms it, then the player or their guardian decides.')],
+  ['cal', t('ادعي اللاعب على طول', 'Invite straight away'), t('اكتب المكان والميعاد، واللاعب أو ولي أمره يقرر.', 'Write the place and time, and the player or their guardian decides.')],
   ['eyeoff', t('رقمك مش ظاهر', 'Your number stays hidden'), t('ما يوصلش للنادي غير لو وافقت تشاركه.', 'The club gets it only if you agree to share it.')],
   ['flag', t('بلّغ أو احظر', 'Report or block'), t('أي مشكلة ليها زرار، وحد من فريقنا بيراجعها.', 'Every problem has a button, and someone on our team looks at it.')],
 ];
@@ -66,7 +66,7 @@ export function Home() {
           <Brand />
           <nav className="links-in" aria-label={t('في الصفحة دي', 'On this page')}>
             <Link to="#discover">{t('اكتشف', 'Discover')}</Link>
-            <Link to="#scouts">{t('الكشافة', 'Scouting')}</Link>
+            <Link to="#coaches">{t('المدربين', 'Coaches')}</Link>
             <Link to="#how">{t('إزاي بتشتغل', 'How it works')}</Link>
             <Link to="#safety">{t('الأمان', 'Safety')}</Link>
           </nav>
@@ -106,8 +106,8 @@ export function Home() {
             </h1>
             <p>
               {t(
-                'اعمل كارت لاعب معاه فيديو قصير، وخلّي المدربين والأندية يلاقوك. لو فيه دعوة لتمرينة، النادي بيأكدها والقرار ليك.',
-                'Make a player card with a short video, and let coaches and clubs find you. If you are invited to a tryout, the club confirms it and the choice is yours.',
+                'اعمل كارت لاعب معاه فيديو قصير، وخلّي المدربين والأندية يلاقوك. لو فيه دعوة لتمرينة، هتوصلك على طول والقرار ليك.',
+                'Make a player card with a short video, and let coaches and clubs find you. If you are invited to a tryout, it reaches you straight away and the choice is yours.',
               )}
             </p>
             <div className="cta">
@@ -115,7 +115,7 @@ export function Home() {
                 {t('أنا لاعب: افتح حساب', "I'm a player: open an account")}
                 <Icon name="go" />
               </Go>
-              <Go to="/login?next=/needs/new">
+              <Go to="/login?next=/cards">
                 <Icon name="find" />
                 {t('أنا مدرب: دوّر على لاعيبة', "I'm a coach: find players")}
               </Go>
@@ -195,10 +195,10 @@ export function Home() {
         </div>
       </section>
 
-      <section className="sec band" id="scouts">
+      <section className="sec band" id="coaches">
         <div className="in">
           <div className="intro">
-            <span className="eye">{t('للكشافة والمدربين', 'For scouts and coaches')}</span>
+            <span className="eye">{t('للمدربين', 'For coaches')}</span>
             <h2>
               {t('دوّر على اللاعب', 'Find the player')} <em>{t('اللي ناقص فريقك', 'your team is missing')}</em>
             </h2>
@@ -260,7 +260,7 @@ export function Home() {
                   [t('الفيديو', 'Video'), t('١:٢٠، فيه ٣ لحظات', '1:20, with 3 moments')],
                 ]}
               />
-              <Go to="/login?next=/needs/new" look="main">
+              <Go to="/login?next=/cards" look="main">
                 {t('ابدأ البحث', 'Start searching')}
                 <Icon name="go" />
               </Go>
@@ -327,7 +327,7 @@ export function Home() {
                 [t('تكلفة التمرينة', 'Cost'), t('مفيش', 'None')],
               ]}
             />
-            <Way club="good" guardian="wait" />
+            <Way guardian="wait" />
           </div>
           <div>
             <span className="eye">{t('الأمان', 'Safety')}</span>
