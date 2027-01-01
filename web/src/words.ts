@@ -265,6 +265,7 @@ const errors: Words = {
     'عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.',
     'You have 10 open reports. Wait for the reviewer to answer them. If there is danger, call 16000.',
   ),
+  note_needed: t('اكتب اللي حصل.', 'Write what happened.'),
   already_closed: t('البلاغ ده اتقفل قبل كده.', 'This report was already closed.'),
   own_report: t('إنت طرف في البلاغ ده، ولازم مراجع تاني يشوفه.', 'You are part of this report, so another reviewer must handle it.'),
   not_published: t('الكارت ده مش ظاهر أصلًا.', "This card isn't visible anyway."),

@@ -237,6 +237,12 @@ export function SignUp() {
   );
 }
 
+const ReportLink = () => (
+  <Link to="/report" className="btn text">
+    {t('حصلت مشكلة؟ بلّغ عنها', 'Is something wrong? Report it')}
+  </Link>
+);
+
 /** Where a player's account stands until it opens. The page asks again by itself. */
 export function Waiting() {
   const s = useLoaderData<MySignUp | null>(),
@@ -308,6 +314,7 @@ export function Waiting() {
             )}
           </p>
         </div>
+        <ReportLink />
         <Act look="text bad" does={cancel}>
           {t('الغي الطلب وامسح بياناتي', 'Cancel the request and erase my details')}
         </Act>
@@ -325,6 +332,7 @@ export function Waiting() {
             )}
           </p>
         </div>
+        <ReportLink />
         <Act look="text bad" does={erase}>
           {t('امسح حسابي', 'Delete my account')}
         </Act>
@@ -482,6 +490,7 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
           </p>
         )}
       </Box>
+      <ReportLink />
       <Act look="text bad" does={cancel}>
         {t('الغي الطلب وامسح بياناتي', 'Cancel the request and erase my details')}
       </Act>

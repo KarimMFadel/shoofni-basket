@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { answer, coach2, comeBack, enrolCode, enter, fingerprint, forgetCodes, look, officer, reviewer, signIn } from './helpers';
+import { answer, coach2, comeBack, enter, forgetCodes, look, officer, reviewerIn, signIn } from './helpers';
 
 test.beforeEach(forgetCodes);
 
@@ -158,17 +158,7 @@ test('the card waits for a second yes and for the call', async ({ browser }) => 
   await expect(guardian.getByText('مفتوح', { exact: true })).toBeVisible();
   await look(guardian, '68-the-account');
 
-  checking = await signIn(browser, reviewer, '/', (page) => fingerprint(page));
-  // The first passkey of all needs no code. Another one does.
-  const lost = checking.getByRole('button', { name: 'المفتاح ضاع مني' }),
-    device = checking.getByLabel('اسم الجهاز');
-  await expect(lost.or(device)).toBeVisible();
-  if (await lost.isVisible()) {
-    await lost.click();
-    await checking.getByLabel('كود التفعيل').fill(enrolCode(reviewer));
-  }
-  await device.fill('موبايل');
-  await checking.getByRole('button', { name: 'اعمل مفتاح دخول' }).click();
+  checking = await reviewerIn(browser);
   const card = checking.locator('section.box').filter({ hasText: 'سليم' });
   await expect(card.getByText('اللاعب سجّل بنفسه')).toBeVisible();
   await card.getByRole('button', { name: /انشر الكارت/ }).click();

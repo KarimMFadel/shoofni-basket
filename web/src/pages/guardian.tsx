@@ -661,6 +661,16 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
           <p>{t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.', 'After any change, the card goes back to the reviewer before coaches can see it again.')}</p>
         </Note>
       )}
+      {old && (f.first_name.trim() !== old.first_name || f.birth_date !== old.birth_date || f.category !== old.category) && (
+        <Note title={t('غيّرت الاسم أو تاريخ الميلاد أو الفئة.', 'You changed the name, the date of birth or the category.')}>
+          <p>
+            {t(
+              'لو حفظت، ممكن نحتاج نكلّم ولي الأمر من جديد قبل ما الكارت يتنشر، ووقتها الدعوات الحالية تتلغي.',
+              'If you save, we may have to call the guardian again before the card is published, and then the current invitations are called off.',
+            )}
+          </p>
+        </Note>
+      )}
       <Form does={save} className="cols two">
         {(busy) => (
           <>

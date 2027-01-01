@@ -135,6 +135,21 @@ export async function answer(page: Page, yes: string, text?: string) {
   await expect(dialog).toBeHidden();
 }
 
+/** The reviewer on a new phone. The first passkey of all needs no code. Another one does. */
+export async function reviewerIn(browser: Browser) {
+  const page = await signIn(browser, reviewer, '/', (page) => fingerprint(page));
+  const lost = page.getByRole('button', { name: 'المفتاح ضاع مني' }),
+    device = page.getByLabel('اسم الجهاز');
+  await expect(lost.or(device)).toBeVisible();
+  if (await lost.isVisible()) {
+    await lost.click();
+    await page.getByLabel('كود التفعيل').fill(enrolCode(reviewer));
+  }
+  await device.fill('موبايل');
+  await page.getByRole('button', { name: 'اعمل مفتاح دخول' }).click();
+  return page;
+}
+
 /** A clip like a phone's: large, and longer than needed. No people in it. */
 export function clip(name: string, seconds: number, size = '1920x1080') {
   mkdirSync('tmp', { recursive: true });

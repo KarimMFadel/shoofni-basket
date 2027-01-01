@@ -11,7 +11,7 @@ async function enter(page: Page, phone: string) {
   const code = (await page.getByText(/Development version|نسخة تطوير/).textContent())!.slice(-6);
   await page.getByLabel(/^(Code|الكود)$/).fill(code);
   await page.getByRole('button', { name: /^(Sign in|ادخل)$/ }).click();
-  await expect(page.getByRole('link', { name: 'Account' })).toBeAttached();
+  await expect(page.getByRole('link', { name: 'Account', exact: true })).toBeAttached();
 }
 async function english(browser: Browser, phone: string, prepare?: (page: Page) => Promise<unknown>) {
   const page = await (await browser.newContext()).newPage();

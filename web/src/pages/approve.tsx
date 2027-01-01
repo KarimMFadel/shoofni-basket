@@ -98,8 +98,8 @@ function Question({ token }: { token: string }) {
           <h1>{t('شكرًا، وصلتنا موافقتك', 'Thank you, we have your answer')}</h1>
           <p>
             {t(
-              'وافقت من موبايل اللاعب، فحد مننا هيكلّمك الأول قبل ما الحساب يفتح. وما دخّلناكش على حسابك من هنا، عشان يفضل معاك إنت بس. ادخل عليه من موبايلك برقمك.',
-              "You agreed on the player's phone, so one of us calls you before the account opens. We didn't sign you in here, so that your account stays yours alone. Sign in with your number on your own phone.",
+              'وافقت من موبايل دخل منه لاعب، فحد مننا هيكلّمك الأول قبل ما الحساب يفتح. وما دخّلناكش على حسابك من هنا، عشان يفضل معاك إنت بس. ادخل عليه من موبايلك برقمك.',
+              "You agreed on a phone that a player has used, so one of us calls you before the account opens. We didn't sign you in here, so that your account stays yours alone. Sign in with your number on your own phone.",
             )}
           </p>
         </div>
@@ -268,8 +268,8 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
         <Note title={t('فيه لاعب دخل من الموبايل ده قبل كده.', 'A player has signed in on this phone before.')}>
           <p>
             {t(
-              'لو إنت اللاعب، ابعت اللينك لولي أمرك. لو إنت ولي الأمر، الأحسن تفتحه من موبايلك. لو ده موبايل اللاعب وكمّلت من هنا، حد مننا هيكلّمك الأول.',
-              "If you are the player, send the link to your guardian. If you are the guardian, better open it on your own phone. If this is the player's phone and you go on here, one of us calls you first.",
+              'لو إنت اللاعب، ابعت اللينك لولي أمرك. لو إنت ولي الأمر، الأحسن تفتحه من موبايلك. لو كمّلت من هنا، ممكن حد مننا يكلّمك الأول.',
+              'If you are the player, send the link to your guardian. If you are the guardian, better open it on your own phone. If you go on here, one of us may call you first.',
             )}
           </p>
         </Note>

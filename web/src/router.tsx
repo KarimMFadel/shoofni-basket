@@ -59,8 +59,8 @@ function SignedIn() {
   const { me } = useSession(),
     { pathname, search } = useLocation();
   if (!me) return <Navigate to={signInFor(pathname + search)} replace />;
-  // A player whose account isn't open can only see where it stands.
-  if (me.player_account && me.player_account !== 'open' && pathname !== '/waiting') return <Navigate to="/waiting" replace />;
+  // A player whose account isn't open can only see where it stands, and report a problem.
+  if (me.player_account && me.player_account !== 'open' && !['/waiting', '/report'].includes(pathname)) return <Navigate to="/waiting" replace />;
   return <Outlet />;
 }
 
@@ -162,6 +162,7 @@ export const router = createBrowserRouter([
 
           { path: 'second-step', lazy: page(passkeys, 'SecondStep') },
           { path: 'passkeys', loader: load(api.passkeys), lazy: page(passkeys, 'Passkeys') },
+          { path: 'report', lazy: page(reports, 'ReportAnything') },
           {
             path: 'reports',
             loader: load(async () => {

@@ -1,9 +1,11 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { answer, comeBack, fingerprint, forgetCodes, guardian2, look, reviewer, signIn, sql } from './helpers';
+import { answer, comeBack, forgetCodes, guardian2, look, reviewerIn, signIn, sql } from './helpers';
 
 // What goes wrong between a player and a guardian: lost answers, late answers, two people at once. Egypt has no 019 numbers.
 test.beforeEach(forgetCodes);
 
+/** As the site writes numbers in Arabic. */
+const digits = (s: string) => s.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]!);
 const born = (years: number) => `${new Date().getFullYear() - years}-01-01`;
 let n = 3000;
 const number = () => `0190000${++n}`;
@@ -228,7 +230,8 @@ test('a guardian of one player is not thanked for another yes that never arrived
   const guardian = await signIn(browser, guardian2),
     first = await open(browser),
     second = await open(browser);
-  await toCode(guardian, await signUp(first, number(), guardian2));
+  const own = number();
+  await toCode(guardian, await signUp(first, own, guardian2));
   await confirm(guardian);
   await expect(guardian.getByText('وصلتنا موافقتك، شكرًا')).toBeVisible();
   forgetCodes();
@@ -242,6 +245,7 @@ test('a guardian of one player is not thanked for another yes that never arrived
   await expect(second).toHaveURL('/login');
   await confirm(guardian);
   await over(guardian);
+  sql(`DELETE FROM users WHERE id = ${account(own)}`); // The tests after this one know this guardian without it.
 });
 
 test("no guardian stays signed in on the player's phone, whatever goes wrong", async ({ browser }) => {
@@ -274,6 +278,16 @@ test("no guardian stays signed in on the player's phone, whatever goes wrong", a
   await expect(other.getByRole('main').getByRole('link', { name: 'دخول' })).toHaveCount(0);
   await other.goto('/');
   await expect(other.getByRole('heading', { name: 'ولي أمرك وافق' })).toBeVisible();
+
+  // A brother or sister signed up on this phone, not the player of this link.
+  const sibling = await open(browser);
+  await signUp(sibling, number());
+  await button(sibling, 'خروج').click();
+  await expect(sibling).toHaveURL(/login/);
+  await toCode(sibling, await signUp(await open(browser), number()));
+  await confirm(sibling);
+  await expect(sibling.getByRole('heading', { name: 'شكرًا، وصلتنا موافقتك' })).toBeVisible();
+  expect((await sibling.request.get('/v1/me')).status()).toBe(401);
 });
 
 test('the guardian corrects the birth date while the player writes the card', async ({ browser }) => {
@@ -308,6 +322,11 @@ test('the guardian corrects the birth date while the player writes the card', as
   await expect(player).toHaveURL(/players\/[0-9a-f-]{36}$/);
   // The text that only the guardian may agree to doesn't open for the player.
   const card = player.url();
+  await player.goto(`${card}/edit`);
+  await expect(player.getByLabel('الاسم الأول')).toHaveValue('تجربة');
+  await expect(player.getByText('غيّرت الاسم أو تاريخ الميلاد')).toHaveCount(0);
+  await player.getByLabel('الاسم الأول').fill('تجربة تانية');
+  await expect(player.getByText('الدعوات الحالية تتلغي')).toBeVisible();
   await player.goto(`${card}/consent/show_profile`);
   await expect(player).toHaveURL(card);
 
@@ -328,12 +347,21 @@ test('the reviewer refuses after the call, and nobody is blamed', async ({ brows
   await expect(player.getByText('شكرًا، وصلتنا موافقتك')).toBeVisible();
   await player.goto('/');
   await expect(player.getByText('ولي أمرك وافق')).toBeVisible();
-  const checking = await signIn(browser, reviewer, '/', (page) => fingerprint(page));
-  await checking.getByLabel('اسم الجهاز').fill('موبايل');
-  await button(checking, 'اعمل مفتاح دخول').click();
+  // They can report a problem already, and only that.
+  await player.getByRole('link', { name: 'حصلت مشكلة؟ بلّغ عنها' }).click();
+  await button(player, 'ابعت البلاغ').click();
+  await expect(player.getByText('اكتب اللي حصل')).toBeVisible();
+  await player.getByLabel('تصرف مش مناسب').check();
+  await player.getByLabel('إيه اللي حصل').fill('حد كلّمني وقال إنه مدرب');
+  await look(player, '79-report');
+  await button(player, 'ابعت البلاغ').click();
+  await expect(player.getByRole('heading', { name: 'البلاغ وصل' })).toBeVisible();
+  await player.getByRole('link', { name: 'رجوع' }).click();
+  await expect(player).toHaveURL('/waiting');
+  const checking = await reviewerIn(browser);
   await checking.getByRole('link', { name: /حسابات مستنية مكالمة/ }).click();
-  const box = checking.locator('.box').filter({ hasText: 'نفس الجهاز' });
-  await box.last().getByRole('button').last().click();
+  const box = checking.locator('section.box').filter({ hasText: digits(own) });
+  await box.getByRole('button').last().click();
   await checking.getByRole('dialog').getByRole('button').first().click();
   await expect.poll(() => left(own)).toBe('0');
   await comeBack(player);

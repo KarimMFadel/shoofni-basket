@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useLoaderData, useParams, useRevalidator } from 'react-router';
 import { api, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason } from '../api';
 import { digits, dayAndTime } from '../format';
 import { t } from '../lang';
 import { sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
-import { Page } from '../ui/page';
+import { Page, useSession } from '../ui/page';
 import { Act, Box, Empty, Field, Form, Go, Note, Phone, Pick, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { blockWho, reportAbout, reportReasons } from '../words';
+import { Narrow } from './signup';
 
 /** The state's child helpline, day and night: masrawy.com/news/news_egypt/details/2026/11/10/3076753 */
 const helpline = '16000';
@@ -23,9 +24,36 @@ const Danger = () => (
 );
 
 const reported = t(
-  'البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.',
-  "Only the reviewer gets the report. Whoever you report won't know there is a report or who sent it.",
+  'البلاغ بيوصل للمراجعين عندنا بس، وأي مراجع فيهم يقدر يقراه. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.',
+  "Only our reviewers get the report, and any of them may read it. Whoever you report won't know there is a report or who sent it.",
 );
+
+/** A player whose account isn't open has no other pages, so no menu that leads to them. */
+const useWaits = () => {
+  const state = useSession().me!.player_account;
+  return !!state && state !== 'open';
+};
+function Frame({ title, back, children }: { title: string; back: string; children: ReactNode }) {
+  if (!useWaits())
+    return (
+      <Page title={title} back={back}>
+        {children}
+      </Page>
+    );
+  return (
+    <Narrow
+      title={title}
+      end={
+        <Go to={back} look="small">
+          {t('رجوع', 'Back')}
+        </Go>
+      }
+    >
+      <h1>{title}</h1>
+      {children}
+    </Narrow>
+  );
+}
 
 interface FormProps {
   abouts: ReportAbout[];
@@ -43,25 +71,27 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
     [block, setBlock] = useState<Block['who']>();
   const [tried, setTried] = useState(false),
     [sent, setSent] = useState(false);
+  const waits = useWaits(),
+    noteNeeded = reason === 'other' || about === 'general'; // Nothing else says what a general one is about.
   if (sent)
     return (
-      <Page title={t('البلاغ وصل', 'Report received')} back={back}>
+      <Frame title={t('البلاغ وصل', 'Report received')} back={back}>
         <p>
           {t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته.', "The reviewer will read it, and you'll get a notification when they finish.")} {reported}
         </p>
         {block && <p>{t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'The block is on too, and the open invitations with them are cancelled.')}</p>}
         <Danger />
-        <Go to="/reports">{t('بلاغاتي والحظر', 'My reports and blocks')}</Go>
-      </Page>
+        {!waits && <Go to="/reports">{t('بلاغاتي والحظر', 'My reports and blocks')}</Go>}
+      </Frame>
     );
   const wrong = {
     about: !about && t('اختار البلاغ عن إيه', 'Choose what the report is about'),
     reason: !reason && t('اختار السبب', 'Choose the reason'),
-    note: reason === 'other' && !note.trim() && t('اكتب اللي حصل', 'Write what happened'),
+    note: noteNeeded && !note.trim() && t('اكتب اللي حصل', 'Write what happened'),
   };
   const shown: Partial<typeof wrong> = tried ? wrong : {};
   return (
-    <Page title={t('بلّغ عن مشكلة', 'Report a problem')} back={back}>
+    <Frame title={t('بلّغ عن مشكلة', 'Report a problem')} back={back}>
       <Danger />
       <p>{reported}</p>
       <Form
@@ -92,7 +122,7 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
               error={shown.reason}
             />
             <Field
-              label={reason === 'other' ? t('إيه اللي حصل', 'What happened') : t('إيه اللي حصل (اختياري)', 'What happened (optional)')}
+              label={noteNeeded ? t('إيه اللي حصل', 'What happened') : t('إيه اللي حصل (اختياري)', 'What happened (optional)')}
               lines={4}
               maxLength={1000}
               hint={t('اكتب اللي شفته أو اتقالك، وإمتى', 'Write what you saw or were told, and when')}
@@ -110,7 +140,7 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
           </>
         )}
       </Form>
-    </Page>
+    </Frame>
   );
 }
 
@@ -188,6 +218,18 @@ export function ReportCard() {
   );
 }
 
+/** About anything, from anybody who is signed in. */
+export function ReportAnything() {
+  return (
+    <ReportForm
+      abouts={['general']}
+      reasons={['behaviour', 'money', 'impersonation', 'inappropriate_content', 'false_information', 'changed_place', 'other']}
+      target={{}}
+      back={useWaits() ? '/waiting' : '/reports'}
+    />
+  );
+}
+
 export function MyReports() {
   const { reports, blocks } = useLoaderData<{ reports: MyReport[]; blocks: Block[] }>(),
     { revalidate } = useRevalidator();
@@ -198,6 +240,7 @@ export function MyReports() {
           <p>{t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press "Report a problem".')}</p>
         </Empty>
       )}
+      <Go to="/report">{t('بلّغ عن حاجة تانية', 'Report something else')}</Go>
       {!!reports.length && <h2>{t('بلاغاتي', 'My reports')}</h2>}
       {reports.map((r) => (
         <Box
