@@ -555,7 +555,7 @@ func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) 
 }
 
 const invitationsOfPerson = `-- name: InvitationsOfPerson :many
-SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, p.first_name, c.name AS club_name, coach.name AS coach_name
+SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, p.first_name, age_today(p.birth_date)::int AS player_age, c.name AS club_name, coach.name AS coach_name
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
 WHERE $1::uuid IN (i.coach_id, i.club_decided_by, p.guardian_id, p.player_user_id)
 ORDER BY i.id DESC LIMIT 100
@@ -564,6 +564,7 @@ ORDER BY i.id DESC LIMIT 100
 type InvitationsOfPersonRow struct {
 	Invitation Invitation
 	FirstName  string
+	PlayerAge  int32
 	ClubName   string
 	CoachName  string
 }
@@ -602,6 +603,7 @@ func (q *Queries) InvitationsOfPerson(ctx context.Context, person uuid.UUID) ([]
 			&i.Invitation.OverAt,
 			&i.Invitation.Deciders,
 			&i.FirstName,
+			&i.PlayerAge,
 			&i.ClubName,
 			&i.CoachName,
 		); err != nil {
@@ -618,8 +620,10 @@ func (q *Queries) InvitationsOfPerson(ctx context.Context, person uuid.UUID) ([]
 const invitationsToFollow = `-- name: InvitationsToFollow :many
 SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, p.first_name, age_today(p.birth_date)::int AS player_age, c.name AS club_name, coach.name AS coach_name
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
-WHERE $1::uuid IS NULL OR i.id = $1
-ORDER BY i.updated_at DESC, i.id DESC LIMIT 200
+CROSS JOIN LATERAL (SELECT i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.starts_at > now() AS coming) x
+WHERE i.id = $1 OR $1::uuid IS NULL AND (x.coming
+   OR i.id IN (SELECT o.id FROM invitations o WHERE o.state NOT IN ('awaiting_club', 'awaiting_guardian', 'accepted') OR o.starts_at <= now() ORDER BY o.updated_at DESC, o.id DESC LIMIT 200))
+ORDER BY x.coming DESC, i.updated_at DESC, i.id DESC
 `
 
 type InvitationsToFollowRow struct {
@@ -630,7 +634,7 @@ type InvitationsToFollowRow struct {
 	CoachName  string
 }
 
-// For the reviewers: every invitation, those with the latest news first.
+// For the reviewers: every coming tryout, then the latest news of the 200 others that changed last.
 func (q *Queries) InvitationsToFollow(ctx context.Context, id *uuid.UUID) ([]InvitationsToFollowRow, error) {
 	rows, err := q.db.Query(ctx, invitationsToFollow, id)
 	if err != nil {

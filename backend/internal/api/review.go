@@ -39,10 +39,11 @@ type CardGuardian struct {
 }
 
 type VideoToReview struct {
-	PlayerID  uuid.UUID `json:"player_id"`
-	FirstName string    `json:"first_name" doc:"The player's"`
-	Age       int       `json:"age"`
-	Adult     bool      `json:"adult" doc:"Signed up as 18 or older. If the clip says otherwise, use needs-guardian"`
+	PlayerID  uuid.UUID  `json:"player_id"`
+	FirstName string     `json:"first_name" doc:"The player's"`
+	Age       int        `json:"age"`
+	Adult     bool       `json:"adult" doc:"Signed up as 18 or older. If the clip says otherwise, use needs-guardian with account_id"`
+	AccountID *uuid.UUID `json:"account_id,omitempty" doc:"The player's own account. Left out for a card that a guardian made"`
 	Video
 }
 
@@ -95,6 +96,7 @@ type InvitationToRead struct {
 	Over       bool      `json:"over"`
 	PlayerID   uuid.UUID `json:"player_id"`
 	PlayerName string    `json:"player_name"`
+	Adult      bool      `json:"adult" doc:"The player is 18 or older and answers for themselves. Otherwise the guardian does"`
 	ClubName   string    `json:"club_name"`
 	CoachName  string    `json:"coach_name"`
 	InvitationDetails
@@ -104,7 +106,6 @@ type InvitationToRead struct {
 type InvitationToFollow struct {
 	InvitationToRead
 	PlayerAge  int32      `json:"player_age"`
-	Adult      bool       `json:"adult" doc:"The player answers for themselves. Otherwise the guardian does"`
 	CoachID    uuid.UUID  `json:"coach_id"`
 	ClubID     uuid.UUID  `json:"club_id"`
 	Revision   int32      `json:"revision" doc:"Above 1 when the coach changed the details"`
@@ -274,7 +275,7 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 	}
 	videos, err := s.q.VideosInReview(ctx)
 	queue.Videos = each(videos, func(r db.VideosInReviewRow) VideoToReview {
-		return VideoToReview{r.Video.PlayerID, r.FirstName, ageToday(r.BirthDate), r.OwnGuardian && ageToday(r.BirthDate) >= guardian.Adult, showVideo(r.Video)}
+		return VideoToReview{r.Video.PlayerID, r.FirstName, ageToday(r.BirthDate), r.OwnGuardian && ageToday(r.BirthDate) >= guardian.Adult, r.PlayerUserID, showVideo(r.Video)}
 	})
 	return out(queue), err
 }
@@ -368,9 +369,9 @@ func (s *Server) hidePlayer(ctx context.Context, me db.User, in *ReasonRequest) 
 func followInvitation(r db.InvitationsToFollowRow) InvitationToFollow {
 	i := r.Invitation
 	return InvitationToFollow{
-		InvitationToRead: InvitationToRead{i.ID, i.State, i.StartsAt.Before(time.Now()), i.PlayerID, r.FirstName, r.ClubName, r.CoachName,
+		InvitationToRead: InvitationToRead{i.ID, i.State, i.StartsAt.Before(time.Now()), i.PlayerID, r.FirstName, r.PlayerAge >= guardian.Adult, r.ClubName, r.CoachName,
 			InvitationDetails{i.StartsAt, i.Venue, i.Handover, i.CostNote}},
-		PlayerAge: r.PlayerAge, Adult: r.PlayerAge >= guardian.Adult, CoachID: i.CoachID, ClubID: i.ClubID, Revision: i.Revision,
+		PlayerAge: r.PlayerAge, CoachID: i.CoachID, ClubID: i.ClubID, Revision: i.Revision,
 		AnsweredAt: i.GuardianDecidedAt, EndedBy: i.EndedBy, EndReason: i.EndReason, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
 	}
 }
@@ -480,7 +481,7 @@ func (s *Server) getPerson(ctx context.Context, _ db.User, in *ByID) (*Out[Perso
 	invitations, err := s.q.InvitationsOfPerson(ctx, in.ID)
 	d.Invitations = each(invitations, func(r db.InvitationsOfPersonRow) InvitationToRead {
 		i := r.Invitation
-		return InvitationToRead{i.ID, i.State, i.StartsAt.Before(time.Now()), i.PlayerID, r.FirstName, r.ClubName, r.CoachName,
+		return InvitationToRead{i.ID, i.State, i.StartsAt.Before(time.Now()), i.PlayerID, r.FirstName, r.PlayerAge >= guardian.Adult, r.ClubName, r.CoachName,
 			InvitationDetails{i.StartsAt, i.Venue, i.Handover, i.CostNote}}
 	})
 	return out(d), err

@@ -2154,7 +2154,7 @@ export interface components {
              * @example https://example.com/schemas/InvitationToFollow.json
              */
             readonly $schema?: string;
-            /** @description The player answers for themselves. Otherwise the guardian does */
+            /** @description The player is 18 or older and answers for themselves. Otherwise the guardian does */
             adult: boolean;
             /**
              * Format: date-time
@@ -2199,6 +2199,8 @@ export interface components {
             venue: string;
         };
         InvitationToRead: {
+            /** @description The player is 18 or older and answers for themselves. Otherwise the guardian does */
+            adult: boolean;
             club_name: string;
             coach_name: string;
             /** @description Any cost to the family, or that there is none */
@@ -2787,7 +2789,12 @@ export interface components {
             small: string;
         };
         PhotoToReview: {
-            /** @description Signed up as 18 or older. If the photo says otherwise, use needs-guardian */
+            /**
+             * Format: uuid
+             * @description The player's own account. Left out for a card that a guardian made
+             */
+            account_id?: string;
+            /** @description Signed up as 18 or older. If the photo says otherwise, use needs-guardian with account_id */
             adult: boolean;
             /** Format: int64 */
             age: number;
@@ -3450,7 +3457,12 @@ export interface components {
             size_bytes: number;
         };
         VideoToReview: {
-            /** @description Signed up as 18 or older. If the clip says otherwise, use needs-guardian */
+            /**
+             * Format: uuid
+             * @description The player's own account. Left out for a card that a guardian made
+             */
+            account_id?: string;
+            /** @description Signed up as 18 or older. If the clip says otherwise, use needs-guardian with account_id */
             adult: boolean;
             /** Format: int64 */
             age: number;

@@ -139,15 +139,16 @@ func (q *Queries) PhotoArrived(ctx context.Context, id uuid.UUID) (int64, error)
 }
 
 const photosInReview = `-- name: PhotosInReview :many
-SELECT f.id, f.player_id, f.status, f.reason, f.created_at, p.first_name, p.birth_date, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian
+SELECT f.id, f.player_id, f.status, f.reason, f.created_at, p.first_name, p.birth_date, p.player_user_id, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian
 FROM photos f JOIN players p ON p.id = f.player_id WHERE f.status = 'in_review' ORDER BY f.id LIMIT 100
 `
 
 type PhotosInReviewRow struct {
-	Photo       Photo
-	FirstName   string
-	BirthDate   time.Time
-	OwnGuardian bool
+	Photo        Photo
+	FirstName    string
+	BirthDate    time.Time
+	PlayerUserID *uuid.UUID
+	OwnGuardian  bool
 }
 
 func (q *Queries) PhotosInReview(ctx context.Context) ([]PhotosInReviewRow, error) {
@@ -167,6 +168,7 @@ func (q *Queries) PhotosInReview(ctx context.Context) ([]PhotosInReviewRow, erro
 			&i.Photo.CreatedAt,
 			&i.FirstName,
 			&i.BirthDate,
+			&i.PlayerUserID,
 			&i.OwnGuardian,
 		); err != nil {
 			return nil, err

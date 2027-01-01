@@ -131,7 +131,7 @@ DELETE FROM videos WHERE id = $1;
 DELETE FROM videos WHERE player_id = $1 RETURNING id;
 
 -- name: VideosInReview :many
-SELECT sqlc.embed(v), p.first_name, p.birth_date, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian FROM videos v JOIN players p ON p.id = v.player_id
+SELECT sqlc.embed(v), p.first_name, p.birth_date, p.player_user_id, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian FROM videos v JOIN players p ON p.id = v.player_id
 WHERE v.status = 'in_review' ORDER BY v.id LIMIT 100;
 
 -- name: AbandonedUploads :many
