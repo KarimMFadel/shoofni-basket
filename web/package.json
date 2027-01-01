@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "prototype": "PART=site vite build -c prototype/vite.config.ts && vite build -c prototype/vite.config.ts",
+    "prototype:file": "npm run prototype && node prototype/one-file.ts",
     "check": "tsc && tsc -p prototype",
     "test": "vitest run",
     "e2e": "e2e/all.sh",

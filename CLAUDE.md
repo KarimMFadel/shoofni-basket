@@ -110,4 +110,4 @@
 - `prototype/` is a clickable version for showing only, made by `npm run prototype` into `dist-prototype/` (not in git).
   It is `src/` itself with a made-up backend in the page, so nothing in `src/` may know about it. When the API
   changes, `npm run check` shows what `prototype/backend.ts` misses. After a change of what it keeps, raise `version` in
-  `shell.ts`. Made-up people only, and their social links go to example.com.
+  `shell.ts`. `npm run prototype:file` puts it all in one HTML file to send. Made-up people only, and their social links go to example.com.
