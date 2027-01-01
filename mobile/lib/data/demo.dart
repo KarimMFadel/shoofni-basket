@@ -242,7 +242,8 @@ class DemoBackend extends http.BaseClient {
         if (state == null || signUp == null) throw _notFound;
         return _showSignUp(signUp, state as String);
       case ('PUT', ['signup', 'guardian-phone']):
-        if (signUp!['can_correct'] == false) throw const ApiError(409, 'already_corrected');
+        if (signUp!['phone'] == body['guardian_phone']) throw const ApiError(422, 'same_guardian_phone');
+        if (signUp['can_correct'] == false) throw const ApiError(409, 'already_corrected');
         signUp.addAll({'phone': body['guardian_phone'], 'can_correct': false, 'asked': DateTime.now()});
         return _showSignUp(signUp, 'waiting');
       case ('POST', ['signup', 'resend']):
@@ -274,23 +275,7 @@ class DemoBackend extends http.BaseClient {
         }
         return null;
       case ('GET', ['consent-texts']):
-        return [
-          {
-            'kind': 'show_profile', 'version': 1, 'valid_days': 180,
-            'body': 'مسودة للتجربة: موافق إن بطاقة اللاعب والفيديو يظهروا للمدربين الموثقين اللي احتياجهم مناسب له. أقدر أسحب الموافقة في أي وقت، ووقتها البطاقة تختفي والفيديو يتمسح.',
-            'body_en': 'Draft for the trial: I agree that the player card and video are shown to verified coaches whose need fits the player. I can withdraw this consent at any time. The card then disappears and the video is deleted.',
-          },
-          {
-            'kind': 'ask_previous_club', 'version': 1, 'valid_days': 180,
-            'body': 'مسودة للتجربة: موافق إن المدرب يسأل عن اللاعب في ناديه السابق.',
-            'body_en': 'Draft for the trial: I agree that the coach may ask about the player at their previous club.',
-          },
-          {
-            'kind': 'open_account', 'version': 1, 'valid_days': 365,
-            'body': 'مسودة للتجربة: أنا ولي أمر اللاعب، وموافق إنه يفتح حساب ويجهّز بطاقته وفيديوهاته. مفيش مدرب هيشوف حاجة غير لما أوافق موافقة تانية. أقدر أسحب الموافقة في أي وقت، ووقتها الحساب يتقفل والبطاقة والفيديوهات يتمسحوا.',
-            'body_en': "Draft for the trial: I am the player's guardian, and I agree that they open an account and prepare their card and videos. No coach sees anything until I agree a second time. I can withdraw this agreement at any time; the account is then closed, and the card and videos are erased.",
-          },
-        ];
+        return _texts;
 
       case ('GET', ['players']):
         return [for (final x in _players.values) if (x['_owner'] == me || x['_player'] == me) _showPlayer(x)];
@@ -423,6 +408,24 @@ class DemoBackend extends http.BaseClient {
     _notify(demoPlayer, 'account_opened');
   }
 
+  static const _texts = [
+    {
+      'kind': 'show_profile', 'version': 1, 'valid_days': 180,
+      'body': 'مسودة للتجربة: موافق إن بطاقة اللاعب والفيديو يظهروا للمدربين الموثقين اللي احتياجهم مناسب له. أقدر أسحب الموافقة في أي وقت، ووقتها البطاقة تختفي والفيديو يتمسح.',
+      'body_en': 'Draft for the trial: I agree that the player card and video are shown to verified coaches whose need fits the player. I can withdraw this consent at any time. The card then disappears and the video is deleted.',
+    },
+    {
+      'kind': 'ask_previous_club', 'version': 1, 'valid_days': 180,
+      'body': 'مسودة للتجربة: موافق إن المدرب يسأل عن اللاعب في ناديه السابق.',
+      'body_en': 'Draft for the trial: I agree that the coach may ask about the player at their previous club.',
+    },
+    {
+      'kind': 'open_account', 'version': 1, 'valid_days': 365,
+      'body': 'مسودة للتجربة: أنا ولي أمر اللاعب، وموافق إنه يفتح حساب ويجهّز بطاقته وفيديوهاته. مفيش مدرب هيشوف حاجة غير لما أوافق موافقة تانية. أقدر أسحب الموافقة في أي وقت، ووقتها الحساب يتقفل والبطاقة والفيديوهات يتمسحوا.',
+      'body_en': "Draft for the trial: I am the player's guardian, and I agree that they open an account and prepare their card and videos. No coach sees anything until I agree a second time. I can withdraw this agreement at any time; the account is then closed, and the card and videos are erased.",
+    },
+  ];
+
   void _erasePlayerAccount() {
     _players.values.where((x) => x['_player'] == demoPlayer).toList().forEach(_erase);
     _people.remove(demoPlayer);
@@ -446,7 +449,8 @@ class DemoBackend extends http.BaseClient {
     final card = _players.values.where((x) => x['_player'] == demoPlayer).firstOrNull;
     return {
       'id': 'account', 'first_name': who['name'], 'birth_date': card == null ? _signUp!['birth_date'] : null, 'state': state, 'relation': 'father',
-      'agreed_until': _agreedUntil.toUtc().toIso8601String(), 'player_id': card?['id'], //
+      'agreed_until': _agreedUntil.toUtc().toIso8601String(), 'player_id': card?['id'],
+      'agreed': _texts.last, 'agreed_in': t('ar', 'en'), //
     };
   }
 

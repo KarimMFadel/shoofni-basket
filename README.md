@@ -158,7 +158,7 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `KEEP_LINKS_DAYS` | 365 | How long to remember who was given a link to a clip. A placeholder: Karim and the lawyer decide |
 | `WORK_DIR` | a folder in the system's temporary one | Clips are prepared here. Leftovers are removed at start |
 | `BEHIND_PROXY` | empty | `yes` when a proxy sits in front and writes `X-Forwarded-For`. Without a proxy leave it empty, or visitors can fake their address |
-| `MIN_APP_VERSION` | 0.1.0 | Older apps must update |
+| `MIN_APP_VERSION` | 0.5.0 | Older apps must update. Before 0.5.0 they delete a player's card without saying that the account goes too |
 | `WEB_DIR` | empty | The website's built folder. The server serves it beside the API |
 | `WEB_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The website's addresses, all on one host. Passkeys belong to that host, and in development its pages may upload clips. The first one is in the guardians' links. Outside development all must be https |
 | `DATABASE_URL`, `S3_*` | see `Makefile` | Database and video store. Any S3-compatible service |

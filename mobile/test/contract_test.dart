@@ -290,7 +290,15 @@ void main() {
     expect(olderThan('1.0', '1.0.0'), isFalse);
     expect(labels.phoneToWire('٠١٠ ١٢٣٤ ٥٦٧٨'), '+201012345678');
     expect(labels.phoneToWire('00201012345678'), '+201012345678');
-    expect(labels.phoneToWire('123'), isNull);
+    for (final no in ['123', '+4915112345678', '0212345678']) {
+      expect(labels.phoneToWire(no), isNull);
+    }
+    for (final yes in ['نور', 'Anne-Marie', "O'Neal", 'عبد الله']) {
+      expect(labels.isName(yes), isTrue, reason: yes);
+    }
+    for (final no in ['', '-', 'نور 7', 'a.com', 'http://x']) {
+      expect(labels.isName(no), isFalse, reason: no);
+    }
     expect(labels.ageOn(DateTime(2010, 6, 15), DateTime(2026, 6, 14)), 15);
   });
 }

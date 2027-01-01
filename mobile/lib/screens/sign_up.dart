@@ -111,7 +111,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       controller: _name,
                       maxLength: 40,
                       decoration: InputDecoration(helperText: t('من غير اسم العيلة', 'Without the family name'), counterText: ''),
-                      validator: (v) => v!.trim().isEmpty ? t('اكتب اسمك الأول', 'Write your first name') : null)),
+                      validator: (v) => v!.trim().isEmpty
+                          ? t('اكتب اسمك الأول', 'Write your first name')
+                          : isName(v) ? null : errorText(const ApiError(422, 'bad_name')))),
               PickField(
                   label: t('تاريخ ميلادك', 'Your date of birth'),
                   value: _birth == null ? null : shortDate(_birth!),
@@ -212,6 +214,7 @@ class Waiting extends StatefulWidget {
 class _WaitingState extends State<Waiting> {
   late final _session = context.session;
   late final Timer _again;
+  Future<void> Function()? _reload; // While our message is on its way.
   late final _back = AppLifecycleListener(onResume: () => _session.look());
 
   @override
@@ -220,7 +223,10 @@ class _WaitingState extends State<Waiting> {
     _back;
     // An answer changes the account, and then the whole app shows the next page.
     _again = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden && WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) _session.look();
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden && WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) {
+        _session.look();
+        _reload?.call();
+      }
     });
   }
 
@@ -254,7 +260,10 @@ class _WaitingState extends State<Waiting> {
               return now;
             },
             wayOut: Column(spacing: 12, children: [_signOut(context), _cancel(context), const Danger()]),
-            builder: (context, signUp, reload) => _Request(signUp, reload)),
+            builder: (context, signUp, reload) {
+              _reload = signUp.messageOnItsWay ? reload : null;
+              return _Request(signUp, reload);
+            }),
         'held' => _plain(
             context,
             Note(t('المراجع بيبص على الموافقة قبل ما الحساب يفتح. مش محتاج تعمل حاجة، وهنقولك هنا أول ما يخلّص.',
@@ -265,7 +274,7 @@ class _WaitingState extends State<Waiting> {
             context,
             Note(t('ممكن تكون موافقة ولي أمرك وقتها خلص، أو الحساب اتوقف. اتكلم مع ولي أمرك، هو اللي يقدر يفتحه من حسابه.',
                     "Your guardian's agreement may have run out, or the account was stopped. Talk to your guardian, who can open it from their own account."),
-                title: t('حسابك مقفول دلوقتي', 'Your account is closed for now'), icon: Icons.lock_outline)),
+                title: t('حسابك مقفول دلوقتي', 'Your account is closed for now'), icon: Icons.lock_outline), erase: true),
         _ => _plain(context, Note(t('نزّل آخر نسخة من التطبيق عشان تكمّل.', 'Get the newest version of the app to carry on.'), title: t('النسخة دي قديمة', 'This version is too old'))),
       },
     );
@@ -279,8 +288,16 @@ class _WaitingState extends State<Waiting> {
 
 Widget _signOut(BuildContext context) => ActionButton(t('خروج', 'Sign out'), context.session.signOut, main: false);
 
-Widget _cancel(BuildContext context) => ActionButton(t('الغي الطلب', 'Cancel the request'), () async {
+Widget _cancel(BuildContext context) => ActionButton(context.session.me?.playerAccount == 'closed' ? t('امسح حسابي', 'Delete my account') : t('الغي الطلب', 'Cancel the request'), () async {
       final session = context.session;
+      if (session.me?.playerAccount == 'closed') {
+        final yes = await sure(context,
+            title: t('تمسح حسابك؟', 'Delete your account?'),
+            body: t('حسابك والكارت والفيديوهات هيتمسحوا نهائي، ومفيش رجوع.', "Your account, card and videos will be deleted for good. This can't be undone."),
+            yes: t('امسح حسابي', 'Delete my account'));
+        if (yes) await session.deleteAccount();
+        return;
+      }
       final yes = await sure(context,
           title: t('تلغي الطلب؟', 'Cancel the request?'),
           body: session.me!.playerAccount == 'held'
@@ -323,7 +340,11 @@ class _Request extends StatelessWidget {
         _openingSteps(you: Tone.good, guardian: Tone.wait, open: Tone.quiet),
         Facts([
           (t('رقم ولي أمرك', "Your guardian's number"), phone),
-          (t('بعتنا له رسالة', 'We sent a message'), s.messageSentAt == null ? t('لأ، ابعت الرابط إنت', 'No, send the link yourself') : at(s.messageSentAt!)),
+          (t('بعتنا له رسالة', 'We sent a message'), switch (s.messageSentAt) {
+              _ when s.messageOnItsWay => t('في الطريق', 'On its way'),
+              null => t('لأ، ابعت الرابط إنت', 'No, send the link yourself'),
+              final sent => at(sent),
+            }),
           (t('الطلب مفتوح لحد', 'The request is open until'), s.expiresAt == null ? null : at(s.expiresAt!)),
         ]),
       ]),
@@ -407,7 +428,7 @@ class _CorrectPhoneState extends State<_CorrectPhone> {
                 rethrow;
               } on ApiError catch (e) {
                 // The first try arrived, and only its answer was lost. But another number was not taken.
-                if (e.code != 'already_corrected' || phone != _sent) rethrow;
+                if (!const ['already_corrected', 'same_guardian_phone'].contains(e.code) || phone != _sent) rethrow;
               }
               navigator.pop();
             }),

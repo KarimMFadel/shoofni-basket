@@ -66,6 +66,7 @@ class PlayerAccountScreen extends StatelessWidget {
           Text(t('${a.firstName} يقدر يملا الكارت ويضيف فيديوهات ويشوف الدعوات.', '${a.firstName} can fill in the card, add videos and see invitations.')),
           Text(t('إنت بس اللي توافق على عرض الكارت للمدربين، وترد على الدعوات، وتحظر.', 'Only you agree to showing the card to coaches, answer invitations, and block.')),
         ]),
+        Box(title: t('اللي وافقت عليه', 'What you agreed to'), children: [Text(a.agreed)]),
         if (left < const Duration(days: 30))
           ActionButton(t('اقرا ووافق تاني', 'Read and agree again'), () async {
             final agreed = await context.open<bool>(ConsentScreen(

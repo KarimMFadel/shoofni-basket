@@ -220,15 +220,20 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
   });
 
-  inBoth('held and closed accounts say so, and offer no way in', (tester) async {
-    for (final (state, words) in [('held', 'وصلنا رد ولي أمرك'), ('closed', 'حسابك مقفول دلوقتي')]) {
-      await openApp(tester, line: (backend) => _AsPlayer(backend, state));
+  inBoth('held and closed accounts say so, and offer no way in, only out', (tester) async {
+    late _AsPlayer line;
+    for (final (state, words, erase) in [('held', 'وصلنا رد ولي أمرك', 'الغي الطلب'), ('closed', 'حسابك مقفول دلوقتي', 'امسح حسابي')]) {
+      await openApp(tester, line: (backend) => line = _AsPlayer(backend, state));
       await tester.choose('ولي أمر');
       expect(find.text(w(words)), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
       await shot(tester, '41-$state');
-      expect(find.text(w('الغي الطلب'), skipOffstage: false), state == 'held' ? findsOneWidget : findsNothing);
-      await tester.choose('خروج');
+      await tester.tap(find.text(w(erase)));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text(w(erase)).last); // In the dialog.
+      await tester.pumpAndSettle();
+      expect(line.sent.last.$1, 'me');
+      expect(find.text(w('ولي أمر')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }
     await tester.pump(const Duration(seconds: 20));

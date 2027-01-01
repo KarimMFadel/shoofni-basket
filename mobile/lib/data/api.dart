@@ -250,6 +250,7 @@ class SignUp {
         expiresAt = _maybe(j['expires_at']),
         messageSentAt = _maybe(j['message_sent_at']),
         nextMessageAt = _maybe(j['next_message_at']),
+        messageOnItsWay = j['message_on_its_way'] as bool? ?? false,
         canCorrect = j['can_correct'] as bool;
   final String state, guardianPhone;
   final String? shareLink;
@@ -257,7 +258,7 @@ class SignUp {
   /// What the guardian agreed to, while the account is open and has no card yet.
   final DateTime? birthDate;
   final DateTime? expiresAt, messageSentAt, nextMessageAt;
-  final bool canCorrect;
+  final bool messageOnItsWay, canCorrect;
 }
 
 class PlayerAccount {
@@ -267,8 +268,10 @@ class PlayerAccount {
         birthDate = j['birth_date'] == null ? null : DateTime.parse(j['birth_date'] as String),
         state = j['state'] as String,
         agreedUntil = _time(j['agreed_until']),
+        agreed = (j['agreed'] as Json)[j['agreed_in'] == 'en' ? 'body_en' : 'body'] as String,
         playerId = j['player_id'] as String?;
   final String id, firstName, state;
+  final String agreed; // The words the guardian said yes to, as they read them.
   final DateTime? birthDate; // On the card, once there is one.
   final DateTime agreedUntil;
   final String? playerId;

@@ -164,6 +164,9 @@ Map<String, String> get _errors => {
   'guardian_must_start': t('في السن ده ولي الأمر هو اللي بيعمل الحساب ويضيف اللاعب.', 'At this age the guardian opens the account and adds the player.'),
   'request_over': t('وقت الطلب خلص من غير رد. اتكلم مع ولي أمرك، وتقدر تبدأ من جديد.', 'The request ran out without an answer. Talk to your guardian, and you can start again.'),
   'same_phone': t('رقم ولي الأمر لازم يكون غير رقمك.', "The guardian's number must be different from yours."),
+  'same_guardian_phone': t('ده نفس الرقم المكتوب.', 'This is the number that is there already.'),
+  'bad_name': t('اكتب الاسم حروف بس.', 'Write the name with letters only.'),
+  'approval_held': t('المراجع بيبص على موافقتك الأول. تقدر تضيف لاعب بعد ما يخلّص.', 'The reviewer looks at your approval first. You can add a player after that.'),
   'phone_taken': t('الرقم ده ليه حساب. ارجع وسجّل دخولك بيه.', 'This number already has an account. Go back and sign in with it.'),
   'signup_refused': t('مش هينفع تفتح حساب بالرقم ده دلوقتي.', "An account can't be opened with this number now."),
   'not_waiting': t('الحساب ده ما بقاش مستني رد. اسحب الصفحة لتحت عشان تتحدّث.', 'This account is no longer waiting. Pull the page down to refresh it.'),
@@ -250,9 +253,12 @@ int ageOn(DateTime birth, DateTime day) {
 }
 
 /// 01012345678 becomes +201012345678. Returns null when it can't be a phone.
+/// A player's first name goes into a message, so the server takes no links or numbers in it.
+bool isName(String typed) => RegExp(r"^[\p{L}\p{M} '’-]*\p{L}[\p{L}\p{M} '’-]*$", unicode: true).hasMatch(typed.trim());
+
 String? phoneToWire(String typed) {
   var p = latinDigits(typed).replaceAll(RegExp(r'[\s()-]'), '');
   if (p.startsWith('00')) p = '+${p.substring(2)}';
   if (RegExp(r'^01[0-9]{9}$').hasMatch(p)) p = '+2$p';
-  return RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(p) ? p : null;
+  return RegExp(r'^\+201[0-9]{9}$').hasMatch(p) ? p : null; // The trial is in Egypt only.
 }

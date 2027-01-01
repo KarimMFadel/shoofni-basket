@@ -23,7 +23,13 @@ void main() {
     player.token = key;
     expect(me.playerAccount, 'waiting');
     final wait = await player.correctGuardianPhone(guardianPhone);
-    expect((wait.state, wait.canCorrect, wait.messageSentAt != null, wait.expiresAt != null), ('waiting', false, true, true));
+    expect((wait.state, wait.canCorrect, wait.messageOnItsWay || wait.messageSentAt != null, wait.expiresAt != null), ('waiting', false, true, true));
+    var left = wait;
+    for (var i = 0; i < 40 && left.messageSentAt == null; i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      left = await player.mySignUp();
+    }
+    expect((left.messageSentAt != null, left.messageOnItsWay), (true, false));
     await expectLater(player.askGuardianAgain(), refuses('too_soon'));
     await expectLater(player.correctGuardianPhone('+20190004$n'), refuses('already_corrected'));
     await expectLater(player.players(), refuses('guardian_approval_needed'));
