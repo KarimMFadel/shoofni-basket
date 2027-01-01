@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useLoaderData, useNavigate, useParams, useRevalidator, useSearchParams } from 'react-router';
+import { Link, Navigate, useLoaderData, useNavigate, useParams, useRevalidator, useSearchParams } from 'react-router';
 import {
   api,
   ApiError,
@@ -30,7 +30,8 @@ import { CourtPick, Face } from '../ui/art';
 import { Icon, type IconName } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { accountNote, AccountTag } from './player-account';
-import { Act, Box, CardFacts, Check, Empty, Field, Form, Go, Note, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
+import { SocialFields, SocialLinks, socialDraft, socialToSend, socialWrong } from '../ui/social';
+import { Act, Box, CardFacts, Many, Check, Empty, Field, Form, Go, Note, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import { Clubs, clubDrafts, clubsToSend, clubsWrong } from '../ui/clubs';
 import { PhotoBox } from './photo-box';
@@ -471,6 +472,21 @@ export function PlayerPage() {
         }
       >
         <CardFacts of={p} />
+        {!!p.social?.length && (
+          <div className="stack tight">
+            <h3>{t('سوشيال ميديا', 'Social media')}</h3>
+            <SocialLinks of={p.social} remove={(site) => api.deleteSocial(p.id, site).then(() => revalidate())} />
+            {p.status === 'published' && !p.social_shown && (
+              <p className="quiet">
+                {t(
+                  'مش ظاهرة للناس لسه، لأن الموافقة القديمة ما كانش فيها السوشيال ميديا.',
+                  'Others do not see them yet, because the earlier consent did not cover social media.',
+                )}{' '}
+                {!mine && !grown && <Link to={`${here}/consent/${show}`}>{t('اقرا الموافقة الجديدة', 'Read the new consent')}</Link>}
+              </p>
+            )}
+          </div>
+        )}
         {p.no_marketing && (
           <p className="quiet">{t('متسجّل عندنا إن الكارت ده ما يستخدمش في التسويق.', 'We have noted that this card is not to be used in marketing.')}</p>
         )}
@@ -620,7 +636,8 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     birth_date: own ? '' : (old?.birth_date ?? ''), // A player's is never part of what they write.
     category: old?.category,
     position: old?.position,
-    second_position: old?.second_position,
+    other_positions: old?.other_positions ?? [],
+    social: socialDraft(old?.social),
     height: old?.height_cm ? String(old.height_cm) : '',
     weight: old?.weight_kg ? String(old.weight_kg) : '',
     heightUnknown: !!old && old.height_cm === null,
@@ -671,6 +688,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     weight: !!f.weight && !(Number.isInteger(heavy) && heavy >= 2 && heavy <= 250) && t('اكتب الوزن بالكيلو، من ٢ لـ ٢٥٠', 'Write the weight in kg, from 2 to 250'),
     experience: !f.experience.trim() && t('اكتب لعب فين، ولو أول مرة اكتب كده', "Write where they played, or that it's their first time"),
     clubs: clubsWrong(f.clubs),
+    social: socialWrong(f.social),
     registration: !f.registration && t('اختار حالة القيد', 'Choose the registration'),
     governorate: !f.governorate && t('اختار المحافظة', 'Choose the governorate'),
   };
@@ -685,7 +703,8 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
       birth_date: f.birth_date,
       category: f.category!,
       position: f.position!,
-      second_position: f.second_position === f.position ? undefined : f.second_position,
+      other_positions: f.other_positions.filter((p) => p !== f.position),
+      social: socialToSend(f.social),
       height_cm,
       // Measuring again starts today; an unchanged height keeps its old date.
       height_measured_on: height_cm === null ? undefined : (height_cm === old?.height_cm && old.height_measured_on) || wireDate(new Date()),
@@ -803,7 +822,14 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
               </Box>
               <Box title={t('المركز', 'Position')}>
                 <CourtPick label={t('المركز الأساسي', 'Main position')} error={shown.position} {...at('position')} />
-                <Pick label={t('مركز تاني', 'Second position')} optional options={others as Partial<typeof positions>} {...at('second_position')} />
+                {f.position && (
+                  <Many
+                    label={t('بيلعب كمان في (اختياري)', 'Also plays (optional)')}
+                    options={others as typeof positions}
+                    value={f.other_positions.filter((p) => p !== f.position)}
+                    onChange={at('other_positions').onChange}
+                  />
+                )}
               </Box>
               <Box title={t('الجسم', 'Body')}>
                 {!f.heightUnknown && (
@@ -825,8 +851,8 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
               <Box title={t('اللعب', 'Playing')}>
                 <p className="quiet">
                   {t(
-                    'ما تكتبش رقم تليفون أو عنوان أو اسم مدرسة أو حساب سوشيال. ناس كتير هتقرا الكلام ده.',
-                    "Don't write a phone number, an address, a school or a social account. Many people will read this.",
+                    'ما تكتبش رقم تليفون أو عنوان أو اسم مدرسة. ناس كتير هتقرا الكلام ده.',
+                    "Don't write a phone number, an address or a school. Many people will read this.",
                   )}
                 </p>
                 <Field
@@ -862,26 +888,13 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
                 />
               </Box>
               <Clubs {...at('clubs')} tried={tried} child={!adult} />
+              <SocialFields {...at('social')} tried={tried} />
             </div>
             <div className="side">
               <Box title={t('المكان والمواعيد', 'Place and days')}>
                 <Select label={t('المحافظة', 'Governorate')} options={governorates} error={shown.governorate} {...at('governorate')} />
                 <Field label={t(g('يقدر يسافر لحد فين', 'تقدر تسافر لحد فين'), 'How far they can travel')} maxLength={200} {...at('travel')} />
-                <fieldset className="pick">
-                  <legend>{t('الأيام المناسبة للتمرينة', 'Days that suit a tryout')}</legend>
-                  <div className="wrap">
-                    {(Object.keys(days) as (keyof typeof days)[]).map((d) => (
-                      <label key={d} className="choice">
-                        <input
-                          type="checkbox"
-                          checked={f.training_days.includes(d)}
-                          onChange={() => at('training_days').onChange(f.training_days.includes(d) ? f.training_days.filter((x) => x !== d) : [...f.training_days, d])}
-                        />
-                        <span>{days[d]}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                <Many label={t('الأيام المناسبة للتمرينة', 'Days that suit a tryout')} options={days} {...at('training_days')} />
               </Box>
               <div className="dock">
                 <Submit busy={busy}>{t('احفظ الكارت', 'Save card')}</Submit>

@@ -139,6 +139,7 @@ export type Block = Schemas['Block'];
 /** What everyone with an open account may read of a player. */
 export type Card = Schemas['Card'];
 export type CardPage = Schemas['CardPage'];
+export type Social = Schemas['Social'];
 export type WholeCard = Schemas['WholeCard'];
 export type CardSearch = NonNullable<paths['/v1/cards']['get']['parameters']['query']>;
 
@@ -211,6 +212,7 @@ export const api = {
   deletePlayer: (id: string) => call('delete', '/v1/players/{id}', { path: { id } }),
   submitPlayer: (id: string) => call('post', '/v1/players/{id}/submit', { path: { id } }),
   putPhoto: (id: string, photo: Blob) => call('put', '/v1/players/{id}/photo', { path: { id }, body: photo }),
+  deleteSocial: (id: string, site: Social['site']) => call('delete', '/v1/players/{id}/social/{site}', { path: { id, site } }),
   deletePhoto: (id: string) => call('delete', '/v1/players/{id}/photo', { path: { id } }),
   consentTexts: () => all(call('get', '/v1/consent-texts')),
   grantConsent: (id: string, kind: ConsentKind, version: number, language: Lang) =>

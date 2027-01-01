@@ -49,7 +49,6 @@
 :root {
   color-scheme: light dark; /* Follows the device, unless the person chose. */
   --font: 'IBM Plex Sans Arabic', system-ui, Tahoma, sans-serif; /* 400, 600 */
-  --font-brand: 'Bebas Neue', 'Lalezar', sans-serif; /* the name of the site, in both languages */
   --font-head: 'Lalezar', 'IBM Plex Sans Arabic', Tahoma, sans-serif; /* one weight: 400. Never fake bold. */
   --page: light-dark(#faf6f2, #080705);
   --band: light-dark(#f3ece5, #0c0a08); /* every second section */

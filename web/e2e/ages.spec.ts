@@ -51,6 +51,11 @@ async function makeCard(page: Page) {
     .getByRole('group', { name: 'المركز الأساسي' })
     .getByLabel(/ارتكاز$/)
     .check();
+  const also = page.getByRole('group', { name: 'بيلعب كمان في' });
+  await expect(also.getByLabel('ارتكاز')).toHaveCount(0); // The main one isn't offered again.
+  await also.getByLabel('جناح قوي').check();
+  await also.getByLabel('صانع ألعاب').check();
+  await page.getByLabel('إنستجرام').fill('https://example.org/karam');
   await page.getByLabel('الطول بالسنتي').fill('201');
   await page.getByLabel('الوزن بالكيلو').fill('٩٥');
   await page.getByLabel('لعب فين وفي أنهي مواسم').fill('دوري الجامعات');
@@ -77,6 +82,15 @@ test('an adult signs up alone, agrees for themselves and is published without a 
   await expect(adult.getByLabel('تاريخ الميلاد')).toHaveValue(born(24));
   await expect(adult.getByLabel('تاريخ الميلاد')).not.toBeEditable();
   await button(adult, 'احفظ الكارت').click();
+  // A link to somewhere else never gets on a card. One copied from the site's own app gives its name.
+  await expect(adult.getByText('اكتب اسم الحساب على إنستجرام بس')).toBeVisible();
+  await adult.getByLabel('إنستجرام').fill('https://www.instagram.com/karam.ball/?igsh=abc');
+  await adult.getByLabel('تيك توك').fill('@karam');
+  await button(adult, 'احفظ الكارت').click();
+  await expect(adult.getByText('جناح قوي، صانع ألعاب', { exact: true })).toBeVisible();
+  await expect(link(adult, 'إنستجرام')).toHaveAttribute('href', 'https://www.instagram.com/karam.ball');
+  await button(adult, 'شيل تيك توك').click();
+  await expect(link(adult, 'تيك توك')).toHaveCount(0);
   await link(adult, 'ابعت الكارت للمراجعة').click();
   await expect(adult.getByText('عن نفسك')).toBeVisible();
   await look(adult, '82-own-consent');
@@ -89,6 +103,7 @@ test('an adult signs up alone, agrees for themselves and is published without a 
   checking = await reviewerIn(browser);
   const card = checking.locator('section.box').filter({ has: button(checking, 'انشر الكارت: كارت كرم') });
   await expect(card.getByText('سجّل إنه ١٨ سنة أو أكتر')).toBeVisible();
+  await expect(card.getByRole('link', { name: 'إنستجرام' })).toBeVisible();
   await expect(card.getByText('ولي الأمر', { exact: true })).toHaveCount(0);
   await look(checking, '84-review-adult');
   await card.getByRole('button', { name: /انشر الكارت/ }).click();
@@ -106,6 +121,7 @@ test('a coach invites an adult without a handover, and they answer themselves', 
   await coaching.goto(`/needs/${need.id}/players/${card!.id}`);
   await expect(coaching.getByText('ولي الأمر')).toHaveCount(0);
   await look(coaching, '85-adult-candidate');
+  await expect(coaching.getByText('جناح قوي، صانع ألعاب').first()).toBeVisible();
   await coaching.goto(`/needs/${need.id}/players/${card!.id}/invite`);
   await expect(coaching.getByLabel('مين يستلم من الأهل')).toHaveCount(0);
   const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);

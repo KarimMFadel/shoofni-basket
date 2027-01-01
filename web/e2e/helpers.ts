@@ -114,18 +114,22 @@ const sizes = {
 export async function look(page: Page, name: string) {
   await expect(page.locator('.loading')).toHaveCount(0);
   const before = page.viewportSize()!,
-    mode = await page.evaluate(() => document.documentElement.dataset.mode);
-  const turn = (to?: string) =>
-    page.evaluate((to) => {
+    mode = await page.evaluate(() => document.documentElement.dataset.mode),
+    night = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  // The pictures with a dark and a light one follow the device. The rest follows what is set here.
+  const turn = async (to?: 'dark' | 'light') => {
+    await page.emulateMedia({ colorScheme: to ?? (night ? 'dark' : 'light') });
+    await page.evaluate((to) => {
       if (to) document.documentElement.dataset.mode = to;
       else delete document.documentElement.dataset.mode;
     }, to);
+  };
   for (const [size, viewport] of Object.entries(sizes)) {
     await page.setViewportSize(viewport);
     const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(wider, `${name} scrolls sideways, ${size}`).toBeLessThanOrEqual(0);
     if (size === 'small' || size === 'large') continue;
-    for (const to of ['dark', 'light']) {
+    for (const to of ['dark', 'light'] as const) {
       await turn(to);
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect(
@@ -135,7 +139,8 @@ export async function look(page: Page, name: string) {
       if (shots) await page.screenshot({ path: `${shots}/${name}-${size}-${to}.png`, fullPage: true });
     }
   }
-  await turn(mode);
+  await turn(mode as 'dark' | 'light' | undefined);
+  await page.emulateMedia({ colorScheme: night ? 'dark' : 'light' });
   await page.setViewportSize(before);
 }
 

@@ -1,6 +1,7 @@
+import { termsVersion } from '../operator';
 import { useState } from 'react';
 import { Navigate, useLoaderData, useNavigate, useRevalidator, useSearchParams } from 'react-router';
-import { api, type Player, type PlayerAccount } from '../api';
+import { api, ApiError, type Player, type PlayerAccount } from '../api';
 import { lang, t } from '../lang';
 import { leave } from '../leave';
 import { sure } from '../ui/ask';
@@ -12,14 +13,14 @@ import { Narrow } from './signup';
 
 /** New terms, for whoever has an account already. Saying no stays possible: everything that leads out is on this page. */
 export function AcceptTerms() {
-  const { me, meta } = useSession(),
+  const { me } = useSession(),
     { players, accounts } = useLoaderData<{ players: Player[]; accounts: PlayerAccount[] }>(),
     { revalidate } = useRevalidator(),
     navigate = useNavigate(),
     [query] = useSearchParams();
   const [ticked, setTicked] = useState<number>(),
     [tried, setTried] = useState(false),
-    agreed = ticked === meta.terms_version;
+    agreed = ticked === termsVersion;
   const next = query.get('next') ?? '/',
     to = /^\/(?![/\\])/.test(next) ? next : '/';
   if (!me!.terms_needed) return <Navigate to={to} replace />;
@@ -54,9 +55,10 @@ export function AcceptTerms() {
             setTried(true);
             if (!agreed) return showFirstProblem();
             try {
-              await api.acceptTerms(meta.terms_version, lang);
+              await api.acceptTerms(termsVersion, lang);
             } catch (error) {
-              await revalidate(); // There may be newer terms.
+              // This page holds the older terms.
+              if (error instanceof ApiError && error.code === 'terms_changed') return location.reload();
               throw error;
             }
             await revalidate();
@@ -68,7 +70,7 @@ export function AcceptTerms() {
               <TermsLine others={!!me!.mandates?.length || me!.is_reviewer} />
               <Check
                 checked={agreed}
-                onChange={(on) => setTicked(on ? meta.terms_version : undefined)}
+                onChange={(on) => setTicked(on ? termsVersion : undefined)}
                 error={tried && !agreed && t('علّم إنك قريت وموافق الأول', 'Tick that you have read this and agree first')}
               >
                 {t('قريت شروط الاستخدام وموافق عليها', 'I have read the terms of use and accept them')}

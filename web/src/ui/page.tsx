@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useRouteError, useRouteLoaderData } from 'react-router';
 import { api, type Me, type Meta } from '../api';
-import { chooseBeforeSignIn, t } from '../lang';
+import { chooseBeforeSignIn, lang, t } from '../lang';
 import { mayLeave } from './ask';
 import { dark, setMode } from '../mode';
-import { siteName, wordmark } from '../name';
+import arDark from '../logo/ar-on-dark.svg';
+import arLight from '../logo/ar-on-light.svg';
+import enDark from '../logo/en-on-dark.svg';
+import enLight from '../logo/en-on-light.svg';
+import markDark from '../logo/mark-on-dark.svg';
+import markLight from '../logo/mark-on-light.svg';
+import { siteName } from '../name';
 import { errorText } from '../words';
 import { Icon, type IconName } from './icon';
 import { Empty } from './parts';
+
+const logos = { ar: { dark: arDark, light: arLight }, en: { dark: enDark, light: enLight } },
+  marks = { dark: markDark, light: markLight };
 
 export interface Session {
   meta: Meta;
@@ -214,16 +223,16 @@ export function Page({ title, gold, short, lead, back, end, strip, own, bottom, 
   );
 }
 
-export const Brand = () => (
-  <Link to="/" className="brand" aria-label={siteName}>
-    <i>
-      <Icon name="ball" />
-    </i>
-    <bdi aria-hidden="true">
-      {wordmark[0]} <em>{wordmark[1]}</em>
-    </bdi>
-  </Link>
-);
+/** The ball inside the name. Where there is no room for about 120 px of it, the ball alone. */
+export function Brand() {
+  const look = dark.use() ? 'dark' : 'light';
+  return (
+    <Link to="/" className="brand" aria-label={siteName}>
+      <img className="name" src={logos[lang][look]} alt="" />
+      <img className="ball" src={marks[look]} alt="" loading="lazy" />
+    </Link>
+  );
+}
 
 /** Dark or light in one press. "حسابي" can also follow the phone's setting. */
 export function Look() {

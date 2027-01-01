@@ -1,3 +1,4 @@
+import { termsVersion } from '../operator';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLoaderData, useRevalidator } from 'react-router';
 import { api, ApiError, type ConsentText, type MySignUp } from '../api';
@@ -94,7 +95,7 @@ export function SignUp() {
     age = f.birth_date ? ageOn(f.birth_date) : -1,
     /** The page never says which age this turns on: a child would only write another date. */
     asks = age < adult_age,
-    agreed = !!text && f.agreed === text.version && f.terms === meta.terms_version && f.lang === lang;
+    agreed = !!text && f.agreed === text.version && f.terms === termsVersion && f.lang === lang;
   const phone = phoneToWire(f.phone),
     guardian = phoneToWire(f.guardian);
   const wrong = {
@@ -141,6 +142,8 @@ export function SignUp() {
       const mine = error instanceof ApiError && error.code === 'wrong_code' && (await api.me().catch(() => null));
       if (!mine) {
         if (error instanceof ApiError && ['consent_text_changed', 'terms_changed'].includes(error.code)) {
+          // This page holds the older terms. What was written is kept, and the tick is not.
+          if (error.code === 'terms_changed') return location.reload();
           say(errorText(error));
           setF((now) => ({ ...now, agreed: 0, sentTo: undefined, request: '', devCode: undefined }));
           return revalidate(); // Brings the new text.
@@ -235,7 +238,7 @@ export function SignUp() {
                     <TermsLine />
                     <Check
                       checked={agreed}
-                      onChange={(on) => setF((now) => ({ ...now, agreed: on ? text.version : 0, terms: meta.terms_version, lang, at: Date.now() }))}
+                      onChange={(on) => setF((now) => ({ ...now, agreed: on ? text.version : 0, terms: termsVersion, lang, at: Date.now() }))}
                       error={shown.agreed}
                     >
                       {t('قريت الموافقة وشروط الاستخدام وموافق عليهم', 'I have read the text above and the terms of use, and agree to both')}
@@ -454,10 +457,9 @@ export function Waiting() {
 function OwnYes({ text, again }: { text?: ConsentText; again: boolean }) {
   const { revalidate } = useRevalidator();
   const [ticked, setTicked] = useState<string>(),
-    [tried, setTried] = useState(false),
-    { terms_version } = useSession().meta;
+    [tried, setTried] = useState(false);
   if (!text) return null;
-  const both = `${text.version} ${terms_version}`,
+  const both = `${text.version} ${termsVersion}`,
     agreed = ticked === both;
   return (
     <>
@@ -478,7 +480,7 @@ function OwnYes({ text, again }: { text?: ConsentText; again: boolean }) {
             setTried(true);
             if (!agreed) return showFirstProblem();
             try {
-              await api.agreeMyself(text.version, terms_version, lang);
+              await api.agreeMyself(text.version, termsVersion, lang);
             } finally {
               await revalidate(); // The text may have changed, or an earlier try went through.
             }

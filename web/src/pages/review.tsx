@@ -23,6 +23,7 @@ import { t } from '../lang';
 import { askText, say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
+import { SocialLinks } from '../ui/social';
 import { Act, Box, CardFacts, Empty, Facts, Field, Form, Go, Line, Note, Phone, Pick, PlayerLine, Select, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import {
@@ -309,6 +310,7 @@ export function Queue() {
           <CardFacts
             of={p}
             more={[
+              [t('سوشيال ميديا', 'Social media'), !!p.social?.length && <SocialLinks of={p.social} />],
               [t('تاريخ الميلاد', 'Date of birth'), wireDay(p.birth_date)],
               [
                 t('موافق على', 'Agreed to'),

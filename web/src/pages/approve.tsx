@@ -1,5 +1,6 @@
+import { termsVersion } from '../operator';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useRevalidator } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { api, ApiError, Offline, type GuardianQuestion, type Relation } from '../api';
 import { answerLasts, eraseDraft, keepDraft, readDraft } from '../drafts';
 import { shortDate, years } from '../format';
@@ -145,9 +146,7 @@ const accountsNow = async () => {
 };
 
 function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion; again: () => Promise<void>; done: (how: Done) => void }) {
-  const shared = usePlayersPhone(),
-    { terms_version } = useSession().meta,
-    { revalidate } = useRevalidator();
+  const shared = usePlayersPhone();
   const nothing = {
     link: token.slice(0, 8), // Another link starts from the beginning.
     name: '',
@@ -166,7 +165,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
     const kept = readDraft('approve', start);
     if (!kept || Date.now() - kept.at > answerLasts) return start;
     // A new text, or the same one in another language, needs a new yes. A name can stay.
-    return kept.version === q.text.version && kept.terms === terms_version && kept.lang === lang ? kept : { ...kept, agreed: false, request: '', devCode: undefined };
+    return kept.version === q.text.version && kept.terms === termsVersion && kept.lang === lang ? kept : { ...kept, agreed: false, request: '', devCode: undefined };
   });
   useEffect(() => keepDraft('approve', start, f), [f, start]);
   const [code, setCode] = useState(''),
@@ -175,7 +174,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
     agreed = useRef<'here' | 'elsewhere'>(undefined);
   const at = <K extends 'name' | 'relation' | 'agreed'>(key: K) => ({
     value: f[key],
-    onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, version: q.text.version, terms: terms_version, lang, at: Date.now() })),
+    onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, version: q.text.version, terms: termsVersion, lang, at: Date.now() })),
   });
   const wrong = {
     name: !f.name.trim() && t('اكتب اسمك', 'Write your name'),
@@ -231,9 +230,10 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
       }
       if (error instanceof ApiError) {
         if (['consent_text_changed', 'terms_changed'].includes(error.code)) {
+          // This page holds the older terms. What was written is kept, and the tick is not.
+          if (error.code === 'terms_changed') return location.reload();
           say(errorText(error));
           setF((now) => ({ ...now, agreed: false, request: '', devCode: undefined }));
-          await revalidate();
           return again();
         }
       }

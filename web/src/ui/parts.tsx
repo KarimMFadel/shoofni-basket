@@ -144,15 +144,16 @@ export function Facts({ of }: { of: [name: string, value: ReactNode][] }) {
 /** Phone numbers read from left to right inside Arabic text. */
 export const Phone = ({ children }: { children: string }) => <bdi dir="ltr">{children}</bdi>;
 
-type LineOf = Pick<Player, 'first_name' | 'position'> & { second_position?: Player['second_position'] };
+type LineOf = Pick<Player, 'first_name' | 'position' | 'other_positions'>;
+/** "Wing, guard", in the player's own order. */
+export const positionNames = (all?: readonly (keyof typeof positions)[] | null) => all?.map((p) => positions[p]).join(t('، ', ', '));
 
 /** A player in one glance: name, position, and a few facts. */
 export function PlayerLine({ of, facts, children }: { of: LineOf; facts: string[]; children?: ReactNode }) {
-  const second = of.second_position && t(`أو ${positions[of.second_position]}`, `or ${positions[of.second_position]?.toLowerCase()}`);
   return (
     <div className="stack tight">
       <h2>{of.first_name}</h2>
-      <p className="quiet">{[[positions[of.position], second].filter(Boolean).join(' '), ...facts].join(t('، ', ', '))}</p>
+      <p className="quiet">{[positionNames([of.position, ...(of.other_positions ?? [])]), ...facts].join(t('، ', ', '))}</p>
       {children && <div className="wrap">{children}</div>}
     </div>
   );
@@ -161,7 +162,7 @@ export function PlayerLine({ of, facts, children }: { of: LineOf; facts: string[
 type CardOf = Pick<
   Player,
   | 'category'
-  | 'second_position'
+  | 'other_positions'
   | 'height_cm'
   | 'height_measured_on'
   | 'weight_kg'
@@ -204,7 +205,7 @@ export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, Re
       </p>
       <Facts
         of={[
-          [t('مركز تاني', 'Second position'), c.second_position && positions[c.second_position]],
+          [t('مراكز تانية', 'Other positions'), positionNames(c.other_positions)],
           [
             t('الطول', 'Height'),
             height(c.height_cm) +
@@ -338,6 +339,31 @@ export function Pick<K extends string>({ label, options, value, onChange, error,
     </fieldset>
   );
 }
+
+/** Any number of answers, in the order they were chosen. */
+export const Many = <K extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: Record<K, string>;
+  value: K[];
+  onChange: (value: K[]) => void;
+}) => (
+  <fieldset className="pick">
+    <legend>{label}</legend>
+    <div className="wrap">
+      {(Object.keys(options) as K[]).map((k) => (
+        <label key={k} className="choice">
+          <input type="checkbox" checked={value.includes(k)} onChange={() => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k])} />
+          <span>{options[k]}</span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+);
 
 export function Check({ checked, onChange, error, children }: { checked: boolean; onChange: (on: boolean) => void; error?: string | false; children: ReactNode }) {
   const id = useId();
