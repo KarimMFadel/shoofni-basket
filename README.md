@@ -105,7 +105,8 @@ With `SHOTS=folder` it also saves pictures of the screens.
 - The family learns who ended an invitation, never the coach's or the officer's free text.
 - Withdrawing the consent hides the card, cancels invitations and erases the videos. A block, a
   suspension and a consent that ran out also take the player off the club's side of an invitation.
-- A player of 6 to 17 signs up, and the account waits for the guardian, who gets a link in two
+- Any age can sign up; only a birth date in the future or over 100 years ago is refused.
+  Under 18 the account waits for the guardian, who gets a link in two
   ways: a message from us, and one the player shares. The link reads a first name and an age, and
   declines. Approving always needs a code sent to the guardian's own phone.
 - From 18 on, by the date in Egypt, a player signs up without a guardian and agrees to texts of their own:
@@ -184,8 +185,6 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `REPLY_HOURS` | 72 | How long a coach has to answer. The reminder comes when a third of it is left |
 | `CODES_PER_ADDRESS` | 60 | Login codes in 15 minutes from one network address |
 | `SIGNUPS_PER_ADDRESS` | 20 | Codes to sign up, or to approve, in 15 minutes from one network address |
-| `SIGNUP_MIN_AGE` | 6 | The youngest who can sign up. A proposal |
-| `SIGNUP_MAX_AGE` | 60 | Only against typing mistakes. A proposal |
 | `GUARDIAN_WAIT_DAYS` | 7 | How long a guardian has to answer. A proposal |
 | `KEEP_DECLINED_DAYS` | 90 | No messages to a phone that said no. A proposal |
 | `PLAYERS_PER_GUARDIAN` | 4 | With more under one phone, a reviewer looks first. A proposal |

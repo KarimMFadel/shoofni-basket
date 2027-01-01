@@ -324,6 +324,17 @@ func parseDate(s string) (time.Time, error) {
 	return t, nil
 }
 
+// oldest is no limit of ours on who may sign up: an older birth date is a typing mistake.
+const oldest = 100
+
+func parseBirthDate(s string) (time.Time, error) {
+	t, err := parseDate(s)
+	if err == nil && (ageToday(t) < 0 || t.Before(time.Now().In(egypt).AddDate(-oldest, 0, -1))) {
+		err = invalid("check_birth_date", "check the birth date")
+	}
+	return t, err
+}
+
 func parseOptionalDate(s *string) (*time.Time, error) {
 	if s == nil {
 		return nil, nil

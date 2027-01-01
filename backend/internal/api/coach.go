@@ -10,16 +10,13 @@ import (
 	"scouting/internal/db"
 )
 
-// maxNeedAge is the highest age a need can ask for. It is in the two tags below as well.
-const maxNeedAge = 60
-
 type NeedInput struct {
 	ClubID      uuid.UUID `json:"club_id"`
 	Category    string    `json:"category" enum:"boys,girls"`
 	Position    string    `json:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
-	MinAge      int32     `json:"min_age" minimum:"6" maximum:"60"`
-	MaxAge      int32     `json:"max_age" minimum:"6" maximum:"60"`
-	MinHeightCm *int32    `json:"min_height_cm,omitempty" minimum:"100" maximum:"240" doc:"Players whose height isn't known are still shown"`
+	MinAge      int32     `json:"min_age" minimum:"0" maximum:"100"`
+	MaxAge      int32     `json:"max_age" minimum:"0" maximum:"100"`
+	MinHeightCm *int32    `json:"min_height_cm,omitempty" minimum:"50" maximum:"240" doc:"Players whose height isn't known are still shown"`
 	Note        string    `json:"note,omitempty" maxLength:"500"`
 }
 

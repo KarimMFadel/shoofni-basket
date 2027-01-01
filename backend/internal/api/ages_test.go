@@ -586,12 +586,12 @@ func TestAgesInMeta(t *testing.T) {
 	if err := json.Unmarshal([]byte(device{w: w}.do("GET", "/meta", nil, 200, nil)), &meta); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]float64{"min_signup_age": 6, "max_signup_age": 60, "adult_age": 18, "min_need_age": 6, "max_need_age": 60} {
+	for name, want := range map[string]float64{"min_signup_age": 0, "max_signup_age": 100, "adult_age": 18, "min_need_age": 0, "max_need_age": 100} {
 		if meta[name] != want {
 			t.Errorf("%s is %v", name, meta[name])
 		}
 	}
 	coach := w.signIn(seed.Coach)
-	coach.need("center", obj{"min_age": 6, "max_age": 60})
-	coach.refused("POST", "/needs", obj{"club_id": coach.me().Mandates[0].ClubID, "category": "boys", "position": "center", "min_age": 6, "max_age": 61}, 422, "invalid_request")
+	coach.need("center", obj{"min_age": 0, "max_age": 100})
+	coach.refused("POST", "/needs", obj{"club_id": coach.me().Mandates[0].ClubID, "category": "boys", "position": "center", "min_age": 6, "max_age": 101}, 422, "invalid_request")
 }

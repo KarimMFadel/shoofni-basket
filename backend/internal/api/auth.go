@@ -25,11 +25,11 @@ type Meta struct {
 	MaxClips         int    `json:"max_clips"`
 	MaxPlayerSeconds int    `json:"max_player_seconds" doc:"All clips of one player together"`
 	MaxUploadBytes   int64  `json:"max_upload_bytes"`
-	MinSignUpAge     int    `json:"min_signup_age" doc:"By the date in Egypt"`
-	MaxSignUpAge     int    `json:"max_signup_age"`
+	MinSignUpAge     int    `json:"min_signup_age" doc:"Always 0: any age can sign up. Kept for older apps"`
+	MaxSignUpAge     int    `json:"max_signup_age" doc:"Always 100: a birth date of longer ago is a typing mistake"`
 	AdultAge         int    `json:"adult_age" doc:"From this age on a player signs up without a guardian"`
-	MinNeedAge       int    `json:"min_need_age" doc:"The lowest min_age of a need"`
-	MaxNeedAge       int    `json:"max_need_age"`
+	MinNeedAge       int    `json:"min_need_age" doc:"Always 0, as min_signup_age"`
+	MaxNeedAge       int    `json:"max_need_age" doc:"Always 100"`
 }
 
 type CodeRequest struct {
@@ -159,7 +159,7 @@ var (
 func (s *Server) authRoutes() {
 	handle(s, public, "account", "get-meta", "GET", "/meta", "Limits and versions the clients need",
 		func(context.Context, db.User, *Empty) (*Out[Meta], error) {
-			return out(Meta{s.cfg.MinAppVersion, s.cfg.MaxClips, s.cfg.MaxPlayerSeconds, s.cfg.MaxUploadBytes, s.cfg.Guardian.MinAge, s.cfg.Guardian.MaxAge, guardian.Adult, minCardAge, maxNeedAge}), nil
+			return out(Meta{s.cfg.MinAppVersion, s.cfg.MaxClips, s.cfg.MaxPlayerSeconds, s.cfg.MaxUploadBytes, 0, oldest, guardian.Adult, 0, oldest}), nil
 		})
 	handle(s, public, "account", "request-code", "POST", "/auth/code", "Send a login code", s.requestCode)
 	handle(s, public, "account", "login", "POST", "/auth/login", "Sign in with a code", s.login)

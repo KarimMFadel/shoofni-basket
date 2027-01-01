@@ -14,8 +14,6 @@ import (
 
 // Rules are settings: the numbers are proposals, not Karim's decisions.
 type Rules struct {
-	MinAge        int    // to sign up. From 18 on without a guardian
-	MaxAge        int    // only against typing mistakes
 	WaitDays      int    // how long the guardian has to answer
 	DeclinedDays  int    // no messages to a phone that declined
 	PlayersEach   int    // more players than this under one phone, and a reviewer looks

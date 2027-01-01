@@ -204,7 +204,7 @@ var (
 	errOwnCase      = fail(http.StatusForbidden, "own_case", "another reviewer has to decide about your own family")
 	errPhoneNeeded  = invalid("guardian_phone_needed", "under 18, a guardian has to approve: add their phone")
 	errReviewerOnly = fail(http.StatusForbidden, "reviewer_only", "only a reviewer can change the birth date of a player's own account")
-	errAge          = invalid("age_not_accepted", "this age is not accepted")
+	errAge          = invalid("age_not_accepted", "a guardian answers for players under 18; from 18 on they sign up themselves")
 )
 
 func (s *Server) signUpRoutes() {
@@ -270,16 +270,12 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 	if !ok {
 		return nil, invalid("bad_name", "a first name has letters only")
 	}
-	birth, err := parseDate(b.BirthDate)
+	birth, err := parseBirthDate(b.BirthDate)
 	if err != nil {
 		return nil, err
 	}
-	age := ageToday(birth)
-	adult := age >= guardian.Adult
-	switch {
-	case age < rules.MinAge || age > rules.MaxAge:
-		return nil, errAge
-	case !adult && b.Phone == b.GuardianPhone:
+	adult := ageToday(birth) >= guardian.Adult
+	if !adult && b.Phone == b.GuardianPhone {
 		return nil, errSamePhone
 	}
 	code, err := s.tryCode(ctx, "signup", b.Phone, b.Code, b.RequestID, nil)
@@ -897,11 +893,11 @@ func (s *Server) agreeAgain(ctx context.Context, me db.User, in *AgreeAgainReque
 }
 
 func (s *Server) setBirthDate(ctx context.Context, me db.User, in *BirthDateRequest) (*Empty, error) {
-	birth, err := parseDate(in.Body.BirthDate)
+	birth, err := parseBirthDate(in.Body.BirthDate)
 	if err != nil {
 		return nil, err
 	}
-	if age := ageToday(birth); age < s.cfg.Guardian.MinAge || age >= guardian.Adult {
+	if ageToday(birth) >= guardian.Adult {
 		return nil, errAge
 	}
 	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
@@ -976,11 +972,11 @@ func lockForReview(ctx context.Context, q *db.Queries, me db.User, id uuid.UUID)
 }
 
 func (s *Server) needsGuardian(ctx context.Context, me db.User, in *NeedsGuardianRequest) (*Empty, error) {
-	birth, err := parseDate(in.Body.BirthDate)
+	birth, err := parseBirthDate(in.Body.BirthDate)
 	if err != nil {
 		return nil, err
 	}
-	if age := ageToday(birth); age < s.cfg.Guardian.MinAge || age >= guardian.Adult {
+	if ageToday(birth) >= guardian.Adult {
 		return nil, errAge
 	}
 	return nil, s.tx(ctx, me, func(tx pgx.Tx, q *db.Queries) error {
@@ -996,12 +992,9 @@ func (s *Server) needsGuardian(ctx context.Context, me db.User, in *NeedsGuardia
 }
 
 func (s *Server) correctBirthDate(ctx context.Context, me db.User, in *CorrectBirthDateRequest) (*Empty, error) {
-	birth, err := parseDate(in.Body.BirthDate)
+	birth, err := parseBirthDate(in.Body.BirthDate)
 	if err != nil {
 		return nil, err
-	}
-	if age := ageToday(birth); age < s.cfg.Guardian.MinAge || age > s.cfg.Guardian.MaxAge {
-		return nil, errAge
 	}
 	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
 		a, err := lockForReview(ctx, q, me, in.ID)

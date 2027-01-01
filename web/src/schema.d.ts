@@ -2288,14 +2288,20 @@ export interface components {
             adult_age: number;
             /** Format: int64 */
             max_clips: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Always 100
+             */
             max_need_age: number;
             /**
              * Format: int64
              * @description All clips of one player together
              */
             max_player_seconds: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Always 100: a birth date of longer ago is a typing mistake
+             */
             max_signup_age: number;
             /** Format: int64 */
             max_upload_bytes: number;
@@ -2303,12 +2309,12 @@ export interface components {
             min_app_version: string;
             /**
              * Format: int64
-             * @description The lowest min_age of a need
+             * @description Always 0, as min_signup_age
              */
             min_need_age: number;
             /**
              * Format: int64
-             * @description By the date in Egypt
+             * @description Always 0: any age can sign up. Kept for older apps
              */
             min_signup_age: number;
         };

@@ -138,7 +138,7 @@ func (p *phones) texts(phone string) (list []string) {
 }
 
 var signUpRules = guardian.Rules{
-	MinAge: 6, MaxAge: 60, WaitDays: 7, DeclinedDays: 90, PlayersEach: 4, PerRequest: 3, PerPhone: 3, PerPlayer: 6, NotMyChildMax: 2,
+	WaitDays: 7, DeclinedDays: 90, PlayersEach: 4, PerRequest: 3, PerPhone: 3, PerPlayer: 6, NotMyChildMax: 2,
 	ResendAfter: time.Hour, HeldDays: 30, EndedDays: 90, LinkKey: []byte("a key for links"), PhoneKey: []byte("a key for phones"), Site: webOrigin,
 }
 

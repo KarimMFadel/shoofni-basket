@@ -23,9 +23,9 @@ type PlayerCard struct {
 	Category          string      `json:"category" enum:"boys,girls"`
 	Position          string      `json:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
 	SecondPosition    *string     `json:"second_position,omitempty" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
-	HeightCm          *int32      `json:"height_cm" required:"true" nullable:"true" minimum:"100" maximum:"240" doc:"null means not known"`
+	HeightCm          *int32      `json:"height_cm" required:"true" nullable:"true" minimum:"50" maximum:"240" doc:"null means not known"`
 	HeightMeasuredOn  *string     `json:"height_measured_on,omitempty" format:"date"`
-	WeightKg          *int32      `json:"weight_kg,omitempty" minimum:"10" maximum:"250" doc:"As the player or the guardian says it"`
+	WeightKg          *int32      `json:"weight_kg,omitempty" minimum:"2" maximum:"250" doc:"As the player or the guardian says it"`
 	DominantHand      *string     `json:"dominant_hand,omitempty" enum:"right,left,both"`
 	Experience        string      `json:"experience" maxLength:"500" doc:"Where they played, and in which seasons"`
 	Clubs             []PlayedFor `json:"clubs,omitempty" maxItems:"10" doc:"As the player says it, not checked by us. Left out of a change, the list stays as it was; [] empties it"`
@@ -94,9 +94,6 @@ type NewPlayerRequest struct {
 // maxPlayers keeps one account from filling the reviewer's queue.
 const maxPlayers = 10
 
-// minCardAge is for a card that a guardian makes, and for what a coach may look for.
-const minCardAge = 6
-
 type ChangePlayerRequest struct {
 	ByID
 	Body PlayerInput
@@ -154,7 +151,7 @@ type playerDates struct {
 }
 
 func checkPlayer(in PlayerInput) (d playerDates, err error) {
-	if d.birth, err = parseDate(in.BirthDate); err != nil {
+	if d.birth, err = parseBirthDate(in.BirthDate); err != nil {
 		return d, err
 	}
 	year := int32(time.Now().In(egypt).Year())
@@ -165,14 +162,6 @@ func checkPlayer(in PlayerInput) (d playerDates, err error) {
 	}
 	d.measured, err = parseOptionalDate(in.HeightMeasuredOn)
 	return d, err
-}
-
-// underGuardian is for a birth date that a guardian gives.
-func underGuardian(birth time.Time, least int) error {
-	if age := ageToday(birth); age < least || age >= guardian.Adult {
-		return invalid("age_not_accepted", "a guardian adds players of 6 to 17 years; from 18 on they sign up themselves")
-	}
-	return nil
 }
 
 // isAdult says whether the card belongs to a player who answers for themselves.
@@ -221,8 +210,8 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			}
 			account = &me.ID
 		} else {
-			if err := underGuardian(d.birth, minCardAge); err != nil {
-				return err
+			if ageToday(d.birth) >= guardian.Adult {
+				return errAge
 			}
 			mine, err := q.PlayersUnderGuardian(ctx, me.ID)
 			if err != nil {
@@ -300,19 +289,15 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 		if err != nil {
 			return err
 		}
-		changed, least := !d.birth.Equal(before.BirthDate), minCardAge
+		changed := !d.birth.Equal(before.BirthDate)
 		switch {
 		case changed && isAdult(before):
 			return errReviewerOnly // otherwise a child could make themselves an adult, or an adult a child
 		case changed && before.GuardianID != me.ID:
 			return errGuardianOnly
-		case before.PlayerUserID != nil:
-			least = s.cfg.Guardian.MinAge
-		}
-		if changed || before.PlayerUserID == nil { // a card made by a guardian ends at 18
-			if err := underGuardian(d.birth, least); err != nil {
-				return err
-			}
+		// A card made by a guardian ends at 18.
+		case (changed || before.PlayerUserID == nil) && ageToday(d.birth) >= guardian.Adult:
+			return errAge
 		}
 		if before.GuardianID != me.ID && before.Status == "published" {
 			if err := q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: "player_changed_card", PlayerID: before.ID, ExceptID: me.ID}); err != nil {

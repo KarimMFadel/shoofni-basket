@@ -726,8 +726,8 @@ func TestSignUpRefusals(t *testing.T) {
 	w := newWorld(t)
 	d := device{w: w}
 	body := w.signUpBody(playerPhone(1), stranger1)
-	d.refused("POST", "/signup", with(body, "birth_date", bornToday(6).AddDate(0, 0, 1).Format(time.DateOnly)), 422, "age_not_accepted")
-	d.refused("POST", "/signup", with(body, "birth_date", bornToday(61).Format(time.DateOnly)), 422, "age_not_accepted")
+	d.refused("POST", "/signup", with(body, "birth_date", bornToday(0).AddDate(0, 0, 2).Format(time.DateOnly)), 422, "check_birth_date")
+	d.refused("POST", "/signup", with(body, "birth_date", bornToday(101).Format(time.DateOnly)), 422, "check_birth_date")
 	d.refused("POST", "/signup", with(body, "guardian_phone", playerPhone(1)), 422, "same_phone")
 	if n := w.count("SELECT count(*) FROM player_accounts WHERE guardian_id IS DISTINCT FROM id"); n != 0 {
 		t.Fatal("something was stored")
@@ -835,4 +835,24 @@ func (w *world) request(method, path string, body obj) *http.Request {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	return req
+}
+
+func TestAnyAgeSignsUp(t *testing.T) {
+	w := newWorld(t)
+	p := w.signUp(1, stranger1)
+	g := p.approve(nil)
+	small := with(ownCard(), "height_cm", 60)
+	small["weight_kg"] = 6
+	small["birth_date"] = bornToday(0).Format(time.DateOnly)
+	g.do("PUT", "/player-accounts/"+p.me().ID+"/birth-date", obj{"birth_date": small["birth_date"]}, 204, nil)
+	p.do("POST", "/players", small, 200, nil)
+
+	d := device{w: w}
+	body := w.signUpBody(playerPhone(2), stranger1)
+	for _, age := range []int{0, 5} {
+		d.do("POST", "/signup", with(w.signUpBody(playerPhone(10+age), stranger1), "birth_date", bornToday(age).Format(time.DateOnly)), 200, nil)
+	}
+	delete(body, "guardian_phone")
+	d.refused("POST", "/signup", with(body, "birth_date", bornToday(0).Format(time.DateOnly)), 422, "guardian_phone_needed")
+	w.signIn(seed.Coach).refused("POST", "/needs", obj{"min_age": 0, "max_age": 101}, 422, "invalid_request")
 }
