@@ -233,7 +233,7 @@ test('a photo is made smaller, waits for the reviewer and then shows, and clubs 
     pen.fillRect(0, 0, 3000, 2000);
     return c.toDataURL('image/png').split(',')[1]!;
   });
-  await link(adult, 'كارتي').first().click();
+  await adult.goto('/players'); // A whole new page, so that the one before it can't take the file.
   await expect(adult.getByRole('heading', { name: 'الصورة' })).toBeVisible();
   await expect(adult).toHaveURL(/players\/[\w-]+$/);
   const choose = adult.locator('input[type=file]');

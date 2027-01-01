@@ -829,6 +829,16 @@ export function PersonPage() {
                 ? t('كبير ومستني موافقتك عشان يشوف كروت اللاعيبة.', "An adult, waiting for your yes to see players' cards.")
                 : t('ممنوع يشوف كروت اللاعيبة.', "Shut out of players' cards.")}
           </p>
+          {p.shut_out_before && p.cards !== 'open' && (
+            <p>
+              <b>
+                {t(
+                  'كان فيه حساب قبل كده على نفس الرقم واتمسح، وكان ممنوع من الكروت أو أهل لاعب حظروه. عشان كده الحساب ده مقفول لحد ما مراجع يقرر.',
+                  'An earlier account on this number was erased after it was shut out of the cards or blocked by a family. So this one stays closed until a reviewer decides.',
+                )}
+              </b>
+            </p>
+          )}
           {p.mandates?.some((m) => m.kind === 'coach') && (
             <p>
               <b>
