@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { answer, coach2, comeBack, enrolCode, enter, fingerprint, forgetCodes, look, officer, reviewer, signIn } from './helpers';
 
-test.beforeAll(forgetCodes);
+test.beforeEach(forgetCodes);
 
 // A player signs up alone, and the guardian answers from a link. Egypt has no 019 numbers.
 test.describe.configure({ mode: 'serial' });
@@ -62,6 +62,7 @@ test('a player signs up and can only wait', async ({ browser }) => {
   const first = await signUp(player, 'سليم', '01900000101', '01900000199');
   await expect(player.getByText(/(بعتنا|بنبعت) له رسالة.*آخره ١٩٩/)).toBeVisible();
   await expect(player.getByText('٠١٩٠٠٠٠٠١٩٩')).toHaveCount(0); // Mostly hidden.
+  await expect(player.getByText('أي حد يفتحه هيشوف اسمك الأول وسنك')).toBeVisible();
   await look(player, '61-waiting');
   // Nothing else opens.
   for (const path of ['/players', '/invitations', '/account', '/']) {
@@ -238,11 +239,12 @@ test("a yes on the player's own phone waits for a call, and signs no guardian in
 
   await checking.goto('/review');
   await checking.getByRole('link', { name: /حسابات مستنية مكالمة/ }).click();
-  await expect(checking.getByText('الموافقة جت من نفس الجهاز')).toBeVisible();
+  // Other tests may have left approvals here too.
+  await expect(checking.locator('section.box').filter({ hasText: 'ياسين' }).getByText('الموافقة جت من نفس الجهاز')).toBeVisible();
   await look(checking, '72-approvals');
   await checking.getByRole('button', { name: 'افتح حساب ياسين', exact: true }).click();
   await answer(checking, 'أيوه، افتح الحساب');
-  await expect(checking.getByText('مفيش حاجة مستنية')).toBeVisible();
+  await expect(checking.getByRole('button', { name: 'افتح حساب ياسين', exact: true })).toHaveCount(0);
   await comeBack(same);
   await expect(same.getByRole('link', { name: 'اعمل كارتي' })).toBeVisible();
   await checking.goto('/people');

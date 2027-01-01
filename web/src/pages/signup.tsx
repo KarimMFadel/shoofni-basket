@@ -383,6 +383,12 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
                 )
               : t(`ابعت له اللينك بنفسك. رقمه عندنا آخره ${end}.`, `Send them the link yourself. The number you wrote ends in ${end}.`)}
         </p>
+        <p>
+          {t(
+            'اللينك ده لولي أمرك بس. أي حد يفتحه هيشوف اسمك الأول وسنك، ويقدر يرفض الطلب.',
+            'This link is for your guardian only. Anyone who opens it sees your first name and age, and can decline the request.',
+          )}
+        </p>
         <Act look="main wide" does={share}>
           <Icon name="msg" />
           {t('ابعت اللينك لولي أمرك', 'Send your guardian the link')}
@@ -391,9 +397,7 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
           {link}
         </p>
         <Act does={copy}>{t('انسخ اللينك', 'Copy the link')}</Act>
-        <p className="quiet">
-          {t('اللينك ده لولي أمرك. الموافقة محتاجة كود بيوصل على موبايله هو.', 'This link is for your guardian. Agreeing needs a code that goes to their own phone.')}
-        </p>
+        <p className="quiet">{t('الموافقة محتاجة كود بيوصل على موبايل ولي أمرك هو.', "Agreeing needs a code that goes to your guardian's own phone.")}</p>
       </Box>
       <Box title={t('ما وصلوش حاجة؟', 'Nothing arrived?')}>
         {s.message_sent_at && !s.next_message_at && (

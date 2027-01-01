@@ -10,6 +10,7 @@ psql -q "$main" -c "DROP DATABASE IF EXISTS $name WITH (FORCE)" -c "CREATE DATAB
 export APP_ENV=dev DATABASE_URL=${main%/*}/$name LISTEN=:$port WEB_DIR=$PWD/../web/dist
 export S3_BUCKET=videos-e2e-$port WEB_ORIGINS=http://localhost:$port
 export S3_ENDPOINT=${S3_ENDPOINT:-http://localhost:8333} S3_ACCESS_KEY=${S3_ACCESS_KEY:-dev} S3_SECRET_KEY=${S3_SECRET_KEY:-devsecret}
+export SIGNUPS_PER_ADDRESS=500 # All the tests come from one address.
 mkdir -p tmp
 go build -o tmp/e2e-$port ./cmd/scouting
 tmp/e2e-$port migrate
