@@ -1345,7 +1345,7 @@ components:
           readOnly: true
           type: string
         adult:
-          description: The player answers for themselves. Otherwise the guardian does
+          description: The player is 18 or older and answers for themselves. Otherwise the guardian does
           type: boolean
         answered_at:
           description: When the guardian or the adult player answered these details
@@ -1424,7 +1424,6 @@ components:
           type: string
       required:
         - player_age
-        - adult
         - coach_id
         - club_id
         - revision
@@ -1436,6 +1435,7 @@ components:
         - over
         - player_id
         - player_name
+        - adult
         - club_name
         - coach_name
         - starts_at
@@ -1445,6 +1445,9 @@ components:
     InvitationToRead:
       additionalProperties: false
       properties:
+        adult:
+          description: The player is 18 or older and answers for themselves. Otherwise the guardian does
+          type: boolean
         club_name:
           type: string
         coach_name:
@@ -1491,6 +1494,7 @@ components:
         - over
         - player_id
         - player_name
+        - adult
         - club_name
         - coach_name
         - starts_at
@@ -2558,8 +2562,12 @@ components:
     PhotoToReview:
       additionalProperties: false
       properties:
+        account_id:
+          description: The player's own account. Left out for a card that a guardian made
+          format: uuid
+          type: string
         adult:
-          description: Signed up as 18 or older. If the photo says otherwise, use needs-guardian
+          description: Signed up as 18 or older. If the photo says otherwise, use needs-guardian with account_id
           type: boolean
         age:
           format: int64
@@ -3992,8 +4000,12 @@ components:
     VideoToReview:
       additionalProperties: false
       properties:
+        account_id:
+          description: The player's own account. Left out for a card that a guardian made
+          format: uuid
+          type: string
         adult:
-          description: Signed up as 18 or older. If the clip says otherwise, use needs-guardian
+          description: Signed up as 18 or older. If the clip says otherwise, use needs-guardian with account_id
           type: boolean
         age:
           format: int64

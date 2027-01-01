@@ -6,6 +6,7 @@
 - Do not deploy, open accounts or spend without Karim's approval.
 - What Karim decided is in `docs/decisions/README.md`. Add a new decision there in the same change that
   follows it, and keep it apart from Youssef's opinions and from proposals Karim has not confirmed.
+- Keep `README.md` short: the idea, the logo and links. Details go in `docs/guide`: `run.md`, `rules.md`, `settings.md` and `not-built-yet.md`.
 - This repository is public. Keep phone numbers, emails, real people's details, private links and keys out of it.
 
 ## Backend

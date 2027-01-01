@@ -140,7 +140,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg api.Config, pool *pgxpool.
 	if ahead, err := db.Ahead(ctx, pool); err != nil {
 		return err
 	} else if ahead {
-		return errors.New("the database is newer than this program. Undo the newer migrations first, with the newer program's files; see the README")
+		return errors.New("the database is newer than this program. Undo the newer migrations first, with the newer program's files; see docs/guide/settings.md")
 	}
 	// Before touching the work folder: another server that is still running uses it.
 	port, err := net.Listen("tcp", env("LISTEN", ":8080"))

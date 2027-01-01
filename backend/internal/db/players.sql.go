@@ -1266,15 +1266,16 @@ func (q *Queries) VideoUsage(ctx context.Context, arg VideoUsageParams) (VideoUs
 }
 
 const videosInReview = `-- name: VideosInReview :many
-SELECT v.id, v.player_id, v.status, v.failure, v.upload_id, v.size_bytes, v.duration_ms, v.setting, v.recorded_on, v.jersey, v.moments, v.created_at, v.ffmpeg_failures, p.first_name, p.birth_date, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian FROM videos v JOIN players p ON p.id = v.player_id
+SELECT v.id, v.player_id, v.status, v.failure, v.upload_id, v.size_bytes, v.duration_ms, v.setting, v.recorded_on, v.jersey, v.moments, v.created_at, v.ffmpeg_failures, p.first_name, p.birth_date, p.player_user_id, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian FROM videos v JOIN players p ON p.id = v.player_id
 WHERE v.status = 'in_review' ORDER BY v.id LIMIT 100
 `
 
 type VideosInReviewRow struct {
-	Video       Video
-	FirstName   string
-	BirthDate   time.Time
-	OwnGuardian bool
+	Video        Video
+	FirstName    string
+	BirthDate    time.Time
+	PlayerUserID *uuid.UUID
+	OwnGuardian  bool
 }
 
 func (q *Queries) VideosInReview(ctx context.Context) ([]VideosInReviewRow, error) {
@@ -1302,6 +1303,7 @@ func (q *Queries) VideosInReview(ctx context.Context) ([]VideosInReviewRow, erro
 			&i.Video.FfmpegFailures,
 			&i.FirstName,
 			&i.BirthDate,
+			&i.PlayerUserID,
 			&i.OwnGuardian,
 		); err != nil {
 			return nil, err

@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLoaderData, useNavigate, useSearchParams } from 'react-router';
 import { api, type Card, type CardPage, type CardSearch, type Invitation, type Need, type WholeCard } from '../api';
 import { digits, height, minutes, weight, wireMonth, years } from '../format';
@@ -7,21 +8,29 @@ import { Court, Face } from '../ui/art';
 import { say } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { NotFound, Page, useSession } from '../ui/page';
-import { Box, Empty, Facts, Field, Go, Note, Pick, Select, Tag } from '../ui/parts';
+import { Act, Box, Empty, Facts, Field, Go, Note, Pick, Select, showFirstProblem, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
-import { by, categories, days, errorText, governorateName, governorates, hands, positions, registrationName, sites, skills } from '../words';
+import { by, categories, days, governorateName, governorates, hands, positions, registrationName, sites, skills } from '../words';
 import { DetailsForm } from './invitations';
 
 const texts = ['name', 'category', 'position', 'governorate', 'dominant_hand'] as const,
   numbers = ['min_age', 'max_age', 'min_height_cm'] as const;
 type Filters = Partial<Record<(typeof texts)[number] | (typeof numbers)[number], string>>;
 
-/** The filters live in the address, so going back from a card finds the same search. */
+const known: Partial<Record<keyof Filters, object>> = { category: categories, position: positions, governorate: governorates, dominant_hand: hands },
+  most = { min_age: 100, max_age: 100, min_height_cm: 240 };
+const isNumber = (value: string, top: number) => /^\d+$/.test(value) && Number(value) <= top;
+/** The filters live in the address, so going back from a card finds the same search. What an address says that the form can't is left out. */
 export function searchFrom(params: URLSearchParams): CardSearch {
   const filters: Record<string, string> = {};
-  for (const key of [...texts, ...numbers]) {
+  for (const key of texts) {
+    const value = params.get(key)?.trim(),
+      all = known[key];
+    if (value && (all ? Object.hasOwn(all, value) : value.length <= 40)) filters[key] = value;
+  }
+  for (const key of numbers) {
     const value = params.get(key)?.trim();
-    if (value) filters[key] = value;
+    if (value && isNumber(value, most[key])) filters[key] = value;
   }
   return filters as unknown as CardSearch;
 }
@@ -36,15 +45,15 @@ function Search({ start }: { start: Filters }) {
   const [f, setF] = useState(start),
     [tried, setTried] = useState(false);
   const set = (key: keyof Filters) => (value: string | undefined) => setF((now) => ({ ...now, [key]: value === any ? undefined : value }));
-  const tooFar = (value: string | undefined, most: number) => !!value && !(/^\d+$/.test(value) && Number(value) <= most);
+  const tooFar = (value: string | undefined, top: number) => !!value && !isNumber(value, top);
   const wrong = {
-    age: (tooFar(f.min_age, 100) || tooFar(f.max_age, 100)) ? t('اكتب السن بالأرقام', 'Write the age in numbers') : !!f.min_age && !!f.max_age && Number(f.min_age) > Number(f.max_age) && t('أكبر سن لازم يكون بعد أصغر سن', 'The oldest age must be after the youngest'),
-    height: tooFar(f.min_height_cm, 240) && t('اكتب الطول بالسنتي، لحد ٢٤٠', 'Write the height in cm, up to 240'),
+    age: (tooFar(f.min_age, most.min_age) || tooFar(f.max_age, most.max_age)) ? t('اكتب السن بالأرقام', 'Write the age in numbers') : !!f.min_age && !!f.max_age && Number(f.min_age) > Number(f.max_age) && t('أكبر سن لازم يكون بعد أصغر سن', 'The oldest age must be after the youngest'),
+    height: tooFar(f.min_height_cm, most.min_height_cm) && t('اكتب الطول بالسنتي، لحد ٢٤٠', 'Write the height in cm, up to 240'),
   };
   function send(e: FormEvent) {
     e.preventDefault();
     setTried(true);
-    if (wrong.age || wrong.height) return;
+    if (wrong.age || wrong.height) return showFirstProblem();
     setParams(Object.entries(f).filter((pair): pair is [string, string] => !!pair[1]?.trim()));
   }
   return (
@@ -125,12 +134,14 @@ const Career = ({ of }: { of: NonNullable<WholeCard['clubs']> }) => (
   </ul>
 );
 /** The player beside the results. It shows what the list already holds, and opens nothing. */
-const Beside = ({ of: c }: { of: Card }) => (
+const Beside = ({ of: c, name }: { of: Card; name: RefObject<HTMLHeadingElement | null> }) => (
   <section className="box beside" aria-label={t(`كارت ${c.first_name}`, `${c.first_name}'s card`)}>
     <div className="row">
       <Face of={c.category} photo={c.photo?.small} />
       <div className="grow">
-        <h2>{c.first_name}</h2>
+        <h2 ref={name} tabIndex={-1}>
+          {c.first_name}
+        </h2>
         <span className="pos">{positions[c.position]}</span>
       </div>
     </div>
@@ -143,18 +154,27 @@ const Beside = ({ of: c }: { of: Card }) => (
   </section>
 );
 
+/** The last search and the pages added to it, for coming back from a card. The links to the photos stop after five minutes. */
+let last = { search: '', cards: [] as Card[], next: undefined as string | undefined, added: false, chosen: undefined as string | undefined, at: 0 };
+const backToSearch = () => (last.search ? `/cards?${last.search}` : '/cards');
+
 export function Cards() {
   const first = useLoaderData<CardPage>(),
     { cards: may } = useSession().me!,
     [params] = useSearchParams();
-  const [more, setMore] = useState<{ after: CardPage; cards: Card[]; next?: string }>();
-  // Pages that were added belong to one search.
-  const added = more?.after === first ? more : undefined;
-  const list = [...(first.cards ?? []), ...(added?.cards ?? [])],
+  const search = params.toString();
+  const [more, setMore] = useState(() => (last.search === search && Date.now() - last.at < 300_000 ? last : undefined));
+  // Pages that were added belong to one search. The first page may have been asked for again meanwhile.
+  const added = more?.search === search && more.added ? more : undefined,
+    fresh = new Set(first.cards?.map((c) => c.id));
+  const list = [...(first.cards ?? []), ...(added?.cards.filter((c) => !fresh.has(c.id)) ?? [])],
     next = added ? added.next : first.next;
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState(more?.chosen);
   const shown = list.find((c) => c.id === chosen) ?? list[0];
-  const [busy, setBusy] = useState(false);
+  const name = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    last = { search, cards: added?.cards ?? [], next: added?.next, added: !!added, chosen, at: added?.at ?? Date.now() };
+  }, [search, added, chosen]);
   const filters = searchFrom(params) as unknown as Filters,
     many = Object.keys(filters).length;
   // Always open beside the results on a computer. Above them on a phone, where a search closes it.
@@ -167,15 +187,8 @@ export function Cards() {
   }, [params]);
 
   async function load() {
-    setBusy(true);
-    try {
-      const page = await api.cards({ ...searchFrom(params), before: next });
-      setMore({ after: first, cards: [...(added?.cards ?? []), ...(page.cards ?? [])], next: page.next });
-    } catch (error) {
-      say(errorText(error));
-    } finally {
-      setBusy(false);
-    }
+    const page = await api.cards({ ...searchFrom(params), before: next });
+    setMore({ search, cards: [...(added?.cards ?? []), ...(page.cards ?? [])], next: page.next, added: true, chosen, at: added?.at ?? Date.now() });
   }
   return (
     <Page title={t('اكتشف', 'Discover')} gold={t('اللاعيبة', 'the players')} short={t('اكتشف', 'Discover')} full lead={t('دوّر بالمركز والسن والطول، وافتح الكارت اللي يعجبك.', 'Search by position, age and height, and open the cards you like.')}>
@@ -202,7 +215,7 @@ export function Cards() {
         <div className="stack">
           {!list.length && (
             <Empty title={many ? t('مفيش لاعيبة بالاختيارات دي', 'No players match') : t('لسه مفيش كروت', 'No cards yet')}>
-              {!!many && <p>{t('جرّب توسّع السن، أو تشيل شرط الطول أو المحافظة.', 'Try a wider age range, or remove the height or governorate.')}</p>}
+              {!!many && may === 'open' && <p>{t('جرّب توسّع السن، أو تشيل شرط الطول أو المحافظة.', 'Try a wider age range, or remove the height or governorate.')}</p>}
             </Empty>
           )}
           {!!list.length && (
@@ -213,11 +226,13 @@ export function Cards() {
                   <div>
                     <Link
                       to={`/cards/${c.id}`}
+                      aria-current={roomy.matches && c === shown ? 'true' : undefined}
                       onClick={(e) => {
                         // With room beside the list, a press chooses, as in a mail program. A key with it still opens a new tab.
                         if (c === shown || e.ctrlKey || e.metaKey || e.shiftKey || !roomy.matches) return;
                         e.preventDefault();
-                        setChosen(c.id);
+                        flushSync(() => setChosen(c.id));
+                        name.current?.focus({ preventScroll: true });
                       }}
                     >
                       {c.first_name}
@@ -244,12 +259,10 @@ export function Cards() {
             </ul>
           )}
           {next && (
-            <button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={load}>
-              {t('هات كمان', 'Show more')}
-            </button>
+            <Act does={load}>{t('هات كمان', 'Show more')}</Act>
           )}
         </div>
-        {shown && <Beside of={shown} />}
+        {shown && <Beside of={shown} name={name} />}
       </div>
     </Page>
   );
@@ -266,7 +279,7 @@ export function CardDetails() {
   return (
     <Page
       title={c.first_name}
-      back="/cards"
+      back={backToSearch()}
       own={
         <div className="hero-card">
           <Face of={c.category} photo={c.photo?.large} />
@@ -369,7 +382,10 @@ export function CardDetails() {
         />
       )}
       <Box title={t('السيرة الذاتية', 'Player CV')}>
-        <p className="quiet">{t('الأرقام دي كتبها اللاعب أو أهله. احنا ما قسناهاش.', 'The player or their family wrote these numbers. We have not measured them.')}</p>
+        <p className="quiet">{t(
+            by(c.category, 'الأرقام والأندية دي كتبها اللاعب أو أهله. احنا ما قسناهاش ولا اتأكدنا منها.', 'الأرقام والأندية دي كتبتها اللاعبة أو أهلها. احنا ما قسناهاش ولا اتأكدنا منها.'),
+            'The player or their family wrote these numbers and clubs. We have not measured or checked them.',
+          )}</p>
         <Facts
           of={[
             [t('المركز', 'Position'), positions[c.position]],
@@ -437,7 +453,7 @@ export function InviteFromCard() {
                 needs.find((n) => shows(n, club, c)) ??
                 (await api.createNeed({ club_id: club, category: c.category, position: c.position, min_age: c.age, max_age: c.age, note: '' }));
               const sent = await api.invite(need.id, c.id, details);
-              say(adult ? t('الدعوة راحت للاعب', 'The invitation went to the player') : t('الدعوة راحت لولي الأمر', 'The invitation went to the guardian'));
+              say(adult ? t(by(c.category, 'الدعوة راحت للاعب', 'الدعوة راحت للاعبة'), 'The invitation went to the player') : t('الدعوة راحت لولي الأمر', 'The invitation went to the guardian'));
               await navigate(`/invitations/${sent.id}`, { replace: true });
             }}
           >

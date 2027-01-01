@@ -135,20 +135,8 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 			v, err = q.MyVideo(ctx, db.MyVideoParams{ID: *earlier, Who: me.ID})
 			return err
 		}
-		agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: in.ID, Kind: jobs.ShowKind(p)})
-		if err != nil {
+		if err := mayKeepFiles(ctx, q, p); err != nil {
 			return err
-		}
-		// The yes to the account already covers keeping the clips of a player who signed up.
-		if !agreed && p.PlayerUserID != nil {
-			state, err := q.AccountState(ctx, *p.PlayerUserID)
-			if err != nil {
-				return err
-			}
-			agreed = state == "open"
-		}
-		if !agreed {
-			return conflict("consent_needed", "the guardian must agree to show the profile first")
 		}
 		used, err := q.VideoUsage(ctx, db.VideoUsageParams{PlayerID: in.ID, ExceptID: id})
 		if err != nil {
@@ -333,4 +321,24 @@ func (s *Server) mayWatch(ctx context.Context, me db.User, v db.Video) error {
 	}
 	_, err = s.seesCard(ctx, s.q, me.ID, v.PlayerID)
 	return err
+}
+
+// mayKeepFiles is asked before a clip or a photo of a player is stored.
+func mayKeepFiles(ctx context.Context, q *db.Queries, p db.Player) error {
+	agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: p.ID, Kind: jobs.ShowKind(p)})
+	if err != nil {
+		return err
+	}
+	// The yes to the account already covers keeping the files of a player who signed up.
+	if !agreed && p.PlayerUserID != nil {
+		state, err := q.AccountState(ctx, *p.PlayerUserID)
+		if err != nil {
+			return err
+		}
+		agreed = state == "open"
+	}
+	if !agreed {
+		return conflict("consent_needed", "the guardian must agree to show the profile first")
+	}
+	return nil
 }

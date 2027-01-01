@@ -117,15 +117,17 @@ SELECT granted_by FROM consents WHERE player_id = @player_id::uuid AND kind IN (
 ORDER BY granted_at DESC LIMIT 1;
 
 -- name: InvitationsToFollow :many
--- For the reviewers: every invitation, those with the latest news first.
+-- For the reviewers: every coming tryout, then the latest news of the 200 others that changed last.
 SELECT sqlc.embed(i), p.first_name, age_today(p.birth_date)::int AS player_age, c.name AS club_name, coach.name AS coach_name
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
-WHERE sqlc.narg('id')::uuid IS NULL OR i.id = sqlc.narg('id')
-ORDER BY i.updated_at DESC, i.id DESC LIMIT 200;
+CROSS JOIN LATERAL (SELECT i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.starts_at > now() AS coming) x
+WHERE i.id = sqlc.narg('id') OR sqlc.narg('id')::uuid IS NULL AND (x.coming
+   OR i.id IN (SELECT o.id FROM invitations o WHERE o.state NOT IN ('awaiting_club', 'awaiting_guardian', 'accepted') OR o.starts_at <= now() ORDER BY o.updated_at DESC, o.id DESC LIMIT 200))
+ORDER BY x.coming DESC, i.updated_at DESC, i.id DESC;
 
 -- name: InvitationsOfPerson :many
 -- For the reviewer: whichever side the person is on.
-SELECT sqlc.embed(i), p.first_name, c.name AS club_name, coach.name AS coach_name
+SELECT sqlc.embed(i), p.first_name, age_today(p.birth_date)::int AS player_age, c.name AS club_name, coach.name AS coach_name
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
 WHERE @person::uuid IN (i.coach_id, i.club_decided_by, p.guardian_id, p.player_user_id)
 ORDER BY i.id DESC LIMIT 100;

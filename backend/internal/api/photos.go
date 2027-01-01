@@ -37,10 +37,11 @@ type OwnPhoto struct {
 }
 
 type PhotoToReview struct {
-	PlayerID  uuid.UUID `json:"player_id"`
-	FirstName string    `json:"first_name"`
-	Age       int       `json:"age"`
-	Adult     bool      `json:"adult" doc:"Signed up as 18 or older. If the photo says otherwise, use needs-guardian"`
+	PlayerID  uuid.UUID  `json:"player_id"`
+	FirstName string     `json:"first_name"`
+	Age       int        `json:"age"`
+	Adult     bool       `json:"adult" doc:"Signed up as 18 or older. If the photo says otherwise, use needs-guardian with account_id"`
+	AccountID *uuid.UUID `json:"account_id,omitempty" doc:"The player's own account. Left out for a card that a guardian made"`
 	OwnPhoto
 }
 
@@ -68,7 +69,11 @@ func (s *Server) photoRoutes() {
 
 // putPhoto never stores what was sent: only the two copies it makes, which hold no place or time.
 func (s *Server) putPhoto(ctx context.Context, me db.User, in *PhotoRequest) (*Out[OwnPhoto], error) {
-	if _, err := s.q.MyPlayer(ctx, db.MyPlayerParams{ID: in.ID, Who: me.ID}); err != nil {
+	p, err := s.q.MyPlayer(ctx, db.MyPlayerParams{ID: in.ID, Who: me.ID})
+	if err != nil {
+		return nil, err
+	}
+	if err := mayKeepFiles(ctx, s.q, p); err != nil {
 		return nil, err
 	}
 	if !s.photos.allow(me.ID.String(), time.Now()) {
@@ -90,7 +95,11 @@ func (s *Server) putPhoto(ctx context.Context, me db.User, in *PhotoRequest) (*O
 	id := uuid.NewV7()
 	// The row comes first, so the hourly job finds the files if the server stops in between.
 	if err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		if _, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID}); err != nil {
+		p, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
+		if err != nil {
+			return err
+		}
+		if err := mayKeepFiles(ctx, q, p); err != nil { // again, as it may have been withdrawn meanwhile
 			return err
 		}
 		return q.InsertPhoto(ctx, db.InsertPhotoParams{ID: id, PlayerID: in.ID})
@@ -130,8 +139,8 @@ func (s *Server) putPhoto(ctx context.Context, me db.User, in *PhotoRequest) (*O
 	if gone {
 		return nil, errNotFound
 	}
-	p, err := s.showPhoto(ctx, db.Photo{ID: id, PlayerID: in.ID, Status: "in_review"})
-	return out(p), err
+	f, err := s.showPhoto(ctx, db.Photo{ID: id, PlayerID: in.ID, Status: "in_review"})
+	return out(f), err
 }
 
 func (s *Server) deletePhoto(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
@@ -241,7 +250,7 @@ func (s *Server) photosToReview(ctx context.Context) ([]PhotoToReview, error) {
 			return nil, err
 		}
 		age := ageToday(r.BirthDate)
-		list[i] = PhotoToReview{r.Photo.PlayerID, r.FirstName, age, r.OwnGuardian && age >= guardian.Adult, f}
+		list[i] = PhotoToReview{r.Photo.PlayerID, r.FirstName, age, r.OwnGuardian && age >= guardian.Adult, r.PlayerUserID, f}
 	}
 	return list, nil
 }

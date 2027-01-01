@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -187,7 +188,13 @@ func (s *Server) findInvitation(ctx context.Context, q *db.Queries, me db.User, 
 	return rows[0], nil
 }
 
-func checkDetails(d InvitationDetails) error {
+// checkDetails also puts each text on one line: the family reads them next to the site's own lines,
+// and a second line could pass for one of those, such as the club's official number.
+func checkDetails(d *InvitationDetails) error {
+	d.Venue, d.Handover, d.CostNote = oneLine(d.Venue), oneLine(d.Handover), oneLine(d.CostNote)
+	if d.Venue == "" || d.CostNote == "" {
+		return invalid("invalid_request", "the venue and the cost note can't be empty")
+	}
 	if d.StartsAt.Before(time.Now()) {
 		return invalid("time_has_passed", "the trial must be in the future")
 	}
@@ -195,6 +202,19 @@ func checkDetails(d InvitationDetails) error {
 		return invalid("time_too_far", "the trial must be within a year")
 	}
 	return nil
+}
+
+// oneLine turns line breaks and the like into spaces, and drops what changes the order of the letters around it.
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.Is(unicode.Bidi_Control, r):
+			return -1
+		case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp):
+			return ' '
+		}
+		return r
+	}, s)), " ")
 }
 
 // checkHandover returns what to keep: nobody hands over an adult.
@@ -210,7 +230,7 @@ func checkHandover(handover string, age int) (string, error) {
 
 func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Out[Invitation], error) {
 	b := in.Body
-	if err := checkDetails(b.InvitationDetails); err != nil {
+	if err := checkDetails(&b.InvitationDetails); err != nil {
 		return nil, err
 	}
 	var i db.Invitation
@@ -335,7 +355,7 @@ func requireFamily(ctx context.Context, q *db.Queries, i db.Invitation) error {
 }
 
 func (s *Server) changeInvitation(ctx context.Context, me db.User, in *ChangeInvitationRequest) (*Out[Invitation], error) {
-	if err := checkDetails(in.Body); err != nil {
+	if err := checkDetails(&in.Body); err != nil {
 		return nil, err
 	}
 	return s.act(ctx, me, in.ID, "coach", "invitation_changed", func(q *db.Queries, r db.InvitationsForRow) error {

@@ -21,7 +21,7 @@ SELECT * FROM photos WHERE player_id = $1 AND status <> 'uploading' ORDER BY id;
 SELECT player_id, id FROM photos WHERE player_id = ANY(@player_ids::uuid[]) AND status = 'approved';
 
 -- name: PhotosInReview :many
-SELECT sqlc.embed(f), p.first_name, p.birth_date, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian
+SELECT sqlc.embed(f), p.first_name, p.birth_date, p.player_user_id, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian
 FROM photos f JOIN players p ON p.id = f.player_id WHERE f.status = 'in_review' ORDER BY f.id LIMIT 100;
 
 -- name: AbandonedPhotos :many
