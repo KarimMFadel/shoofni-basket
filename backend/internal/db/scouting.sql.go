@@ -462,7 +462,10 @@ SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision,
     (p.guardian_id = $1 AND is_family($1, p.guardian_id, p.player_user_id))::bool AS as_guardian,
     is_family($1, p.guardian_id, p.player_user_id)::bool AS as_family,
     (i.coach_id = $1 AND has_mandate(i.coach_id, i.club_id, 'coach'))::bool AS as_coach,
-    (has_mandate($1, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, $1, NULL))::bool AS as_officer
+    (has_mandate($1, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, $1, NULL))::bool AS as_officer,
+    -- Somebody at the club who can arrange it with the family. Without one a shared phone goes to the coach.
+    EXISTS (SELECT 1 FROM mandates m WHERE m.club_id = i.club_id AND m.kind = 'officer' AND has_mandate(m.user_id, i.club_id, 'officer')
+            AND NOT is_blocked(p.guardian_id, m.user_id, NULL))::bool AS has_officer
 FROM invitations i
 JOIN players p ON p.id = i.player_id
 JOIN users g ON g.id = p.guardian_id
@@ -502,6 +505,7 @@ type InvitationsForRow struct {
 	AsFamily      bool
 	AsCoach       bool
 	AsOfficer     bool
+	HasOfficer    bool
 }
 
 // Everything the invitation screen needs, for whichever side the user is on.
@@ -561,6 +565,7 @@ func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) 
 			&i.AsFamily,
 			&i.AsCoach,
 			&i.AsOfficer,
+			&i.HasOfficer,
 		); err != nil {
 			return nil, err
 		}

@@ -136,7 +136,7 @@ void main() {
     await tester.choose('ياسين');
     Future<void> yes({required bool share}) async {
       await tester.pressText(t('موافق على تمرينة ياسين', 'Yes, Yassin can go'));
-      if (share) await tester.choose('إداري النادي يشوف رقمي عشان ينسّق معايا (اختياري)');
+      if (share) await tester.choose('إداري النادي يشوف رقمي، أو المدرب لو النادي مالوش إداري هنا، عشان ينسّق معايا (اختياري)');
       final button = find.text(t('أيوه، موافق على التمرينة', 'Yes, Yassin is going'));
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();

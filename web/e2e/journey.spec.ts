@@ -390,6 +390,7 @@ test('a second invitation goes the same way', async () => {
   await expect(coaching.getByRole('button', { name: 'أشوفه في تمرينة' })).toBeVisible();
   await club.goto('/invitations');
   await club.getByRole('link', { name: /مستنية ولي الأمر/ }).click();
+  await expect(club).toHaveURL(/\/invitations\/./); // The list says the same words.
   await expect(club.getByText('مستنية ولي الأمر')).toBeVisible();
   await guardian.goto(new URL(club.url()).pathname);
   await expect(guardian.getByRole('button', { name: 'موافق إن نور يروح' })).toBeVisible();
