@@ -171,6 +171,16 @@ test('the card waits for a second yes and for the call', async ({ browser }) => 
   await expect(card).toHaveCount(0);
   await player.goto('/');
   await expect(player.getByText('ظاهر للمدربين').first()).toBeVisible();
+  // Another name may mean another child.
+  await player
+    .getByRole('link', { name: /عدّل|تعديل/ })
+    .first()
+    .click();
+  await player.getByLabel('الاسم الأول').fill('سليمان');
+  await player.getByRole('button', { name: /^احفظ/ }).click();
+  await expect(player.getByRole('dialog')).toContainText('حتى اللي اتوافق عليها');
+  await answer(player, 'رجوع');
+  await expect(player.getByLabel('الاسم الأول')).toHaveValue('سليمان');
 });
 
 test('the player reads an invitation without phones, and only the guardian answers', async ({ browser }) => {

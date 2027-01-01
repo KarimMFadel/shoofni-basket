@@ -619,6 +619,24 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
         return;
       }
     }
+    // The call to the guardian was about the child on the card. A player can't change the birth date here.
+    const other = old && (card.first_name !== old.first_name || card.category !== old.category || (!mine && card.birth_date !== old.birth_date));
+    if (other && old.status !== 'draft') {
+      const yes = await sure(
+        t('تحفظ التغيير ده؟', 'Save this change?'),
+        mine
+          ? t(
+              'غيّرت الاسم أو الفئة. ممكن المراجع يحتاج يكلّم ولي أمرك تاني، وساعتها الدعوات بتتلغي، حتى اللي اتوافق عليها.',
+              'You changed the name or the category. The reviewer may need to call your guardian again, and then the invitations are cancelled, also the accepted ones.',
+            )
+          : t(
+              'غيّرت الاسم أو تاريخ الميلاد أو الفئة. ممكن المراجع يحتاج يكلّمك تاني، وساعتها الدعوات بتتلغي، حتى اللي وافقت عليها.',
+              'You changed the name, the date of birth or the category. The reviewer may need to call you again, and then the invitations are cancelled, also the ones you accepted.',
+            ),
+        t('احفظ', 'Save'),
+      );
+      if (!yes) return;
+    }
     let saved: Player;
     try {
       saved = await (old ? api.changePlayer(old.id, card) : api.createPlayer(card));
@@ -659,16 +677,6 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
       {old?.status === 'published' && (
         <Note>
           <p>{t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.', 'After any change, the card goes back to the reviewer before coaches can see it again.')}</p>
-        </Note>
-      )}
-      {old && (f.first_name.trim() !== old.first_name || f.birth_date !== old.birth_date || f.category !== old.category) && (
-        <Note title={t('غيّرت الاسم أو تاريخ الميلاد أو الفئة.', 'You changed the name, the date of birth or the category.')}>
-          <p>
-            {t(
-              'لو حفظت، ممكن نحتاج نكلّم ولي الأمر من جديد قبل ما الكارت يتنشر، ووقتها الدعوات الحالية تتلغي.',
-              'If you save, we may have to call the guardian again before the card is published, and then the current invitations are called off.',
-            )}
-          </p>
         </Note>
       )}
       <Form does={save} className="cols two">

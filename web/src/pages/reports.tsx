@@ -1,21 +1,25 @@
-import { useState, type ReactNode } from 'react';
-import { useLoaderData, useParams, useRevalidator } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useBlocker, useLoaderData, useParams, useRevalidator } from 'react-router';
 import { api, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason } from '../api';
 import { digits, dayAndTime } from '../format';
 import { t } from '../lang';
-import { sure } from '../ui/ask';
+import { mayLeave, sure, unsaved } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { Act, Box, Empty, Field, Form, Go, Note, Phone, Pick, showFirstProblem, Submit, Tag } from '../ui/parts';
 import { blockWho, reportAbout, reportReasons } from '../words';
 import { Narrow } from './signup';
 
+const usePlayer = () => !!useSession().me!.player_account;
+/** Only a guardian blocks, so a player's page doesn't speak of it. */
+const useTheirs = () => (usePlayer() ? t('بلاغاتي', 'My reports') : t('بلاغاتي والحظر', 'My reports and blocks'));
+
 /** The state's child helpline, day and night: masrawy.com/news/news_egypt/details/2026/11/10/3076753 */
 const helpline = '16000';
 
 const Danger = () => (
-  <Note tone="bad" title={t('لو فيه خطر على اللاعب دلوقتي، ما تستناش ردنا.', "If the player is in danger now, don't wait for our answer.")}>
-    <p>{t('كلّم خط نجدة الطفل، شغال ٢٤ ساعة.', 'Call the child helpline, open 24 hours.')}</p>
+  <Note tone="bad" title={usePlayer() ? t('إنت في خطر دلوقتي؟', 'Are you in danger now?') : t('فيه خطر على اللاعب دلوقتي؟', 'Is the player in danger now?')}>
+    <p>{t('ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.', "Don't wait for us. Call the child helpline, open 24 hours.")}</p>
     <a href={`tel:${helpline}`}>
       <Icon name="tel" />
       {t('كلّم', 'Call')} <Phone>{digits(helpline)}</Phone>
@@ -55,6 +59,31 @@ function Frame({ title, back, children }: { title: string; back: string; childre
   );
 }
 
+/** The note may be about a reviewer, so this one doesn't promise that they won't know. */
+const reportedAny = t(
+  'البلاغ بيوصل للمراجعين عندنا بس. أي مراجع يقدر يقراه، حتى لو البلاغ عنه.',
+  'Only our reviewers get the report. Any of them can read it, even if it is about them.',
+);
+
+/** A report isn't kept, because the phone may be shared with the person reported. So leaving asks first. */
+function useAskBeforeLeaving(typed: boolean) {
+  useEffect(() => {
+    unsaved.here = typed;
+    const closing = (event: BeforeUnloadEvent) => {
+      if (unsaved.here) event.preventDefault();
+    };
+    addEventListener('beforeunload', closing);
+    return () => {
+      unsaved.here = false;
+      removeEventListener('beforeunload', closing);
+    };
+  }, [typed]);
+  const blocker = useBlocker(() => unsaved.here);
+  useEffect(() => {
+    if (blocker.state === 'blocked') void mayLeave().then((yes) => (yes ? blocker.proceed() : blocker.reset()));
+  }, [blocker]);
+}
+
 interface FormProps {
   abouts: ReportAbout[];
   reasons: ReportReason[];
@@ -71,17 +100,19 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
     [block, setBlock] = useState<Block['who']>();
   const [tried, setTried] = useState(false),
     [sent, setSent] = useState(false);
-  const waits = useWaits(),
-    noteNeeded = reason === 'other' || about === 'general'; // Nothing else says what a general one is about.
+  const noteNeeded = reason === 'other' || about === 'general'; // Nothing else says what a general one is about.
+  const theirs = useTheirs(),
+    who = about === 'general' ? reportedAny : reported;
+  useAskBeforeLeaving(!sent && (!!note.trim() || !!reason));
   if (sent)
     return (
       <Frame title={t('البلاغ وصل', 'Report received')} back={back}>
         <p>
-          {t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته.', "The reviewer will read it, and you'll get a notification when they finish.")} {reported}
+          {t(`المراجع هيقراه، ولما يخلّص هتلاقي البلاغ مقفول في «${theirs}».`, `The reviewer will read it. When they finish, it is marked closed in "${theirs}".`)} {who}
         </p>
         {block && <p>{t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'The block is on too, and the open invitations with them are cancelled.')}</p>}
         <Danger />
-        {!waits && <Go to="/reports">{t('بلاغاتي والحظر', 'My reports and blocks')}</Go>}
+        <Go to="/reports">{theirs}</Go>
       </Frame>
     );
   const wrong = {
@@ -93,7 +124,7 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
   return (
     <Frame title={t('بلّغ عن مشكلة', 'Report a problem')} back={back}>
       <Danger />
-      <p>{reported}</p>
+      <p>{who}</p>
       <Form
         does={async () => {
           setTried(true);
@@ -232,15 +263,17 @@ export function ReportAnything() {
 
 export function MyReports() {
   const { reports, blocks } = useLoaderData<{ reports: MyReport[]; blocks: Block[] }>(),
-    { revalidate } = useRevalidator();
+    { revalidate } = useRevalidator(),
+    waits = useWaits(),
+    player = usePlayer();
   return (
-    <Page title={t('بلاغاتي والحظر', 'My reports and blocks')} back="/account">
+    <Frame title={useTheirs()} back={waits ? '/waiting' : '/account'}>
       {!reports.length && !blocks.length && (
-        <Empty title={t('مفيش بلاغات ولا حظر', 'No reports or blocks')}>
-          <p>{t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press "Report a problem".')}</p>
+        <Empty title={player ? t('مفيش بلاغات', 'No reports') : t('مفيش بلاغات ولا حظر', 'No reports or blocks')}>
+          {!waits && <p>{t('لو المشكلة في دعوة، بلّغ من صفحة الدعوة نفسها.', 'If the problem is about an invitation, report it from the invitation.')}</p>}
         </Empty>
       )}
-      <Go to="/report">{t('بلّغ عن حاجة تانية', 'Report something else')}</Go>
+      <Go to="/report">{t('بلّغ عن مشكلة', 'Report a problem')}</Go>
       {!!reports.length && <h2>{t('بلاغاتي', 'My reports')}</h2>}
       {reports.map((r) => (
         <Box
@@ -276,6 +309,6 @@ export function MyReports() {
           </Act>
         </Box>
       ))}
-    </Page>
+    </Frame>
   );
 }

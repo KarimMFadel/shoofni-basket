@@ -324,9 +324,9 @@ test('the guardian corrects the birth date while the player writes the card', as
   const card = player.url();
   await player.goto(`${card}/edit`);
   await expect(player.getByLabel('الاسم الأول')).toHaveValue('تجربة');
-  await expect(player.getByText('غيّرت الاسم أو تاريخ الميلاد')).toHaveCount(0);
   await player.getByLabel('الاسم الأول').fill('تجربة تانية');
-  await expect(player.getByText('الدعوات الحالية تتلغي')).toBeVisible();
+  await button(player, /^احفظ/).click(); // Still a draft, so nothing to ask.
+  await expect(player).toHaveURL(card);
   await player.goto(`${card}/consent/show_profile`);
   await expect(player).toHaveURL(card);
 
@@ -353,11 +353,29 @@ test('the reviewer refuses after the call, and nobody is blamed', async ({ brows
   await expect(player.getByText('اكتب اللي حصل')).toBeVisible();
   await player.getByLabel('تصرف مش مناسب').check();
   await player.getByLabel('إيه اللي حصل').fill('حد كلّمني وقال إنه مدرب');
+  await expect(player.getByText('إنت في خطر دلوقتي؟')).toBeVisible();
+  await expect(player.getByText('حتى لو البلاغ عنه')).toBeVisible();
   await look(player, '79-report');
+  // Nothing keeps these words, so leaving asks first: a link, going back and the language.
+  await player.getByRole('link', { name: 'رجوع' }).click();
+  await answer(player, 'رجوع');
+  await player.evaluate(() => history.back());
+  await answer(player, 'رجوع');
+  await player.locator('.tongue').click();
+  await answer(player, 'رجوع');
+  await expect(player.getByLabel('إيه اللي حصل')).toHaveValue('حد كلّمني وقال إنه مدرب');
   await button(player, 'ابعت البلاغ').click();
   await expect(player.getByRole('heading', { name: 'البلاغ وصل' })).toBeVisible();
+  await player.getByRole('link', { name: 'بلاغاتي' }).click();
+  await expect(player.getByText('عند المراجع')).toBeVisible();
+  await expect(player.getByText('بلاغ عام')).toBeVisible();
+  await expect(player.getByText('الحظر')).toHaveCount(0);
+  await look(player, '80-own-reports');
   await player.getByRole('link', { name: 'رجوع' }).click();
   await expect(player).toHaveURL('/waiting');
+  await button(player, 'الغي الطلب وامسح بياناتي').click();
+  await expect(player.getByRole('dialog')).toContainText('بيفضل عند المراجعين');
+  await answer(player, 'رجوع');
   const checking = await reviewerIn(browser);
   await checking.getByRole('link', { name: /حسابات مستنية مكالمة/ }).click();
   const box = checking.locator('section.box').filter({ hasText: digits(own) });

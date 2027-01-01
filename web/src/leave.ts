@@ -5,10 +5,12 @@
  */
 import { ApiError } from './api';
 import { eraseDrafts } from './drafts';
+import { unsaved } from './ui/ask';
 import { uploads } from './uploads';
 import { noteWaiting } from './waiting';
 
 async function forget(to: string) {
+  unsaved.here = false; // Nothing may hold the next person up.
   eraseDrafts();
   await uploads.cancelAll();
   location.replace(to);

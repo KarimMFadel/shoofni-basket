@@ -1,3 +1,4 @@
+import { t } from '../lang';
 import { store } from './store';
 
 export const toast = store('');
@@ -35,3 +36,13 @@ export const askText = (q: Question) =>
 
 /** Asks before something that can't be taken back. */
 export const sure = async (title: string, body: string, yes: string) => (await askText({ title, body, yes, bad: true })) !== null;
+
+/** Words on this page that are kept nowhere, so leaving loses them. */
+export const unsaved = { here: false };
+/** Asks before those words are lost. */
+export async function mayLeave() {
+  if (!unsaved.here) return true;
+  const yes = await sure(t('تخرج من غير حفظ؟', 'Leave without saving?'), t('اللي كتبته هنا هيضيع.', 'What you wrote here will be lost.'), t('اخرج', 'Leave'));
+  if (yes) unsaved.here = false;
+  return yes;
+}

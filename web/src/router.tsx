@@ -3,7 +3,7 @@ import { api, ApiError, Offline } from './api';
 import { eraseDrafts, eraseOldAnswer } from './drafts';
 import { here } from './leave';
 import { followAccount } from './lang';
-import { say } from './ui/ask';
+import { say, unsaved } from './ui/ask';
 import { Over } from './ui/parts';
 import { NotFound, Problem, useSession, type Session } from './ui/page';
 import { uploads } from './uploads';
@@ -24,6 +24,7 @@ async function session(): Promise<Session> {
   // Somebody else signed in from another tab. What is on this screen isn't theirs.
   if (me && whose && whose !== me.id) {
     uploads.stop();
+    unsaved.here = false;
     location.reload();
     return new Promise<never>(() => {}); // Nothing more happens on this page.
   }
@@ -60,7 +61,7 @@ function SignedIn() {
     { pathname, search } = useLocation();
   if (!me) return <Navigate to={signInFor(pathname + search)} replace />;
   // A player whose account isn't open can only see where it stands, and report a problem.
-  if (me.player_account && me.player_account !== 'open' && !['/waiting', '/report'].includes(pathname)) return <Navigate to="/waiting" replace />;
+  if (me.player_account && me.player_account !== 'open' && !['/waiting', '/report', '/reports'].includes(pathname)) return <Navigate to="/waiting" replace />;
   return <Outlet />;
 }
 
@@ -166,7 +167,14 @@ export const router = createBrowserRouter([
           {
             path: 'reports',
             loader: load(async () => {
-              const [reports, blocks] = await Promise.all([api.reports(), api.blocks()]);
+              const [reports, blocks] = await Promise.all([
+                api.reports(),
+                api.blocks().catch((error: unknown) => {
+                  // A player doesn't block, and may not ask before the account is open.
+                  if (error instanceof ApiError && error.status === 403) return [];
+                  throw error;
+                }),
+              ]);
               return { reports, blocks };
             }),
             lazy: page(reports, 'MyReports'),

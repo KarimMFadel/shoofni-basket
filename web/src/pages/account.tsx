@@ -10,7 +10,7 @@ import { say, sure } from '../ui/ask';
 import { Icon, type IconName } from '../ui/icon';
 import { Brand, Open, Page, useSession } from '../ui/page';
 import { Act, Box, Empty, Facts, Field, Form, Go, Line, Note, Phone, Pick, Submit, Tag } from '../ui/parts';
-import { errorText, mandateKinds, modes, notices } from '../words';
+import { errorText, mandateKinds, modes, notices, reportStays } from '../words';
 import { siteName } from '../name';
 import { CodeField, RequestClosed } from './signup';
 
@@ -172,27 +172,31 @@ export function Account() {
                   t('تمسح حسابك؟', 'Delete your account?'),
                   me.player_account
                     ? t(
-                        'هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وولي أمرك هيعرف. مفيش رجوع بعد كده.',
-                        "We'll delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone.",
+                        'هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وولي أمرك هيعرف. مفيش رجوع بعد كده.' + reportStays,
+                        "We'll delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone." + reportStays,
                       )
                     : !works
                       ? t(
-                          'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم وحساباتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
-                          "We'll delete your account, the players' cards, videos and accounts, and cancel their invitations. This can't be undone.",
+                          'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم وحساباتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.' + reportStays,
+                          "We'll delete your account, the players' cards, videos and accounts, and cancel their invitations. This can't be undone." + reportStays,
                         )
                       : coach
                         ? t(
-                            'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                            "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards or accounts of yours are deleted too. This can't be undone.",
+                            'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
+                            "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards or accounts of yours are deleted too. This can't be undone." +
+                              reportStays,
                           )
                         : me.mandates?.some((m) => m.kind === 'officer')
                           ? t(
-                              'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                              "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards or accounts of yours are deleted too. This can't be undone.",
+                              'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' +
+                                reportStays,
+                              "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards or accounts of yours are deleted too. This can't be undone." +
+                                reportStays,
                             )
                           : t(
-                              'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                              "We'll delete your account, and you can't do your work here any more. Any player cards or accounts of yours are deleted too. This can't be undone.",
+                              'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
+                              "We'll delete your account, and you can't do your work here any more. Any player cards or accounts of yours are deleted too. This can't be undone." +
+                                reportStays,
                             ),
                   t('امسح كل حاجة', 'Delete everything'),
                 );

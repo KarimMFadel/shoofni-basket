@@ -131,8 +131,10 @@ export const reportAbout: Record<ReportAbout, string> = {
   guardian: t('ولي الأمر', 'The guardian'),
   invitation: t('تفاصيل الدعوة', 'The invitation details'),
   player_card: t('كارت لاعب', 'A player card'),
-  general: t('حاجة تانية', 'Something else'),
+  general: t('بلاغ عام', 'General report'),
 };
+/** Said before an account is erased by the person themselves. */
+export const reportStays = t(' لو بعت بلاغ، بيفضل عند المراجعين لحد ما يتقفل.', ' If you sent a report, it stays with the reviewers until it is closed.');
 export const reportReasons: Record<ReportReason, string> = {
   money: t('طلب فلوس', 'Asked for money'),
   changed_place: t('غيّر المكان بره المنصة', 'Changed the place outside this site'),

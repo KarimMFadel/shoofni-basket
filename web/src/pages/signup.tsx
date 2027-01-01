@@ -7,6 +7,7 @@ import { lang, t } from '../lang';
 import { leave } from '../leave';
 import { siteName } from '../name';
 import { noteWaiting } from '../waiting';
+import { reportStays } from '../words';
 import { say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Brand, Open, useSession } from '../ui/page';
@@ -238,9 +239,14 @@ export function SignUp() {
 }
 
 const ReportLink = () => (
-  <Link to="/report" className="btn text">
-    {t('حصلت مشكلة؟ بلّغ عنها', 'Is something wrong? Report it')}
-  </Link>
+  <div>
+    <Link to="/report" className="btn text">
+      {t('حصلت مشكلة؟ بلّغ عنها', 'Is something wrong? Report it')}
+    </Link>
+    <Link to="/reports" className="btn text">
+      {t('بلاغاتي', 'My reports')}
+    </Link>
+  </div>
 );
 
 /** Where a player's account stands until it opens. The page asks again by itself. */
@@ -271,8 +277,8 @@ export function Waiting() {
     const yes = await sure(
       t('تلغي الطلب؟', 'Cancel the request?'),
       t(
-        'اللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. تقدر تبدأ من جديد في أي وقت.',
-        "Your guardian's link stops working and your details are erased. You can start again at any time.",
+        'اللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. تقدر تبدأ من جديد في أي وقت.' + reportStays,
+        "Your guardian's link stops working and your details are erased. You can start again at any time." + reportStays,
       ),
       t('الغي الطلب', 'Cancel the request'),
     );
@@ -282,8 +288,8 @@ export function Waiting() {
     const yes = await sure(
       t('تمسح حسابك؟', 'Delete your account?'),
       t(
-        'هنمسح حسابك وكارتك وفيديوهاتك، وولي أمرك هيعرف. مفيش رجوع بعد كده.',
-        "We'll delete your account, your card and your videos, and tell your guardian. This can't be undone.",
+        'هنمسح حسابك وكارتك وفيديوهاتك، وولي أمرك هيعرف. مفيش رجوع بعد كده.' + reportStays,
+        "We'll delete your account, your card and your videos, and tell your guardian. This can't be undone." + reportStays,
       ),
       t('امسح كل حاجة', 'Delete everything'),
     );

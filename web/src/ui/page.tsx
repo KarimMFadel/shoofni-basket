@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useRouteError, useRouteLoaderData } from 'react-router';
 import { api, type Me, type Meta } from '../api';
 import { chooseBeforeSignIn, t } from '../lang';
+import { mayLeave } from './ask';
 import { dark, setMode } from '../mode';
 import { siteName, wordmark } from '../name';
 import { errorText } from '../words';
@@ -68,7 +69,13 @@ export function Open({
         <div className="in">
           {start}
           <div className="ends">
-            <button type="button" className="square tongue" title={t('English', 'العربية')} lang={t('en', 'ar')} onClick={() => chooseBeforeSignIn(t('en', 'ar'))}>
+            <button
+              type="button"
+              className="square tongue"
+              title={t('English', 'العربية')}
+              lang={t('en', 'ar')}
+              onClick={async () => (await mayLeave()) && chooseBeforeSignIn(t('en', 'ar'))}
+            >
               {t('EN', 'ع')}
             </button>
             <Look />
