@@ -26,7 +26,7 @@ export function sectionsOf(me: Me): [path: string, name: string, icon: IconName]
     [me.is_reviewer, '/people', t('الحسابات', 'People'), 'id'],
     [me.is_reviewer, '/clubs', t('الأندية', 'Clubs'), 'club'],
     [coach, '/needs', t('احتياجاتي', 'My needs'), 'list'],
-    [!me.mandates?.length && !me.is_reviewer, '/players', me.player_account ? t('كارتي', 'My card') : t('لاعيبتي', 'My players'), 'id'],
+    [!me.mandates?.length && !me.is_reviewer, '/players', me.player_account || me.adult_player ? t('كارتي', 'My card') : t('لاعيبتي', 'My players'), 'id'],
     [!me.is_reviewer || !!me.mandates?.length, '/invitations', t('الدعوات', 'Invitations'), 'cal'],
     [!me.is_reviewer, '/cards', t('اكتشف', 'Discover'), 'find'],
     [true, '/account', t('حسابي', 'Account'), 'user'],

@@ -163,7 +163,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, lazy: page(() => import('./pages/home'), 'Home') },
       { path: 'login', lazy: page(account, 'Login') },
-      { path: 'signup', lazy: page(signUp, 'SignUp') },
+      { path: 'signup', loader: load(api.consentTexts), lazy: page(signUp, 'SignUp') },
       { path: 'approve', lazy: page(() => import('./pages/approve'), 'Approve') },
       // The stores hold links to this address and the two above, so they stay as they are.
       { path: 'delete-account', lazy: page(legal, 'DeleteAccount') },
@@ -171,7 +171,14 @@ export const router = createBrowserRouter([
         Component: SignedIn,
         ErrorBoundary: Problem,
         children: [
-          { path: 'waiting', loader: load(api.mySignUp), lazy: page(signUp, 'Waiting') },
+          {
+            path: 'waiting',
+            loader: load(async () => {
+              const s = await api.mySignUp();
+              return { s, texts: s?.own_yes_needed ? await api.consentTexts() : [] };
+            }),
+            lazy: page(signUp, 'Waiting'),
+          },
           { path: 'account', lazy: page(account, 'Account') },
           { path: 'notices', loader: load(api.notices), lazy: page(account, 'Notices') },
 
@@ -239,6 +246,7 @@ export const router = createBrowserRouter([
               ['needs/:id', 'Candidates'],
               ['needs/:id/players/:player', 'CandidatePage'],
               ['needs/:id/players/:player/invite', 'Invite'],
+              ['needs/:id/players/:player/report', 'ReportCard'],
             ] as const
           ).map(([path, name]) => ({
             path,
@@ -246,10 +254,8 @@ export const router = createBrowserRouter([
               const [needs, candidates] = await Promise.all([api.needs(), api.candidates(id)]);
               return { need: needs.find((n) => n.id === id)!, candidates };
             }),
-            lazy: page(coach, name),
+            lazy: name === 'ReportCard' ? page(reports, name) : page(coach, name),
           })),
-
-          { path: 'needs/:id/players/:player/report', lazy: page(reports, 'ReportCard') },
 
           { path: 'invitations', loader: load(api.invitations), lazy: page(invitations, 'Invitations') },
           { path: 'invitations/:id', loader: load(({ id }) => api.invitation(id)), lazy: page(invitations, 'InvitationPage') },

@@ -88,8 +88,7 @@ export type Player = Schemas['Player'];
 export type PlayerInput = Omit<Schemas['PlayerInput'], '$schema'>;
 export type Consent = Schemas['Consent'];
 export type ConsentText = Schemas['ConsentText'];
-/** A guardian's. An adult player's own, show_own_profile, has no screen yet. */
-export type ConsentKind = Exclude<Schemas['GrantRequestBody']['kind'], 'show_own_profile'>;
+export type ConsentKind = Schemas['GrantRequestBody']['kind'];
 export type Video = Schemas['Video'];
 export type VideoInput = Omit<Schemas['VideoInput'], '$schema'>;
 export type Moment = Schemas['Moment'];
@@ -181,6 +180,7 @@ export const api = {
     }),
   correctGuardianPhone: (guardian_phone: string) => call('put', '/v1/signup/guardian-phone', { body: { guardian_phone } }),
   resend: () => call('post', '/v1/signup/resend'),
+  agreeMyself: (version: number, language: Lang) => call('post', '/v1/signup/agree', { body: { version, language } }),
 
   /** The guardian's side, by the secret in the link. */
   openRequest: (token: string) => call('post', '/v1/guardian-requests/open', { body: { token } }),
@@ -245,7 +245,9 @@ export const api = {
   reviewPlayer: (p: Player, approve: boolean, reason = '') =>
     call('post', '/v1/review/players/{id}', { path: { id: p.id }, body: { revision: p.revision, approve, reason } }),
   heldApprovals: () => all(call('get', '/v1/review/approvals')),
-  decideHeld: (id: string, approve: boolean) => call('post', '/v1/review/approvals/{id}', { path: { id }, body: { approve, called: approve } }),
+  decideHeld: (id: string, approve: boolean, called = false) => call('post', '/v1/review/approvals/{id}', { path: { id }, body: { approve, called } }),
+  needsGuardian: (id: string, birth_date: string, note: string) => call('post', '/v1/review/people/{id}/needs-guardian', { path: { id }, body: { birth_date, note } }),
+  correctBirthDate: (id: string, birth_date: string, note: string) => call('put', '/v1/review/people/{id}/birth-date', { path: { id }, body: { birth_date, note } }),
   reviewVideo: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
   trial: () => all(call('get', '/v1/review/trial')),
   reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],
@@ -272,6 +274,10 @@ export const live = (i: Invitation) => !i.over && ['awaiting_club', 'awaiting_gu
 
 /** Whether the next step belongs to the signed-in person. */
 export const waitsForMe = (i: Invitation) => live(i) && ((i.state === 'awaiting_club' && i.as === 'officer') || (i.state === 'awaiting_guardian' && i.as === 'guardian'));
+
+/** The yes that shows a card: the guardian's, or an adult player's own. */
+export const showKind = (p: Player): ConsentKind => (p.adult ? 'show_own_profile' : 'show_profile');
+export const kindsOf = (p: Player): ConsentKind[] => [showKind(p), 'ask_previous_club'];
 
 /** The yes that counts right now, if there is one. */
 export const consentOf = (p: Player, kind: ConsentKind): Consent | undefined =>

@@ -4,6 +4,7 @@ import {
   api,
   ApiError,
   consentOf,
+  kindsOf,
   type AuditEntry,
   type Club,
   type HeldApproval,
@@ -68,7 +69,7 @@ function Decide({ what, yes, no, send }: { what: string; yes: string; no: string
             title: t(`${no}: ليه؟`, `${no}: why?`),
             yes: no,
             bad: true,
-            text: { hint: t('ولي الأمر هيقرا ده، فاكتب يصلّح إيه', 'The guardian will read this, so write what to fix'), needed: true },
+            text: { hint: t('صاحب الكارت هيقرا ده، فاكتب يصلّح إيه', 'The owner of the card will read this, so write what to fix'), needed: true },
           });
           if (reason) await step(false, reason);
         }}
@@ -91,14 +92,30 @@ const Clip = ({ v, of }: { v: VideoToReview; of: string }) => (
   </>
 );
 
-/** The person to call. */
-const Guardian = ({ name, phone, relation, called }: { name: string; phone: string; relation?: keyof typeof relations; called: boolean }) => (
+/** Said by the player, and checked by nobody yet. */
+const SaysAdult = ({ id }: { id?: string }) => (
+  <p className="wrap">
+    <Tag tone="wait">{t('سجّل إنه ١٨ سنة أو أكتر', 'Signed up as 18 or older')}</Tag>
+    {id && (
+      <Link to={`/people/${id}`}>
+        {t('شكله أصغر؟ افتح صفحته ورجّعه يستنى ولي أمر', 'Looks younger? Open their page and send the account back to wait for a guardian')}
+      </Link>
+    )}
+  </p>
+);
+const sameDevice = t(
+  'الموافقة جت من جهاز لاعب دخل منه. ده عادي لو العيلة على موبايل واحد.',
+  'The approval came from a device that a player used. That is normal for a family that shares a phone.',
+);
+
+/** The guardian, and the call if there was one. */
+const Guardian = ({ name, phone, relation, called }: { name: string; phone: string; relation?: keyof typeof relations; called?: string | null }) => (
   <>
     <Facts
       of={[
         [t('الاسم', 'Name'), name],
         [t('الصلة', 'Relation'), relation && relations[relation]],
-        [t('المكالمة', 'The call'), called ? <Tag tone="good">{t('اتسجّلت', 'Recorded')}</Tag> : <Tag tone="wait">{t('لسه', 'Not yet')}</Tag>],
+        [t('المكالمة', 'The call'), called && shortDate(called)],
       ]}
     />
     <a className="btn" href={`tel:${phone}`}>
@@ -119,7 +136,7 @@ const called = async (guardian: string, player: string, yes: string) =>
     yes,
   })) !== null;
 
-/** Approvals that need a call before the account opens. */
+/** Accounts that a reviewer decides on before they open. */
 export function Approvals() {
   const list = useLoaderData<HeldApproval[]>(),
     { revalidate } = useRevalidator();
@@ -131,9 +148,12 @@ export function Approvals() {
     }
   };
   return (
-    <Page title={t('حسابات مستنية مكالمة', 'Accounts waiting for a call')} short={t('مستنيين مكالمة', 'Waiting for a call')} back="/review">
+    <Page title={t('حسابات مستنية قرارك', 'Accounts waiting for your decision')} short={t('مستنيين قرارك', 'Waiting for you')} back="/review">
       <p className="quiet">
-        {t('ولي الأمر وافق، بس فيه سبب نتأكد منه قبل ما حساب اللاعب يفتح.', "The guardian agreed, but there is a reason to check before the player's account opens.")}
+        {t(
+          'فيه سبب نتأكد منه قبل ما الحسابات دي تفتح. المكالمة مش لازمة، بس ممكن تساعدك تقرر.',
+          'There is a reason to check before these accounts open. A call is not needed, but it may help you decide.',
+        )}
       </p>
       {!list.length && <Empty title={t('مفيش حاجة مستنية', 'Nothing is waiting')} />}
       {list.map((a) => (
@@ -152,18 +172,29 @@ export function Approvals() {
               [t('الموافقة', 'Approved'), dayAndTime(a.approved_at)],
             ]}
           />
-          <h3>{t('ولي الأمر', 'Guardian')}</h3>
-          <Guardian name={a.guardian_name} phone={a.guardian_phone} relation={a.relation} called={false} />
+          {a.adult ? (
+            <SaysAdult id={a.id} />
+          ) : (
+            <>
+              <h3>{t('ولي الأمر', 'Guardian')}</h3>
+              {a.same_device && <p className="quiet">{sameDevice}</p>}
+              <Guardian name={a.guardian_name} phone={a.guardian_phone} relation={a.relation} />
+            </>
+          )}
           <div className="pair">
             <Act
               look="main"
               aria-label={t(`افتح حساب ${a.first_name}`, `Open ${a.first_name}'s account`)}
               does={async () => {
-                if (!(await called(a.guardian_name, a.first_name, t('أيوه، افتح الحساب', 'Yes, open the account')))) return;
-                await then(() => api.decideHeld(a.id, true)); // This records the call too.
+                const yes = await askText({
+                  title: t(`تفتح حساب ${a.first_name}؟`, `Open ${a.first_name}'s account?`),
+                  body: t('راجع السبب اللي فوق الأول. القرار ده بيتسجل باسمك.', 'Check the reason above first. This decision is recorded under your name.'),
+                  yes: t('أيوه، افتح الحساب', 'Yes, open the account'),
+                });
+                if (yes !== null) await then(() => api.decideHeld(a.id, true));
               }}
             >
-              {t('كلّمته، افتح الحساب', 'I called them, open it')}
+              {t('افتح الحساب', 'Open the account')}
             </Act>
             <Act
               look="bad"
@@ -171,10 +202,12 @@ export function Approvals() {
               does={async () => {
                 const yes = await sure(
                   t(`ما نفتحش حساب ${a.first_name}؟`, `Don't open ${a.first_name}'s account?`),
-                  t(
-                    'حساب اللاعب وبياناته هيتمسحوا على طول، وولي الأمر هيوصله إشعار. مفيش رجوع بعد كده.',
-                    "The player's account and details are erased at once, and the guardian is told. This can't be undone.",
-                  ),
+                  a.adult
+                    ? t('حساب اللاعب وبياناته هيتمسحوا على طول. مفيش رجوع بعد كده.', "The player's account and details are erased at once. This can't be undone.")
+                    : t(
+                        'حساب اللاعب وبياناته هيتمسحوا على طول، وولي الأمر هيوصله إشعار. مفيش رجوع بعد كده.',
+                        "The player's account and details are erased at once, and the guardian is told. This can't be undone.",
+                      ),
                   t('امسح الحساب', 'Erase the account'),
                 );
                 if (yes) await then(() => api.decideHeld(a.id, false));
@@ -183,6 +216,17 @@ export function Approvals() {
               {t('ما تفتحوش', "Don't open it")}
             </Act>
           </div>
+          {!a.adult && (
+            <Act
+              look="text"
+              aria-label={t(`كلّمت ولي أمر ${a.first_name}، افتح الحساب`, `I called ${a.first_name}'s guardian, open the account`)}
+              does={async () => {
+                if (await called(a.guardian_name, a.first_name, t('أيوه، افتح الحساب', 'Yes, open the account'))) await then(() => api.decideHeld(a.id, true, true));
+              }}
+            >
+              {t('كلّمته، سجّل المكالمة وافتح الحساب', 'I called them: record it and open the account')}
+            </Act>
+          )}
         </Box>
       ))}
     </Page>
@@ -213,8 +257,8 @@ export function Queue() {
       </div>
       {!!held_approvals && (
         <Go to="/review/approvals" look="main">
-          <Icon name="tel" />
-          {t(`حسابات مستنية مكالمة: ${digits(held_approvals)}`, `Accounts waiting for a call: ${digits(held_approvals)}`)}
+          <Icon name="id" />
+          {t(`حسابات مستنية قرارك: ${digits(held_approvals)}`, `Accounts waiting for your decision: ${digits(held_approvals)}`)}
         </Go>
       )}
       {!players.length && !videos.length && !held_approvals && (
@@ -236,7 +280,7 @@ export function Queue() {
               [t('تاريخ الميلاد', 'Date of birth'), wireDay(p.birth_date)],
               [
                 t('موافق على', 'Agreed to'),
-                (Object.keys(consentTitles) as (keyof typeof consentTitles)[])
+                kindsOf(p)
                   .filter((kind) => consentOf(p, kind))
                   .map((kind) => consentTitles[kind])
                   .join(t('، ', ', ')),
@@ -244,13 +288,18 @@ export function Queue() {
             ]}
           />
           <Link to={`/history/${p.id}`}>{t('سجل الكارت', 'Card history')}</Link>
+          {p.adult && <SaysAdult id={p.guardian.id} />}
           {p.own_account && !p.adult && (
             <>
               <h3>{t('ولي الأمر', 'Guardian')}</h3>
               <p className="quiet">
-                {t('اللاعب سجّل بنفسه وولي أمره وافق من اللينك. المكالمة مش لازمة، ولو كلّمته سجّلها.', 'The player signed up themselves and their guardian approved from the link. A call is not needed. If you make one, record it.')}
+                {t(
+                  'اللاعب سجّل بنفسه وولي أمره وافق من اللينك. المكالمة مش لازمة، ولو كلّمته سجّلها.',
+                  'The player signed up themselves and their guardian approved from the link. A call is not needed. If you make one, record it.',
+                )}
               </p>
-              <Guardian name={p.guardian.name} phone={p.guardian.phone} relation={p.guardian.relation} called={!!p.guardian.called_at} />
+              <Guardian name={p.guardian.name} phone={p.guardian.phone} relation={p.guardian.relation} called={p.guardian.called_at} />
+              {p.guardian.same_device && <p className="quiet">{sameDevice}</p>}
               {!p.guardian.called_at && (
                 <Act
                   does={async () => {
@@ -284,6 +333,7 @@ export function Queue() {
       )}
       {alone.map((v) => (
         <Box key={v.id} title={t(`${v.first_name}، ${years(v.age)}`, `${v.first_name}, ${years(v.age)}`)}>
+          {v.adult && <SaysAdult />}
           <Clip v={v} of={v.first_name} />
         </Box>
       ))}
@@ -448,6 +498,7 @@ function PersonTags({ of: p }: { of: Person }) {
     <div className="wrap">
       {p.suspended && <Tag tone="bad">{t('موقوف', 'Suspended')}</Tag>}
       {p.is_reviewer && <Tag>{t('مراجع', 'Reviewer')}</Tag>}
+      {p.adult_player && <Tag>{t('مسجّل ١٨ سنة أو أكتر', 'Signed up as 18 or older')}</Tag>}
       {p.player_account ? (
         <Tag tone={accountTones[p.player_account]}>
           {t(`لاعب، الحساب ${accountStates[p.player_account]}`, `Player, account ${accountStates[p.player_account].toLowerCase()}`)}
@@ -554,7 +605,16 @@ export function PersonPage() {
   return (
     <Page title={p.name} back="/people">
       <Box>
-        <Facts of={[[t('الموبايل', 'Mobile'), <Phone>{digits(p.phone)}</Phone>]]} />
+        <Facts
+          of={[
+            [t('الموبايل', 'Mobile'), <Phone>{digits(p.phone)}</Phone>],
+            [
+              t('تاريخ الميلاد', 'Date of birth'),
+              p.birth_date && t(`${wireDay(p.birth_date)}، ${years(ageOn(p.birth_date))}`, `${wireDay(p.birth_date)}, ${years(ageOn(p.birth_date))}`),
+            ],
+            [t('ملاحظة المراجع', "Reviewer's note"), p.reviewer_note],
+          ]}
+        />
         <PersonTags of={p} />
         {!p.verified && !p.player_account && (
           <Act
@@ -583,6 +643,7 @@ export function PersonPage() {
           />
         </Box>
       )}
+      {p.player_account && <AgeOf key={`${p.birth_date} ${p.player_account}`} person={p} done={revalidate} />}
       {!!p.accounts?.length && (
         <Box title={t('حسابات لاعيبة وافق عليها', 'Player accounts they approved')}>
           {p.accounts.map((a) => (
@@ -713,6 +774,91 @@ export function PersonPage() {
         </Act>
       )}
     </Page>
+  );
+}
+
+/** A wrong date of birth, and a player who has no guardian but should. Both say why, for the other reviewers. */
+function AgeOf({ person: p, done }: { person: PersonDetails; done: () => Promise<unknown> }) {
+  const { adult_age, min_signup_age: least, max_signup_age: most } = useSession().meta;
+  const [what, setWhat] = useState<'date' | 'guardian'>(),
+    [birth, setBirth] = useState(p.birth_date ?? ''),
+    [note, setNote] = useState(''),
+    [tried, setTried] = useState(false);
+  const back = what === 'guardian',
+    from = !back && p.adult_player ? adult_age : least,
+    to = back ? adult_age - 1 : most,
+    age = birth ? ageOn(birth) : -1;
+  const wrong = {
+    birth: (age < from || age > to) && t(`السن لازم يكون من ${years(from)} لـ ${years(to)}`, `The age must be from ${from} to ${to}`),
+    note: !note.trim() && t('اكتب السبب', 'Write the reason'),
+  };
+  const shown: Partial<typeof wrong> = tried ? wrong : {};
+  const choose = (next: typeof what) => {
+    setWhat(next);
+    setTried(false);
+  };
+  if (!what)
+    return (
+      <Box title={t('السن وولي الأمر', 'Age and guardian')}>
+        <Act does={async () => choose('date')}>{t('صلّح تاريخ الميلاد', 'Correct the date of birth')}</Act>
+        {p.player_account !== 'waiting' && (
+          <Act look="bad" does={async () => choose('guardian')}>
+            {p.adult_player
+              ? t('شكله أصغر من ١٨: رجّعه يستنى ولي أمر', 'Looks under 18: send back to wait for a guardian')
+              : t('ولي الأمر مش صح: رجّعه يستنى ولي أمر', 'False guardian: send back to wait for a guardian')}
+          </Act>
+        )}
+      </Box>
+    );
+  return (
+    <Box title={back ? t('رجّعه يستنى ولي أمر', 'Send back to wait for a guardian') : t('صلّح تاريخ الميلاد', 'Correct the date of birth')}>
+      {back && (
+        <p>
+          {t(
+            'الكارت هيختفي والدعوات هتتلغي على طول، والحساب يقف لحد ما ولي أمر يوافق. لو محدش وافق في خلال شهر، كل حاجة بتتمسح.',
+            'The card is hidden and the invitations are cancelled at once, and the account stops until a guardian approves. If nobody does within a month, everything is erased.',
+          )}
+        </p>
+      )}
+      <Form
+        does={async () => {
+          setTried(true);
+          if (wrong.birth || wrong.note) return showFirstProblem();
+          await (back ? api.needsGuardian : api.correctBirthDate)(p.id, birth, note.trim());
+          say(back ? t('الحساب مستني ولي أمر دلوقتي.', 'The account now waits for a guardian.') : t('تاريخ الميلاد اتصلّح.', 'The date of birth is corrected.'));
+          choose(undefined);
+          await done();
+        }}
+      >
+        {(busy) => (
+          <>
+            <Field
+              label={back ? t('تاريخ الميلاد الصح', 'The right date of birth') : t('تاريخ الميلاد', 'Date of birth')}
+              type="date"
+              max={wireDate(new Date())}
+              value={birth}
+              onChange={setBirth}
+              error={shown.birth}
+            />
+            <Field
+              label={t('السبب', 'Reason')}
+              hint={t('المراجعين بس اللي بيقروه', 'Only reviewers read it')}
+              lines={2}
+              maxLength={300}
+              value={note}
+              onChange={setNote}
+              error={shown.note}
+            />
+            <div className="pair">
+              <Submit busy={busy}>{back ? t('رجّعه يستنى', 'Send back') : t('احفظ', 'Save')}</Submit>
+              <button type="button" className="btn" onClick={() => choose(undefined)}>
+                {t('رجوع', 'Back')}
+              </button>
+            </div>
+          </>
+        )}
+      </Form>
+    </Box>
   );
 }
 

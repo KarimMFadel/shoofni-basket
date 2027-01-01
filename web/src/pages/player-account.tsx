@@ -13,7 +13,7 @@ export const AccountTag = ({ of: a }: { of: PlayerAccount }) => <Tag tone={accou
 /** What the state means for the family, in a sentence. */
 export const accountNote = (a: PlayerAccount) =>
   a.state === 'held'
-    ? t('حد مننا هيكلّمك على رقمك الأول، وبعدها الحساب يفتح.', 'One of us calls you on your number first, and then the account opens.')
+    ? t('موافقتك وصلت. المراجع بيتأكد منها، وبعدها الحساب يفتح.', 'We have your agreement. The reviewer checks it, and then the account opens.')
     : a.state === 'closed'
       ? t(
           'الحساب مقفول، ومفيش مدرب شايف حاجة. لو موافقتك خلصت مدتها، وافق من جديد.',

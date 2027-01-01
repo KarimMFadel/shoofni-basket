@@ -72,11 +72,11 @@ export function Needs() {
   );
 }
 
-const ageOptions = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 6), years(i + 6)]));
-
 export function NewNeed() {
   const coaching = useSession().me!.mandates?.filter((m) => m.kind === 'coach') ?? [],
-    navigate = useNavigate();
+    navigate = useNavigate(),
+    { min_need_age: youngest, max_need_age: oldest } = useSession().meta;
+  const ageOptions = Object.fromEntries(Array.from({ length: oldest - youngest + 1 }, (_, i) => [String(i + youngest), years(i + youngest)]));
   const draft = useDraft('need', {
     club_id: coaching[0]?.club_id ?? '',
     category: undefined as NeedInput['category'] | undefined,
@@ -440,10 +440,15 @@ export function CandidatePage() {
             </div>
           )}
           <p className="quiet">
-            {t(
-              'ردك بيتحفظ عندك إنت. ولي الأمر بيوصله الدعوة بس، بعد ما النادي يأكدها.',
-              'Your answer stays with you. The guardian only gets an invitation, once the club confirms it.',
-            )}
+            {c.adult
+              ? t(
+                  'ردك بيتحفظ عندك إنت. اللاعب بيوصله الدعوة بس، بعد ما النادي يأكدها.',
+                  'Your answer stays with you. The player only gets an invitation, once the club confirms it.',
+                )
+              : t(
+                  'ردك بيتحفظ عندك إنت. ولي الأمر بيوصله الدعوة بس، بعد ما النادي يأكدها.',
+                  'Your answer stays with you. The guardian only gets an invitation, once the club confirms it.',
+                )}
           </p>
           <Box title={t('المكان في الملعب', 'Place on the court')}>
             <Court at={c.position} />
@@ -494,9 +499,13 @@ export function CandidatePage() {
           more={[
             [
               t('النادي السابق', 'Previous club'),
-              c.may_ask_previous_club
-                ? t('ولي الأمر موافق إنك تسأل هناك', 'The guardian agrees that you can ask there')
-                : t('ولي الأمر لسه ما وافقش إنك تسأل هناك', "The guardian hasn't agreed to you asking there"),
+              c.adult
+                ? c.may_ask_previous_club
+                  ? t('اللاعب موافق إنك تسأل هناك', 'The player agrees that you can ask there')
+                  : t('اللاعب لسه ما وافقش إنك تسأل هناك', "The player hasn't agreed to you asking there")
+                : c.may_ask_previous_club
+                  ? t('ولي الأمر موافق إنك تسأل هناك', 'The guardian agrees that you can ask there')
+                  : t('ولي الأمر لسه ما وافقش إنك تسأل هناك', "The guardian hasn't agreed to you asking there"),
             ],
           ]}
         />
@@ -513,6 +522,7 @@ export function Invite() {
     <Page title={t(`دعوة ${c.first_name}`, `Invite ${c.first_name}`)} back={here} full docked>
       <DetailsForm
         name={`invite:${need.id}:${c.id}`}
+        adult={c.adult}
         send={async (details) => {
           await api.invite(need.id, c.id, details);
           say(t('الدعوة راحت لإداري النادي يأكدها', 'The invitation went to the club officer to confirm'));

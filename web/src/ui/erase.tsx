@@ -24,44 +24,50 @@ export function Erase({ look = 'text bad', to }: { look?: string; to?: string })
   async function erase() {
     const yes = await sure(
       t(`تمسح حسابك، ${me.name}؟`, `Delete your account, ${me.name}?`),
-      me.player_account === 'waiting'
+      me.adult_player
         ? t(
-            'الطلب هيتلغي، واللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. مفيش رجوع بعد كده.' + reportStays,
-            "Your request is cancelled, your guardian's link stops working and your details are erased. This can't be undone." + reportStays,
+            'هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي. ولو وافقت على حساب لاعب تاني، هيتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
+            "We'll delete your account, your card and your videos, and cancel your invitations. If you approved another player's account, it is deleted too. This can't be undone." +
+              reportStays,
           )
-        : me.player_account === 'held'
+        : me.player_account === 'waiting'
           ? t(
-              'الطلب هيتلغي، وبياناتك هتتمسح، وولي أمرك هيعرف. مفيش رجوع بعد كده.' + reportStays,
-              "Your request is cancelled, your details are erased, and we tell your guardian. This can't be undone." + reportStays,
+              'الطلب هيتلغي، واللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. مفيش رجوع بعد كده.' + reportStays,
+              "Your request is cancelled, your guardian's link stops working and your details are erased. This can't be undone." + reportStays,
             )
-          : me.player_account
+          : me.player_account === 'held'
             ? t(
-                'هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وولي أمرك هيعرف. مفيش رجوع بعد كده.' + reportStays,
-                "We'll delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone." + reportStays,
+                'الطلب هيتلغي، وبياناتك هتتمسح، وولي أمرك هيعرف. مفيش رجوع بعد كده.' + reportStays,
+                "Your request is cancelled, your details are erased, and we tell your guardian. This can't be undone." + reportStays,
               )
-            : !works
+            : me.player_account
               ? t(
-                  'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم وحساباتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.' + reportStays,
-                  "We'll delete your account, the players' cards, videos and accounts, and cancel their invitations. This can't be undone." + reportStays,
+                  'هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وولي أمرك هيعرف. مفيش رجوع بعد كده.' + reportStays,
+                  "We'll delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone." + reportStays,
                 )
-              : coach
+              : !works
                 ? t(
-                    'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
-                    "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards or accounts of yours are deleted too. This can't be undone." +
-                      reportStays,
+                    'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم وحساباتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.' + reportStays,
+                    "We'll delete your account, the players' cards, videos and accounts, and cancel their invitations. This can't be undone." + reportStays,
                   )
-                : me.mandates?.some((m) => m.kind === 'officer')
+                : coach
                   ? t(
-                      'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' +
-                        reportStays,
-                      "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards or accounts of yours are deleted too. This can't be undone." +
+                      'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
+                      "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards or accounts of yours are deleted too. This can't be undone." +
                         reportStays,
                     )
-                  : t(
-                      'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
-                      "We'll delete your account, and you can't do your work here any more. Any player cards or accounts of yours are deleted too. This can't be undone." +
-                        reportStays,
-                    ),
+                  : me.mandates?.some((m) => m.kind === 'officer')
+                    ? t(
+                        'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' +
+                          reportStays,
+                        "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards or accounts of yours are deleted too. This can't be undone." +
+                          reportStays,
+                      )
+                    : t(
+                        'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
+                        "We'll delete your account, and you can't do your work here any more. Any player cards or accounts of yours are deleted too. This can't be undone." +
+                          reportStays,
+                      ),
       t('امسح كل حاجة', 'Delete everything'),
     );
     if (yes) await leave(work, true, to);

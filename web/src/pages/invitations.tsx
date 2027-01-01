@@ -8,13 +8,13 @@ import { useDraft } from '../ui/draft';
 import { Icon } from '../ui/icon';
 import { Page, useSession } from '../ui/page';
 import { Act, Box, Check, Empty, Facts, Field, Form, Go, Note, Phone, showFirstProblem, Submit, Tag, Way } from '../ui/parts';
-import { by, endedBy, endReasonText, hiddenPlayer, invitationStates, invitationTones, positions, type Tone } from '../words';
+import { by, endedBy, endReasonText, hiddenPlayer, invitationState, invitationTones, positions, type Tone } from '../words';
 
 const ended = (i: Invitation) => ['cancelled', 'club_declined', 'guardian_declined'].includes(i.state);
 /** The player reads what the guardian reads, and answers nothing. */
 const family = (i: Invitation) => i.as === 'guardian' || i.as === 'player';
 const positionName = (key: string) => (positions as Record<string, string>)[key];
-const State = ({ of }: { of: Invitation }) => <Tag tone={invitationTones[of.state]}>{invitationStates[of.state]}</Tag>;
+const State = ({ of }: { of: Invitation }) => <Tag tone={invitationTones[of.state]}>{invitationState(of)}</Tag>;
 
 /** Every invitation I am part of. Those waiting for me come first. */
 export function Invitations() {
@@ -34,12 +34,17 @@ export function Invitations() {
               ? t('لما تختار «أشوفه في تمرينة» للاعب، دعوته هتظهر هنا.', 'When you choose "Invite to a tryout" for a player, the invitation shows here.')
               : me.mandates?.length
                 ? t('أي دعوة من مدرب في النادي هتظهر هنا عشان تأكدها.', 'Any invitation from a coach at the club shows here for you to confirm.')
-                : me.player_account
+                : me.adult_player
                   ? t(
-                      'أي دعوة ليك هتظهر هنا بعد ما النادي يأكدها. ولي أمرك هو اللي بيرد عليها.',
-                      'Any invitation for you shows here once the club confirms it. Your guardian answers it.',
+                      'أي دعوة ليك هتظهر هنا بعد ما النادي يأكدها، وإنت اللي بترد عليها.',
+                      'Any invitation for you shows here once the club confirms it, and you answer it.',
                     )
-                  : t('أي دعوة لتمرينة هتظهر هنا بعد ما النادي يأكدها.', 'Any invitation to a tryout shows here once the club confirms it.')}
+                  : me.player_account
+                    ? t(
+                        'أي دعوة ليك هتظهر هنا بعد ما النادي يأكدها. ولي أمرك هو اللي بيرد عليها.',
+                        'Any invitation for you shows here once the club confirms it. Your guardian answers it.',
+                      )
+                    : t('أي دعوة لتمرينة هتظهر هنا بعد ما النادي يأكدها.', 'Any invitation to a tryout shows here once the club confirms it.')}
           </p>
         </Empty>
       )}
@@ -99,10 +104,12 @@ const agreeTo = (i: Invitation) =>
   [
     dayAndTime(i.details.starts_at),
     `${t('المكان', 'Place')}: ${i.details.venue}`,
-    `${t('مين يستلم ويسلّم', 'Who meets them and hands them back')}: ${i.details.handover}`,
+    i.details.handover && `${t('مين يستلم ويسلّم', 'Who meets them and hands them back')}: ${i.details.handover}`,
     `${t('تكلفة التمرينة', 'Cost')}: ${i.details.cost_note}`,
     t('اتأكد من النادي نفسه على رقمه الرسمي:', 'Check with the club itself, on its official number:') + ` \u2066${digits(i.club.official_phone)}\u2069`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
 function OneInvitation({ of: i }: { of: Invitation }) {
   const name = i.player?.first_name ?? hiddenPlayer,
@@ -115,7 +122,9 @@ function OneInvitation({ of: i }: { of: Invitation }) {
     guardian = i.as === 'guardian',
     home = family(i),
     off = ended(i);
-  const yes = t(`موافق إن ${name} ${by(category, 'يروح', 'تروح')}`, `Yes, ${name} can go`);
+  /** An adult player who answers, and not their guardian. */
+  const self = i.adult && guardian;
+  const yes = self ? t('موافق أروح', "Yes, I'll go") : t(`موافق إن ${name} ${by(category, 'يروح', 'تروح')}`, `Yes, ${name} can go`);
   // The family has nothing to go to any more, so the old time and place would only mislead.
   const d = home && off ? null : i.details;
 
@@ -140,7 +149,9 @@ function OneInvitation({ of: i }: { of: Invitation }) {
       text: {
         hint: guardian
           ? t('السبب (اختياري)، والمدرب والنادي هيشوفوه', 'Reason (optional). The coach and the club will see it')
-          : t('السبب (اختياري). ولي الأمر مش هيشوفه، هيعرف بس إن مفيش تمرينة.', "Reason (optional). The guardian won't see it, only that there is no tryout."),
+          : i.adult
+            ? t('السبب (اختياري). اللاعب مش هيشوفه، هيعرف بس إن مفيش تمرينة.', "Reason (optional). The player won't see it, only that there is no tryout.")
+            : t('السبب (اختياري). ولي الأمر مش هيشوفه، هيعرف بس إن مفيش تمرينة.', "Reason (optional). The guardian won't see it, only that there is no tryout."),
       },
     });
     if (reason !== null) await step(() => work(reason));
@@ -159,14 +170,18 @@ function OneInvitation({ of: i }: { of: Invitation }) {
         <>
           {!home && (
             <Box title={i.club.name}>
-              <p>{t('الرقم الرسمي اللي ولي الأمر بيتأكد منه.', 'The official number the guardian checks with.')}</p>
+              <p>
+                {i.adult
+                  ? t('الرقم الرسمي اللي اللاعب بيتأكد منه.', 'The official number the player checks with.')
+                  : t('الرقم الرسمي اللي ولي الأمر بيتأكد منه.', 'The official number the guardian checks with.')}
+              </p>
               <Call who={t('النادي', 'the club')} phone={i.club.official_phone} />
             </Box>
           )}
           {i.guardian_phone && (
-            <Box title={t('ولي الأمر', 'Guardian')}>
+            <Box title={i.adult ? t('اللاعب', 'Player') : t('ولي الأمر', 'Guardian')}>
               <p>{t('وافق إنك تشوف رقمه عشان التنسيق.', 'They agreed that you see their number to arrange things.')}</p>
-              <Call who={t('ولي الأمر', 'the guardian')} phone={i.guardian_phone} />
+              <Call who={i.adult ? t('اللاعب', 'the player') : t('ولي الأمر', 'the guardian')} phone={i.guardian_phone} />
             </Box>
           )}
           {home && !off && (
@@ -236,9 +251,21 @@ function OneInvitation({ of: i }: { of: Invitation }) {
       )}
       <section className="box">
         <h2 className="quiet">
-          {home ? t(`${i.club.name} عايز يشوف ${name}`, `${i.club.name} wants to see ${name}`) : t(`تمرينة في ${i.club.name}`, `Tryout at ${i.club.name}`)}
+          {self
+            ? t(`${i.club.name} عايز يشوفك`, `${i.club.name} wants to see you`)
+            : home
+              ? t(`${i.club.name} عايز يشوف ${name}`, `${i.club.name} wants to see ${name}`)
+              : t(`تمرينة في ${i.club.name}`, `Tryout at ${i.club.name}`)}
         </h2>
-        {off && <p className="problem">{home ? t('مفيش تمرينة، ما تروحوش.', "There is no tryout. Don't go.") : t('مفيش تمرينة.', 'There is no tryout.')}</p>}
+        {off && (
+          <p className="problem">
+            {self
+              ? t('مفيش تمرينة، ما تروحش.', "There is no tryout. Don't go.")
+              : home
+                ? t('مفيش تمرينة، ما تروحوش.', "There is no tryout. Don't go.")
+                : t('مفيش تمرينة.', 'There is no tryout.')}
+          </p>
+        )}
         {i.over && !off && <p className="quiet">{t('الميعاد ده عدّى.', 'This time has passed.')}</p>}
         {d ? (
           <>
@@ -267,7 +294,7 @@ function OneInvitation({ of: i }: { of: Invitation }) {
       </section>
       {(i.state !== 'cancelled' || i.end_reason || home) && (
         <Box>
-          {i.state !== 'cancelled' && <Way club={ways[i.state][0]} guardian={ways[i.state][1]} />}
+          {i.state !== 'cancelled' && <Way club={ways[i.state][0]} guardian={ways[i.state][1]} adult={i.adult} />}
           {home && off && i.ended_by && endedBy[i.ended_by] && <p>{endedBy[i.ended_by]}</p>}
           {i.end_reason && (
             <p>
@@ -316,10 +343,12 @@ function OneInvitation({ of: i }: { of: Invitation }) {
         : waitsForMe(i) && (
             <Note icon="shield" title={t('تأكيدك معناه إن النادي عارف بالتمرينة.', 'Confirming means the club knows about this tryout.')}>
               <p>
-                {t(
-                  'راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم من الأهل، ويفضل موجود لحد ما يرجّع لهم.',
-                  'Check the time and place, and that someone will meet the player and stay with them until they are back with their family.',
-                )}
+                {i.adult
+                  ? t('راجع الميعاد والمكان، واتأكد إن فيه حد هيستقبل اللاعب.', 'Check the time and place, and that someone will meet the player.')
+                  : t(
+                      'راجع الميعاد والمكان، واتأكد إن فيه حد هيستلم من الأهل، ويفضل موجود لحد ما يرجّع لهم.',
+                      'Check the time and place, and that someone will meet the player and stay with them until they are back with their family.',
+                    )}
               </p>
             </Note>
           )}
@@ -365,14 +394,17 @@ export function ChangeInvitation() {
     <Page title={t('تغيير الدعوة', 'Change the invitation')} back={here} full docked>
       <Note>
         <p>
-          {t(
-            'أي تغيير بيلغي التأكيد القديم، والنادي وولي الأمر لازم يوافقوا من تاني',
-            'Any change cancels the earlier yes, and the club and the guardian must agree again',
-          )}
+          {i.adult
+            ? t('أي تغيير بيلغي التأكيد القديم، والنادي واللاعب لازم يوافقوا من تاني', 'Any change cancels the earlier yes, and the club and the player must agree again')
+            : t(
+                'أي تغيير بيلغي التأكيد القديم، والنادي وولي الأمر لازم يوافقوا من تاني',
+                'Any change cancels the earlier yes, and the club and the guardian must agree again',
+              )}
         </p>
       </Note>
       <DetailsForm
         name={`change:${i.id}`}
+        adult={i.adult}
         old={i.details}
         send={async (details) => {
           await api.changeInvitation(i.id, details);
@@ -386,7 +418,19 @@ export function ChangeInvitation() {
 }
 
 /** When and where a trial is, for a new invitation or a change. */
-export function DetailsForm({ name, old, send, children }: { name: string; old?: Details | null; send: (details: Details) => Promise<unknown>; children: string }) {
+export function DetailsForm({
+  name,
+  old,
+  adult,
+  send,
+  children,
+}: {
+  name: string;
+  /** Nobody hands them over. */ adult: boolean;
+  old?: Details | null;
+  send: (details: Details) => Promise<unknown>;
+  children: string;
+}) {
   const draft = useDraft(name, {
     starts_at: old ? localTime(new Date(old.starts_at)) : '',
     venue: old?.venue ?? '',
@@ -401,7 +445,7 @@ export function DetailsForm({ name, old, send, children }: { name: string; old?:
       ? t('اختار اليوم والساعة', 'Choose the day and time')
       : fromLocalTime(f.starts_at).getTime() < Date.now() && t('الميعاد لازم يكون لسه ما جاش', 'The time must be in the future'),
     venue: !f.venue.trim() && t('اكتب المكان بالتفصيل', 'Write the exact place'),
-    handover: !f.handover.trim() && t('اكتب مين يستلم من الأهل ويرجّع لهم', 'Write who meets the player and hands them back'),
+    handover: !adult && !f.handover.trim() && t('اكتب مين يستلم من الأهل ويرجّع لهم', 'Write who meets the player and hands them back'),
     cost_note: !f.cost_note.trim() && t('اكتب التكلفة، أو «مفيش»', 'Write the cost, or "none"'),
   };
   const shown: Partial<typeof wrong> = tried ? wrong : {};
@@ -414,7 +458,7 @@ export function DetailsForm({ name, old, send, children }: { name: string; old?:
         const details = {
           starts_at: fromLocalTime(f.starts_at).toISOString(),
           venue: f.venue.trim(),
-          handover: f.handover.trim(),
+          handover: adult ? '' : f.handover.trim(),
           cost_note: f.cost_note.trim(),
         };
         await send(details);
@@ -440,29 +484,40 @@ export function DetailsForm({ name, old, send, children }: { name: string; old?:
               error={shown.venue}
               {...at('venue')}
             />
+            {!adult && (
+              <Field
+                label={t('مين يستلم من الأهل ويرجّع لهم', 'Who meets the player and hands them back')}
+                maxLength={200}
+                placeholder={t('مثال: إداري السلة عند البوابة', 'Example: the basketball officer at the gate')}
+                error={shown.handover}
+                {...at('handover')}
+              />
+            )}
             <Field
-              label={t('مين يستلم من الأهل ويرجّع لهم', 'Who meets the player and hands them back')}
+              label={adult ? t('أي تكلفة على اللاعب', 'Any cost to the player') : t('أي تكلفة على الأسرة', 'Any cost to the family')}
               maxLength={200}
-              placeholder={t('مثال: إداري السلة عند البوابة', 'Example: the basketball officer at the gate')}
-              error={shown.handover}
-              {...at('handover')}
-            />
-            <Field
-              label={t('أي تكلفة على الأسرة', 'Any cost to the family')}
-              maxLength={200}
-              hint={t('لو فيه أي مبلغ، اكتبه هنا. الأهل لازم يعرفوه قبل ما يوافقوا.', 'Write any amount here. Families must know it before they say yes.')}
+              hint={
+                adult
+                  ? t('لو فيه أي مبلغ، اكتبه هنا. اللاعب لازم يعرفه قبل ما يوافق.', 'Write any amount here. The player must know it before they say yes.')
+                  : t('لو فيه أي مبلغ، اكتبه هنا. الأهل لازم يعرفوه قبل ما يوافقوا.', 'Write any amount here. Families must know it before they say yes.')
+              }
               error={shown.cost_note}
               {...at('cost_note')}
             />
           </Box>
           <div className="side">
             <Box title={t('إيه اللي هيحصل بعد كده', 'What happens next')}>
-              <Way club="wait" guardian="quiet" />
+              <Way club="wait" guardian="quiet" adult={adult} />
               <p className="quiet">
-                {t(
-                  'الدعوة بتروح لإداري النادي الأول. لما يأكدها، ولي الأمر يشوفها ويقرر.',
-                  'The invitation goes to the club officer first. Once it is confirmed, the guardian sees it and decides.',
-                )}
+                {adult
+                  ? t(
+                      'الدعوة بتروح لإداري النادي الأول. لما يأكدها، اللاعب يشوفها ويقرر.',
+                      'The invitation goes to the club officer first. Once it is confirmed, the player sees it and decides.',
+                    )
+                  : t(
+                      'الدعوة بتروح لإداري النادي الأول. لما يأكدها، ولي الأمر يشوفها ويقرر.',
+                      'The invitation goes to the club officer first. Once it is confirmed, the guardian sees it and decides.',
+                    )}
               </p>
             </Box>
             <div className="dock">

@@ -21,6 +21,7 @@ async function signUp(page: Page, own: string) {
   await page.goto('/signup');
   await page.getByLabel('اسمك الأول').fill('تجربة');
   await page.getByLabel('تاريخ ميلادك').fill(`${new Date().getFullYear() - 14}-01-01`);
+  await page.getByRole('button', { name: 'كمّل', exact: true }).click();
   await page.getByLabel('رقم موبايلك').fill(own);
   await page.getByLabel('رقم موبايل ولي أمرك').fill(number());
   await page.getByRole('button', { name: 'ابعت لي الكود' }).click();

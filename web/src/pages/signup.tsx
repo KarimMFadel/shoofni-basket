@@ -1,17 +1,17 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLoaderData, useRevalidator } from 'react-router';
-import { api, ApiError, type MySignUp } from '../api';
+import { api, ApiError, type ConsentText, type MySignUp } from '../api';
 import { keepDraft, readDraft } from '../drafts';
-import { ageOn, dayAndTime, digits, phoneToWire, shortDate, wireDate } from '../format';
+import { ageOn, dayAndTime, digits, phoneToWire, shortDate, wireDate, years } from '../format';
 import { lang, t } from '../lang';
 import { leave } from '../leave';
 import { siteName } from '../name';
-import { noteWaiting } from '../waiting';
-import { reportStays } from '../words';
+import { noteWaiting, noteYoung, wasYoung } from '../waiting';
+import { consentLasts, errorText, reportStays } from '../words';
 import { say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { Brand, Open, useSession } from '../ui/page';
-import { Act, Box, Field, Form, Go, Note, Phone, showFirstProblem, Submit } from '../ui/parts';
+import { Act, Box, Check, Field, Form, Go, Note, Phone, showFirstProblem, Submit } from '../ui/parts';
 
 const minute = 60_000;
 export const wholePhone = t('اكتب رقم موبايل مصري كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write a full Egyptian mobile number, for example 01012345678');
@@ -56,8 +56,11 @@ export function Narrow({ title, end, erase, children }: { title: string; end?: R
 const nothing = {
   first_name: '',
   birth_date: '',
+  on: false, // The name and date are given, and the numbers come next.
   phone: '',
   guardian: '',
+  agreed: 0, // The version of the text an adult said yes to.
+  lang: '', // The language they read it in.
   sentTo: undefined as string | undefined,
   request: '',
   devCode: undefined as string | undefined,
@@ -67,7 +70,8 @@ const nothing = {
 /** The player starts alone. Nothing is stored on the server before the code to their own phone is right. */
 export function SignUp() {
   const { me, meta } = useSession(),
-    { revalidate } = useRevalidator();
+    { revalidate } = useRevalidator(),
+    text = useLoaderData<ConsentText[]>().find((x) => x.kind === 'open_own_account');
   // Kept for as long as a code is good, because changing the language loads the page again.
   const [f, setF] = useState(() => {
     const kept = readDraft('signup', nothing);
@@ -84,9 +88,11 @@ export function SignUp() {
   });
   if (me) return <Navigate to="/" replace />;
 
-  const least = meta.min_signup_age,
+  const { min_signup_age: least, max_signup_age: most, adult_age } = meta,
     age = f.birth_date ? ageOn(f.birth_date) : -1,
-    young = age >= 0 && age < least;
+    /** The page never says which age this turns on: a child would only write another date. */
+    asks = age < adult_age,
+    agreed = !!text && f.agreed === text.version && f.lang === lang;
   const phone = phoneToWire(f.phone),
     guardian = phoneToWire(f.guardian);
   const wrong = {
@@ -95,20 +101,29 @@ export function SignUp() {
       : !/^[\p{L}\p{M}' ’-]+$/u.test(f.first_name.trim()) && t('الاسم حروف بس', 'A name has letters only'), // It goes into our message to the guardian.
     birth_date: !f.birth_date
       ? t('اختار تاريخ ميلادك', 'Choose your date of birth')
-      : (age < 0 || age > 17) && t('التسجيل للاعيبة تحت ١٨ سنة', 'Sign-up is for players under 18'),
+      : (age < least || age > most) && t(`السن لازم يكون من ${years(least)} لـ ${years(most)}`, `The age must be from ${least} to ${most}`),
     phone: !phone && wholePhone,
-    guardian: !guardian ? wholePhone : guardian === phone && t('ده نفس رقمك. اكتب رقم ولي أمرك.', "That is your own number. Write your guardian's."),
+    agreed: !asks && !agreed && t('علّم إنك قريت وموافق الأول', 'Tick that you have read this and agree first'),
+    guardian: !asks ? false : !guardian ? wholePhone : guardian === phone && t('ده نفس رقمك. اكتب رقم ولي أمرك.', "That is your own number. Write your guardian's."),
   };
   const shown: Partial<typeof wrong> = tried ? wrong : {};
 
+  async function goOn() {
+    setTried(true);
+    if (wrong.first_name || wrong.birth_date) return showFirstProblem();
+    if (asks) noteYoung();
+    setTried(false);
+    setF((now) => ({ ...now, on: true, at: Date.now() }));
+  }
   async function send() {
     setTried(true);
-    if (young || Object.values(wrong).some(Boolean)) return showFirstProblem();
+    if (wrong.first_name || wrong.birth_date) return edit(); // A birthday passed meanwhile.
+    if (Object.values(wrong).some(Boolean)) return showFirstProblem();
     const { dev_code, request_id } = await api.signUpCode(phone!, lang);
     setCode('');
     setF((now) => ({ ...now, sentTo: phone, request: request_id, devCode: dev_code, at: Date.now() }));
   }
-  const edit = () => setF((now) => ({ ...now, sentTo: undefined, request: '', devCode: undefined }));
+  const edit = () => setF((now) => ({ ...now, on: false, sentTo: undefined, request: '', devCode: undefined }));
   async function open() {
     try {
       await api.signUp({
@@ -117,14 +132,21 @@ export function SignUp() {
         request_id: f.request,
         first_name: f.first_name.trim(),
         birth_date: f.birth_date,
-        guardian_phone: guardian!,
+        ...(asks ? { guardian_phone: guardian! } : { version: f.agreed, under_18_before: wasYoung() }),
         language: lang,
         client: 'web',
       });
     } catch (error) {
       // The answer to an earlier try may have been lost, and a code works once.
       const mine = error instanceof ApiError && error.code === 'wrong_code' && (await api.me().catch(() => null));
-      if (!mine) throw error;
+      if (!mine) {
+        if (error instanceof ApiError && error.code === 'consent_text_changed') {
+          say(errorText(error));
+          setF((now) => ({ ...now, agreed: 0, sentTo: undefined, request: '', devCode: undefined }));
+          return revalidate(); // Brings the new text.
+        }
+        throw error;
+      }
     }
     keepDraft('signup', nothing, nothing);
     await revalidate();
@@ -142,15 +164,12 @@ export function SignUp() {
       <div>
         <h1>{t('افتح حساب لاعب', 'Open a player account')}</h1>
         <p className="quiet">
-          {t(
-            'اكتب بياناتك ورقم ولي أمرك. هنبعت له يوافق، والحساب مش هيفتح غير بموافقته.',
-            "Write your details and your guardian's number. We'll ask them, and the account opens only if they agree.",
-          )}
+          {t('اكتب بياناتك الحقيقية. المراجع بيقرا كل كارت قبل ما أي مدرب يشوفه.', 'Write your real details. A reviewer reads every card before any coach sees it.')}
         </p>
       </div>
       <div className="box">
-        {!f.sentTo ? (
-          <Form key="details" does={send}>
+        {!f.on ? (
+          <Form key="who" does={goOn}>
             {(busy) => (
               <>
                 <Field
@@ -165,24 +184,28 @@ export function SignUp() {
                   label={t('تاريخ ميلادك', 'Your date of birth')}
                   type="date"
                   autoComplete="bday"
-                  min={`${new Date().getFullYear() - 18}-01-01`}
+                  min={`${new Date().getFullYear() - most - 1}-01-01`}
                   max={wireDate(new Date())}
+                  hint={t('بعد ما الحساب يفتح مش هتقدر تغيّره', "You can't change it once the account is open")}
                   error={shown.birth_date}
                   {...at('birth_date')}
                 />
-                {young && (
-                  <Note title={t(`لسه أقل من ${digits(least)} سنة؟`, `Younger than ${digits(least)}?`)}>
-                    <p>
-                      {t(
-                        'في السن ده ولي الأمر هو اللي بيفتح الحساب ويعمل كارتك من حسابه هو. ودلوقتي في فترة التجربة حسابات أولياء الأمور بالدعوة بس، فما تقدروش تبدأوا من هنا.',
-                        "At this age your guardian opens the account and makes your card from their own. During the pilot guardians join by invitation only, so you can't start here.",
-                      )}
-                    </p>
-                  </Note>
-                )}
+                <p className="quiet">
+                  {t('بنحفظ إيه عنك ومين بيشوفه؟ اقرا ', 'What do we keep about you, and who sees it? Read the ')}
+                  <Link to="/privacy">{t('سياسة الخصوصية', 'privacy policy')}</Link>.
+                </p>
+                <Submit busy={busy}>{t('كمّل', 'Continue')}</Submit>
+              </>
+            )}
+          </Form>
+        ) : !f.sentTo ? (
+          <Form key="phones" does={send}>
+            {(busy) => (
+              <>
                 <Field
                   label={t('رقم موبايلك', 'Your mobile number')}
                   type="tel"
+                  autoFocus
                   inputMode="tel"
                   autoComplete="tel"
                   dir="ltr"
@@ -190,24 +213,39 @@ export function SignUp() {
                   error={shown.phone}
                   {...at('phone')}
                 />
-                <Field
-                  label={t('رقم موبايل ولي أمرك', "Your guardian's mobile number")}
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="off"
-                  dir="ltr"
-                  hint={t('باباك أو مامتك أو اللي مسؤول عنك.', 'Your father, your mother or whoever is responsible for you.')}
-                  error={shown.guardian}
-                  {...at('guardian')}
-                />
+                {asks && (
+                  <Field
+                    label={t('رقم موبايل ولي أمرك', "Your guardian's mobile number")}
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    dir="ltr"
+                    hint={t(
+                      'باباك أو مامتك أو اللي مسؤول عنك. هنبعت له يوافق، والحساب بيفتح بموافقته.',
+                      "Your father, your mother or whoever is responsible for you. We'll ask them, and the account opens once they agree.",
+                    )}
+                    error={shown.guardian}
+                    {...at('guardian')}
+                  />
+                )}
+                {!asks && text && (
+                  <>
+                    <p className="lines">{t(text.body, text.body_en)}</p>
+                    <p className="quiet">{consentLasts(text.valid_days)}</p>
+                    <Check checked={agreed} onChange={(on) => setF((now) => ({ ...now, agreed: on ? text.version : 0, lang, at: Date.now() }))} error={shown.agreed}>
+                      {t('قريت الموافقة وموافق عليها', 'I have read the text above and agree to it')}
+                    </Check>
+                  </>
+                )}
                 <p className="quiet">
                   {t('بنحفظ إيه عنك ومين بيشوفه؟ اقرا ', 'What do we keep about you, and who sees it? Read the ')}
                   <Link to="/privacy">{t('سياسة الخصوصية', 'privacy policy')}</Link>
-                  {t(' مع ولي أمرك.', ' with your guardian.')}
+                  {asks ? t(' مع ولي أمرك.', ' with your guardian.') : '.'}
                 </p>
-                <Submit busy={busy} disabled={young}>
-                  {t('ابعت لي الكود', 'Send me the code')}
-                </Submit>
+                <Submit busy={busy}>{t('ابعت لي الكود', 'Send me the code')}</Submit>
+                <button type="button" className="btn text" onClick={edit}>
+                  {t('ارجع للاسم', 'Back to your name')}
+                </button>
               </>
             )}
           </Form>
@@ -219,13 +257,15 @@ export function SignUp() {
                   {t('بعتنالك كود على', 'We sent a code to')} <Phone>{digits(f.sentTo!)}</Phone>
                 </p>
                 <CodeField value={code} onChange={setCode} dev={f.devCode} />
-                <p className="quiet">
-                  {t('بعد الكود هنبعت لولي أمرك على', "After the code, we'll message your guardian on")} <Phone>{digits(guardian ?? '')}</Phone>
-                </p>
+                {asks && (
+                  <p className="quiet">
+                    {t('بعد الكود هنبعت لولي أمرك على', "After the code, we'll message your guardian on")} <Phone>{digits(guardian ?? '')}</Phone>
+                  </p>
+                )}
                 <Submit busy={busy} disabled={code.length !== 6}>
-                  {t('ابعت لولي أمري', 'Ask my guardian')}
+                  {asks ? t('ابعت لولي أمري', 'Ask my guardian') : t('افتح حسابي', 'Open my account')}
                 </Submit>
-                <button type="button" className="btn text" onClick={edit}>
+                <button type="button" className="btn text" onClick={() => setF((now) => ({ ...now, sentTo: undefined, request: '', devCode: undefined }))}>
                   {t('عدّل البيانات أو اطلب كود جديد', 'Change the details or ask for a new code')}
                 </button>
               </>
@@ -233,12 +273,14 @@ export function SignUp() {
           </Form>
         )}
       </div>
-      <p className="quiet center">
-        {t(
-          'رسالة ولي أمرك فيها اسمك الأول بس. ولو ما وافقش، بياناتك بتتمسح.',
-          "The message to your guardian holds only your first name. If they don't agree, your details are erased.",
-        )}
-      </p>
+      {f.on && asks && (
+        <p className="quiet center">
+          {t(
+            'رسالة ولي أمرك فيها اسمك الأول بس. ولو ما وافقش، بياناتك بتتمسح.',
+            "The message to your guardian holds only your first name. If they don't agree, your details are erased.",
+          )}
+        </p>
+      )}
     </Narrow>
   );
 }
@@ -256,7 +298,7 @@ const ReportLink = () => (
 
 /** Where a player's account stands until it opens. The page asks again by itself. */
 export function Waiting() {
-  const s = useLoaderData<MySignUp | null>(),
+  const { s, texts } = useLoaderData<{ s: MySignUp | null; texts: ConsentText[] }>(),
     me = useSession().me!,
     { revalidate } = useRevalidator();
   useEffect(() => {
@@ -281,15 +323,17 @@ export function Waiting() {
   const cancel = async () => {
     const yes = await sure(
       t('تلغي الطلب؟', 'Cancel the request?'),
-      s?.state === 'held'
-        ? t(
-            'بياناتك هتتمسح، وولي أمرك هيعرف. تقدر تبدأ من جديد في أي وقت.' + reportStays,
-            'Your details are erased, and we tell your guardian. You can start again at any time.' + reportStays,
-          )
-        : t(
-            'اللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. تقدر تبدأ من جديد في أي وقت.' + reportStays,
-            "Your guardian's link stops working and your details are erased. You can start again at any time." + reportStays,
-          ),
+      s?.adult || s?.guardian_phone_needed
+        ? t('بياناتك هتتمسح كلها. تقدر تبدأ من جديد في أي وقت.' + reportStays, 'All your details are erased. You can start again at any time.' + reportStays)
+        : s?.state === 'held'
+          ? t(
+              'بياناتك هتتمسح، وولي أمرك هيعرف. تقدر تبدأ من جديد في أي وقت.' + reportStays,
+              'Your details are erased, and we tell your guardian. You can start again at any time.' + reportStays,
+            )
+          : t(
+              'اللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. تقدر تبدأ من جديد في أي وقت.' + reportStays,
+              "Your guardian's link stops working and your details are erased. You can start again at any time." + reportStays,
+            ),
       t('الغي الطلب', 'Cancel the request'),
     );
     if (yes) await leave(api.deleteMe);
@@ -297,10 +341,7 @@ export function Waiting() {
   const erase = async () => {
     const yes = await sure(
       t('تمسح حسابك؟', 'Delete your account?'),
-      t(
-        'هنمسح حسابك وكارتك وفيديوهاتك، وولي أمرك هيعرف. مفيش رجوع بعد كده.' + reportStays,
-        "We'll delete your account, your card and your videos, and tell your guardian. This can't be undone." + reportStays,
-      ),
+      t('هنمسح حسابك وكارتك وفيديوهاتك. مفيش رجوع بعد كده.' + reportStays, "We'll delete your account, your card and your videos. This can't be undone." + reportStays),
       t('امسح كل حاجة', 'Delete everything'),
     );
     if (yes) await leave(api.deleteMe, true);
@@ -318,15 +359,54 @@ export function Waiting() {
         </div>
       </Narrow>
     );
+  if (s.own_yes_needed)
+    return (
+      <Narrow title={t('موافقتك إنت', 'Your own agreement')} end={out}>
+        <OwnYes text={texts.find((x) => x.kind === 'open_own_account')} again={s.adult} />
+        <ReportLink />
+        <Act look="text bad" does={erase}>
+          {t('امسح حسابي', 'Delete my account')}
+        </Act>
+      </Narrow>
+    );
+  if (s.guardian_phone_needed)
+    return (
+      <Narrow title={t('محتاجين ولي أمرك', 'We need your guardian')} end={out}>
+        <div>
+          <h1>{t('حسابك محتاج موافقة ولي أمرك', "Your account needs your guardian's approval")}</h1>
+          <p className="quiet">
+            {t(
+              'المراجع قرا حسابك، وعشان يفتح لازم ولي أمرك يوافق. لحد ما يوافق محدش شايف كارتك.',
+              'The reviewer read your account. For it to open, your guardian has to approve. Until then nobody sees your card.',
+            )}
+          </p>
+        </div>
+        <Box>
+          <GuardianPhone first done={revalidate} />
+          {s.expires_at && (
+            <p className="quiet">
+              {t(
+                `لو ولي أمرك ما وافقش لحد ${shortDate(s.expires_at)}، بياناتك بتتمسح.`,
+                `Without their approval by ${shortDate(s.expires_at)}, your details are erased.`,
+              )}
+            </p>
+          )}
+        </Box>
+        <ReportLink />
+        <Act look="text bad" does={erase}>
+          {t('امسح حسابي', 'Delete my account')}
+        </Act>
+      </Narrow>
+    );
   if (s.state === 'held')
     return (
       <Narrow title={t('فاضل خطوة', 'One step left')} end={out}>
         <div className="box">
-          <h1>{t('ولي أمرك وافق', 'Your guardian agreed')}</h1>
+          <h1>{t('حسابك عند المراجع', 'The reviewer has your account')}</h1>
           <p>
             {t(
-              'فاضل إن حد مننا يكلّمه ويتأكد، وبعدها حسابك يفتح. مش محتاج تعمل حاجة، والصفحة دي هتتحدّث لوحدها.',
-              "One of us still has to call them to check, and then your account opens. You don't need to do anything. This page updates by itself.",
+              'المراجع بيتأكد من البيانات، وبعدها حسابك يفتح. مش محتاج تعمل حاجة، والصفحة دي هتتحدّث لوحدها.',
+              "The reviewer checks the details, and then your account opens. You don't need to do anything. This page updates by itself.",
             )}
           </p>
         </div>
@@ -342,10 +422,15 @@ export function Waiting() {
         <div className="box">
           <h1>{t('حسابك مقفول دلوقتي', 'Your account is closed for now')}</h1>
           <p>
-            {t(
-              'ممكن تكون مدة موافقة ولي أمرك خلصت. خليه يدخل على حسابه ويشوف حالة حسابك. مفيش مدرب شايف كارتك دلوقتي.',
-              "Your guardian's agreement may have run out. Ask them to sign in and look at your account. No coach sees your card now.",
-            )}
+            {s.adult
+              ? t(
+                  'المراجع وقّف الحساب، ومحدش شايف كارتك دلوقتي. لو شايف إن ده غلط، ابعت لنا بلاغ من تحت.',
+                  'The reviewer stopped the account, and nobody sees your card now. If you think this is a mistake, send us a report below.',
+                )
+              : t(
+                  'ممكن تكون مدة موافقة ولي أمرك خلصت. خليه يدخل على حسابه ويشوف حالة حسابك. محدش شايف كارتك دلوقتي.',
+                  "Your guardian's agreement may have run out. Ask them to sign in and look at your account. Nobody sees your card now.",
+                )}
           </p>
         </div>
         <ReportLink />
@@ -357,13 +442,120 @@ export function Waiting() {
   return <Asked of={s} out={out} cancel={cancel} />;
 }
 
+/** The player's own yes: at 18, or when the last one ran out. */
+function OwnYes({ text, again }: { text?: ConsentText; again: boolean }) {
+  const { revalidate } = useRevalidator();
+  const [ticked, setTicked] = useState<number>(),
+    [tried, setTried] = useState(false);
+  if (!text) return null;
+  const agreed = ticked === text.version;
+  return (
+    <>
+      <div>
+        <h1>{again ? t('جدّد موافقتك', 'Agree again') : t('الحساب بقى بتاعك إنت', 'The account is yours now')}</h1>
+        <p className="quiet">
+          {again
+            ? t('موافقتك على الحساب خلصت مدتها. محدش شايف كارتك لحد ما توافق من جديد.', 'Your agreement ran out. Nobody sees your card until you agree again.')
+            : t(
+                'كبرت، وموافقة ولي أمرك خلصت. من دلوقتي إنت اللي بتوافق وبترد على الدعوات. محدش شايف كارتك لحد ما توافق.',
+                "You are an adult now, and your guardian's agreement has ended. From now on you agree for yourself and answer invitations. Nobody sees your card until you do.",
+              )}
+        </p>
+      </div>
+      <Box>
+        <Form
+          does={async () => {
+            setTried(true);
+            if (!agreed) return showFirstProblem();
+            try {
+              await api.agreeMyself(text.version, lang);
+            } finally {
+              await revalidate(); // The text may have changed, or an earlier try went through.
+            }
+          }}
+        >
+          {(busy) => (
+            <>
+              <p className="lines">{t(text.body, text.body_en)}</p>
+              <p className="quiet">{consentLasts(text.valid_days)}</p>
+              <Check
+                checked={agreed}
+                onChange={(on) => setTicked(on ? text.version : undefined)}
+                error={tried && !agreed && t('علّم إنك قريت وموافق الأول', 'Tick that you have read this and agree first')}
+              >
+                {t('قريت الموافقة وموافق عليها', 'I have read the text above and agree to it')}
+              </Check>
+              <Submit busy={busy}>{t('موافق، افتح حسابي', 'I agree, open my account')}</Submit>
+            </>
+          )}
+        </Form>
+      </Box>
+    </>
+  );
+}
+
+/** Corrects the guardian's number, or gives the `first` one. */
+function GuardianPhone({ first, done }: { first?: boolean; done: () => Promise<unknown> }) {
+  const [phone, setPhone] = useState(''),
+    [tried, setTried] = useState(false),
+    wire = phoneToWire(phone);
+  return (
+    <Form
+      does={async () => {
+        setTried(true);
+        if (!wire) return showFirstProblem();
+        try {
+          await api.correctGuardianPhone(wire);
+        } catch (error) {
+          // An earlier try whose answer was lost, or another tab.
+          const before = error instanceof ApiError && ['already_corrected', 'same_guardian_phone'].includes(error.code);
+          if (!before || (!first && (await api.mySignUp())?.can_correct)) throw error;
+        }
+        await done();
+        const saved = (await api.mySignUp())?.guardian_phone?.slice(-3);
+        if (saved && saved !== wire.slice(-3))
+          return say(
+            t(
+              `الرقم كان اتصلّح قبل كده، واللي متسجّل آخره ${digits(saved)}. الرقم الجديد ما اتحفظش.`,
+              `The number was corrected before, to one ending in ${saved}. The new one wasn't saved.`,
+            ),
+          );
+        say(
+          first
+            ? t('وصلنا الرقم. ابعت اللينك لولي أمرك كمان.', 'We have the number. Send your guardian the link too.')
+            : t('الرقم اتصلّح، واللينك القديم وقف.', 'The number is corrected, and the old link stopped working.'),
+        );
+      }}
+    >
+      {(busy) => (
+        <>
+          <Field
+            label={first ? t('رقم موبايل ولي أمرك', "Your guardian's mobile number") : t('الرقم الصح لولي أمرك', "Your guardian's right number")}
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            autoFocus
+            dir="ltr"
+            hint={
+              first
+                ? t('باباك أو مامتك أو اللي مسؤول عنك.', 'Your father, your mother or whoever is responsible for you.')
+                : t('ينفع تصلّحه مرة واحدة، فراجعه كويس.', 'You can correct it once, so check it well.')
+            }
+            error={tried && !wire && wholePhone}
+            value={phone}
+            onChange={setPhone}
+          />
+          <Submit busy={busy}>{first ? t('ابعت لولي أمري', 'Ask my guardian') : t('احفظ الرقم الجديد', 'Save the new number')}</Submit>
+        </>
+      )}
+    </Form>
+  );
+}
+
 function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: () => Promise<unknown> }) {
   const { revalidate } = useRevalidator();
-  const [open, setOpen] = useState(false),
-    [phone, setPhone] = useState(''),
-    [tried, setTried] = useState(false);
-  const wire = phoneToWire(phone),
-    link = s.share_link ?? '',
+  const [open, setOpen] = useState(false);
+  const link = s.share_link ?? '',
     end = digits((s.guardian_phone ?? '').slice(-3));
   const words = t(
     `محتاج موافقتك كولي أمر على حساب لاعب سلة ليا في ${siteName}. اقرا ووافق من هنا: `,
@@ -450,47 +642,12 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
           </button>
         )}
         {s.can_correct && open && (
-          <Form
-            does={async () => {
-              setTried(true);
-              if (!wire) return showFirstProblem();
-              try {
-                await api.correctGuardianPhone(wire);
-              } catch (error) {
-                // An earlier try whose answer was lost, or another tab.
-                if (!(error instanceof ApiError && ['already_corrected', 'same_guardian_phone'].includes(error.code)) || (await api.mySignUp())?.can_correct) throw error;
-              }
+          <GuardianPhone
+            done={async () => {
               setOpen(false);
               await revalidate();
-              const saved = (await api.mySignUp())?.guardian_phone?.slice(-3);
-              if (saved && saved !== wire.slice(-3))
-                return say(
-                  t(
-                    `الرقم كان اتصلّح قبل كده، واللي متسجّل آخره ${digits(saved)}. الرقم الجديد ما اتحفظش.`,
-                    `The number was corrected before, to one ending in ${saved}. The new one wasn't saved.`,
-                  ),
-                );
-              say(t('الرقم اتصلّح، واللينك القديم وقف.', 'The number is corrected, and the old link stopped working.'));
             }}
-          >
-            {(busy) => (
-              <>
-                <Field
-                  label={t('الرقم الصح لولي أمرك', "Your guardian's right number")}
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="off"
-                  autoFocus
-                  dir="ltr"
-                  hint={t('ينفع تصلّحه مرة واحدة، فراجعه كويس.', 'You can correct it once, so check it well.')}
-                  error={tried && !wire && wholePhone}
-                  value={phone}
-                  onChange={setPhone}
-                />
-                <Submit busy={busy}>{t('احفظ الرقم الجديد', 'Save the new number')}</Submit>
-              </>
-            )}
-          </Form>
+          />
         )}
         {!s.can_correct && (
           <p className="quiet">

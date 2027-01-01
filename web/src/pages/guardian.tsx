@@ -5,6 +5,8 @@ import {
   ApiError,
   consentOf,
   counts,
+  kindsOf,
+  showKind,
   live,
   playable,
   roomLeft,
@@ -52,7 +54,10 @@ const Status = ({ of }: { of: Player }) => <Tag tone={playerTones[of.status]}>{p
 
 export function Players() {
   const { players, invitations, accounts } = useLoaderData<{ players: Player[]; invitations: Invitation[]; accounts: PlayerAccount[] }>();
-  const mine = !!useSession().me!.player_account,
+  const me = useSession().me!,
+    adult = me.adult_player,
+    // An adult player may also be somebody's guardian. Then there is a list.
+    mine = !!me.player_account || (adult && !accounts.length && players.every((p) => p.adult)),
     [query] = useSearchParams();
   // A player has one card, so there is no list to show.
   if (mine && players[0]) return <Navigate to={`/players/${players[0].id}`} replace />;
@@ -61,10 +66,15 @@ export function Players() {
       <Page title={t('كارتي', 'My card')}>
         <Empty title={t('حسابك اتفتح. اعمل كارتك', 'Your account is open. Make your card')}>
           <p>
-            {t(
-              'مركزك وطولك ولعبت فين. هتاخد حوالي ٣ دقايق. وبعدها ولي أمرك يقرر يتعرض على المدربين ولا لأ.',
-              'Your position, height and where you played. It takes about 3 minutes. Then your guardian decides if coaches may see it.',
-            )}
+            {adult
+              ? t(
+                  'مركزك وطولك ولعبت فين. هتاخد حوالي ٣ دقايق. وبعدها إنت اللي تقرر يتعرض على المدربين ولا لأ.',
+                  'Your position, height and where you played. It takes about 3 minutes. Then you decide if coaches may see it.',
+                )
+              : t(
+                  'مركزك وطولك ولعبت فين. هتاخد حوالي ٣ دقايق. وبعدها ولي أمرك يقرر يتعرض على المدربين ولا لأ.',
+                  'Your position, height and where you played. It takes about 3 minutes. Then your guardian decides if coaches may see it.',
+                )}
           </p>
           <Go to="/players/new" look="main">
             {t('اعمل كارتي', 'Make my card')}
@@ -105,11 +115,21 @@ export function Players() {
       </Act>
     </Note>
   );
+  /** An adult player adds no card but their own. */
+  const add = adult ? (
+    !players.some((p) => p.adult) && <Go to="/players/new">{t('اعمل كارتي', 'Make my card')}</Go>
+  ) : (
+    <Go to="/players/new">
+      <Icon name="plus" />
+      {t('ضيف لاعب', 'Add a player')}
+    </Go>
+  );
   if (!players.length && accounts.length)
     return (
       <Page title={t('لاعيبتي', 'My players')}>
         {thanks}
         {theirs}
+        {adult && add}
       </Page>
     );
   if (!players.length)
@@ -135,12 +155,7 @@ export function Players() {
           ? t(`${waiting[0]!.player?.first_name}: فيه دعوة مستنية ردك.`, `${waiting[0]!.player?.first_name}: an invitation is waiting for your answer.`)
           : waiting.length > 1 && t(`فيه ${digits(waiting.length)} دعوات مستنيين ردك.`, `${digits(waiting.length)} invitations are waiting for your answer.`)
       }
-      end={
-        <Go to="/players/new">
-          <Icon name="plus" />
-          {t('ضيف لاعب', 'Add a player')}
-        </Go>
-      }
+      end={add}
     >
       {thanks}
       {!!theirs.length && <div className="g2">{theirs}</div>}
@@ -187,14 +202,19 @@ export function Players() {
 export function PlayerPage() {
   const { player: p, account } = useLoaderData<{ player: Player; account?: PlayerAccount }>(),
     { meta, me } = useSession();
-  const mine = !!me!.player_account;
+  /** A player under 18, whose guardian decides. */
+  const mine = !!me!.player_account,
+    own = mine || p.adult;
   const { revalidate } = useRevalidator(),
     navigate = useNavigate();
   const here = `/players/${p.id}`,
     videos = p.videos ?? [];
-  const agreed = !!consentOf(p, 'show_profile'),
+  const show = showKind(p),
+    agreed = !!consentOf(p, show),
     /** The yes to the account itself is enough to keep clips. */
     mayAdd = agreed || p.own_account;
+  /** Reviewed, but without a live yes: it ran out, or the player turned 18. */
+  const shut = p.status === 'published' && !agreed;
   const left = roomLeft(p, meta),
     limit = meta.max_player_seconds * 1000;
   const room = videos.filter(counts).length < meta.max_clips && left >= 1000;
@@ -209,27 +229,29 @@ export function PlayerPage() {
   }, [preparing, revalidate]);
 
   async function withdraw(kind: ConsentKind) {
-    const show = kind === 'show_profile';
+    const shows = kind === show;
     const yes = await sure(
       t('تسحب الموافقة؟', 'Withdraw your consent?'),
-      show
+      shows
         ? t(
             'الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.',
             'The card disappears from coaches at once, the invitations are cancelled, and the videos are deleted for good.',
           )
-        : t(`المدرب مش هيقدر يسأل عن ${p.first_name} في النادي السابق.`, `The coach won't be able to ask about ${p.first_name} at the previous club.`),
+        : p.adult
+          ? t('المدرب مش هيقدر يسأل عنك في النادي السابق.', "The coach won't be able to ask about you at the previous club.")
+          : t(`المدرب مش هيقدر يسأل عن ${p.first_name} في النادي السابق.`, `The coach won't be able to ask about ${p.first_name} at the previous club.`),
       t('اسحب الموافقة', 'Withdraw consent'),
     );
     if (!yes) return;
     await api.withdrawConsent(p.id, kind);
-    if (show) await Promise.all(videos.map((v) => uploads.cancel(v.id)));
+    if (shows) await Promise.all(videos.map((v) => uploads.cancel(v.id)));
     await revalidate();
   }
 
   return (
     <Page
-      title={mine ? t('كارتي', 'My card') : t(`كارت ${p.first_name}`, `${p.first_name}'s card`)}
-      back={mine ? undefined : '/players'}
+      title={own ? t('كارتي', 'My card') : t(`كارت ${p.first_name}`, `${p.first_name}'s card`)}
+      back={own ? undefined : '/players'}
       bottom={
         (p.status === 'draft' || p.status === 'rejected') &&
         (agreed || !mine) &&
@@ -244,7 +266,7 @@ export function PlayerPage() {
             {t('ابعت الكارت للمراجعة', 'Send the card for review')}
           </Act>
         ) : (
-          <Go to={`${here}/consent/show_profile?then=submit`} look="main wide">
+          <Go to={`${here}/consent/${show}?then=submit`} look="main wide">
             {t('ابعت الكارت للمراجعة', 'Send the card for review')}
           </Go>
         ))
@@ -252,7 +274,7 @@ export function PlayerPage() {
       side={
         <>
           <Box title={mine ? t('موافقة ولي أمرك', "Your guardian's consent") : t('موافقتك', 'Your consent')}>
-            {(Object.keys(consentTitles) as ConsentKind[]).map((kind) => {
+            {kindsOf(p).map((kind) => {
               const yes = consentOf(p, kind);
               return (
                 <div key={kind} className="row line">
@@ -283,7 +305,7 @@ export function PlayerPage() {
             {account && <Go to={`/players/accounts/${account.id}`}>{t(`حساب ${p.first_name} وموافقتك عليه`, `${p.first_name}'s account and your agreement to it`)}</Go>}
           </Box>
 
-          {!mine && (
+          {!own && (
             <Act
               look="text bad"
               does={async () => {
@@ -315,9 +337,23 @@ export function PlayerPage() {
       <section className="box person">
         <Face of={p.category} />
         <PlayerLine of={p} facts={facts(p)}>
-          <Status of={p} />
+          {shut ? <Tag tone="wait">{t('مش ظاهر', 'Hidden')}</Tag> : <Status of={p} />}
         </PlayerLine>
       </section>
+      {shut && (
+        <Note tone="bad" title={t('مفيش حد شايف الكارت دلوقتي.', 'Nobody can see the card now.')}>
+          <p>
+            {mine
+              ? t('محتاج موافقة ولي أمرك من جديد على عرضه.', 'Your guardian needs to agree to showing it again.')
+              : t('محتاج موافقتك على عرضه. لما توافق هيظهر على طول.', 'It needs your consent to showing it. Once you agree, it shows again at once.')}
+          </p>
+          {!mine && (
+            <Go to={`${here}/consent/${show}`} look="small">
+              {t('اقرا وقرر', 'Read and decide')}
+            </Go>
+          )}
+        </Note>
+      )}
       {p.status === 'rejected' && p.review_note && (
         <Note tone="bad">
           <p>
@@ -342,9 +378,6 @@ export function PlayerPage() {
                   'المدربين مش شايفين الكارت لسه. راجعه وابعته، والمراجع هيشوفه الأول.',
                   "Coaches can't see the card yet. Check it and send it. The reviewer looks at it first.",
                 )}
-            {!mine &&
-              p.own_account &&
-              t(' وقبل أول مرة يتعرض فيها، حد مننا هيكلّمك على رقمك.', ' Before it is shown for the first time, one of us calls you on your number.')}
           </p>
           <ul className="sure tips">
             {(
@@ -387,7 +420,7 @@ export function PlayerPage() {
         )}
         <Clips of={videos} />
         {room && (
-          <Go to={mayAdd ? `${here}/clip` : `${here}/consent/show_profile?then=clip`}>
+          <Go to={mayAdd ? `${here}/clip` : `${here}/consent/${show}?then=clip`}>
             <Icon name="plus" />
             {t('ضيف فيديو', 'Add video')}
           </Go>
@@ -507,12 +540,14 @@ export function ConsentPage() {
         </Act>
       }
     >
-      <Box title={t(`بالنيابة عن ${player.first_name}`, `On behalf of ${player.first_name}`)}>
+      <Box title={player.adult ? t('عن نفسك', 'For yourself') : t(`بالنيابة عن ${player.first_name}`, `On behalf of ${player.first_name}`)}>
         <p className="lines">{t(text.body, text.body_en)}</p>
       </Box>
       <p className="quiet">
         {t('الموافقة سارية', 'Your consent lasts')} {digits(text.valid_days)}{' '}
-        {t('يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', "days, and you can withdraw it at any time from the player's card.")}
+        {player.adult
+          ? t('يوم، وتقدر تسحبها في أي وقت من كارتك.', 'days, and you can withdraw it at any time from your card.')
+          : t('يوم، وتقدر تسحبها في أي وقت من كارت اللاعب.', "days, and you can withdraw it at any time from the player's card.")}
       </p>
     </Page>
   );
@@ -534,11 +569,17 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
   const navigate = useNavigate(),
     { revalidate } = useRevalidator(),
     today = new Date(),
-    me = useSession().me!,
-    mine = !!me.player_account;
+    { me: session, meta } = useSession(),
+    me = session!,
+    adultAge = meta.adult_age,
+    /** Under 18: the guardian decides. */
+    mine = !!me.player_account,
+    adult = old ? old.adult : me.adult_player,
+    /** Their own card. The date of birth came with the account. */
+    own = mine || adult;
   const draft = useDraft(old ? `card:${old.id}` : 'card', {
-    first_name: old?.first_name ?? (mine ? me.name : ''),
-    birth_date: mine ? '' : (old?.birth_date ?? ''), // A player's is never part of what they write.
+    first_name: old?.first_name ?? (own ? me.name : ''),
+    birth_date: own ? '' : (old?.birth_date ?? ''), // A player's is never part of what they write.
     category: old?.category,
     position: old?.position,
     second_position: old?.second_position,
@@ -557,7 +598,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     training_days: old?.training_days ?? [],
   });
   const { setValue: setF } = draft,
-    f = mine ? { ...draft.value, birth_date: old?.birth_date ?? birth ?? '' } : draft.value;
+    f = own ? { ...draft.value, birth_date: old?.birth_date ?? birth ?? '' } : draft.value;
   // Somebody may have changed the same card on another device since this form opened.
   const [base, setBase] = useState(old?.revision),
     [changed, setChanged] = useState(false);
@@ -575,7 +616,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     first_name: !f.first_name.trim() && t('اكتب الاسم الأول', 'Write the first name'),
     birth_date: !f.birth_date
       ? t('اختار تاريخ الميلاد', 'Choose the date of birth')
-      : (age < 6 || age > 17) && t('السن لازم يكون من ٦ لـ ١٧ سنة', 'The age must be from 6 to 17'),
+      : !own && (age < 6 || age >= adultAge) && t(`السن لازم يكون من ${years(6)} لـ ${years(adultAge - 1)}`, `The age must be from 6 to ${adultAge - 1}`),
     category: !f.category && t('اختار بنين ولا بنات', 'Choose boys or girls'),
     position: !f.position && t('اختار المركز', 'Choose the position'),
     height:
@@ -620,19 +661,14 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
       }
     }
     // The call to the guardian was about the child on the card. A player can't change the birth date here.
-    const other = old && (card.first_name !== old.first_name || card.category !== old.category || (!mine && card.birth_date !== old.birth_date));
+    const other = old && (card.first_name !== old.first_name || card.category !== old.category || (!own && card.birth_date !== old.birth_date));
     if (other && old.status !== 'draft') {
       const yes = await sure(
         t('تحفظ التغيير ده؟', 'Save this change?'),
-        mine
-          ? t(
-              'غيّرت الاسم أو الفئة. ممكن المراجع يحتاج يكلّم ولي أمرك تاني، وساعتها الدعوات بتتلغي، حتى اللي اتوافق عليها.',
-              'You changed the name or the category. The reviewer may need to call your guardian again, and then the invitations are cancelled, also the accepted ones.',
-            )
-          : t(
-              'غيّرت الاسم أو تاريخ الميلاد أو الفئة. ممكن المراجع يحتاج يكلّمك تاني، وساعتها الدعوات بتتلغي، حتى اللي وافقت عليها.',
-              'You changed the name, the date of birth or the category. The reviewer may need to call you again, and then the invitations are cancelled, also the ones you accepted.',
-            ),
+        t(
+          'دي حاجة أساسية في الكارت، فالمدربين مش هيشوفوه لحد ما المراجع يقراه تاني. الدعوات اللي اتوافق عليها بتفضل زي ما هي.',
+          'This is a main part of the card, so coaches stop seeing it until the reviewer has read it again. Invitations already accepted stay as they are.',
+        ),
         t('احفظ', 'Save'),
       );
       if (!yes) return;
@@ -641,10 +677,10 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     try {
       saved = await (old ? api.changePlayer(old.id, card) : api.createPlayer(card));
     } catch (error) {
-      if (!(mine && error instanceof ApiError && error.code === 'guardian_only')) throw error;
-      // The guardian corrected the date of birth meanwhile.
+      if (!(own && error instanceof ApiError && ['guardian_only', 'reviewer_only'].includes(error.code))) throw error;
+      // The guardian or a reviewer corrected the date of birth meanwhile.
       await revalidate();
-      return say(t('ولي أمرك صلّح تاريخ الميلاد، وجبناه هنا. راجع واحفظ تاني.', 'Your guardian corrected the date of birth, and it is here now. Check, and save again.'));
+      return say(t('تاريخ ميلادك اتصلّح عندنا، وجبناه هنا. راجع واحفظ تاني.', 'Your date of birth was corrected, and it is here now. Check, and save again.'));
     }
     draft.forget();
     await navigate(`/players/${saved.id}`, { replace: true });
@@ -653,7 +689,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
   const { [f.position ?? 'none']: _, ...others } = positions as Record<string, string>;
   return (
     <Page
-      title={old ? t('تعديل الكارت', 'Edit the card') : mine ? t('اعمل كارتك', 'Make your card') : t('كارت لاعب جديد', 'New player card')}
+      title={old ? t('تعديل الكارت', 'Edit the card') : own ? t('اعمل كارتك', 'Make your card') : t('كارت لاعب جديد', 'New player card')}
       back={old ? `/players/${old.id}` : '/players'}
       full
       docked
@@ -695,14 +731,19 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
                   <Field
                     label={t('تاريخ الميلاد', 'Date of birth')}
                     type="date"
-                    min={`${today.getFullYear() - 18}-01-01`}
+                    min={own ? undefined : `${today.getFullYear() - adultAge}-01-01`}
                     max={wireDate(today)}
                     hint={
-                      mine
-                        ? t('ولي أمرك وافق عليه، وهو بس اللي يقدر يغيّره', 'Your guardian agreed to it, and only they can change it')
-                        : t('المدرب بيشوف السن بس', 'Coaches see only the age')
+                      adult
+                        ? t(
+                            'المدرب بيشوف السن بس. لو التاريخ غلط، ابعت لنا بلاغ من حسابك',
+                            'Coaches see only the age. If the date is wrong, send us a report from your account',
+                          )
+                        : mine
+                          ? t('ولي أمرك وافق عليه، وهو بس اللي يقدر يغيّره', 'Your guardian agreed to it, and only they can change it')
+                          : t('المدرب بيشوف السن بس', 'Coaches see only the age')
                     }
-                    readOnly={mine}
+                    readOnly={own}
                     error={shown.birth_date}
                     {...at('birth_date')}
                   />

@@ -98,8 +98,8 @@ function Question({ token }: { token: string }) {
           <h1>{t('شكرًا، وصلتنا موافقتك', 'Thank you, we have your answer')}</h1>
           <p>
             {t(
-              'وافقت من موبايل دخل منه لاعب، فحد مننا هيكلّمك الأول قبل ما الحساب يفتح. وما دخّلناكش على حسابك من هنا، عشان يفضل معاك إنت بس. ادخل عليه من موبايلك برقمك.',
-              "You agreed on a phone that a player has used, so one of us calls you before the account opens. We didn't sign you in here, so that your account stays yours alone. Sign in with your number on your own phone.",
+              'وافقت من موبايل دخل منه لاعب، فما دخّلناكش على حسابك من هنا، عشان يفضل معاك إنت بس. ادخل عليه برقمك من موبايلك، وشوف حالة حساب اللاعب.',
+              "You agreed on a phone that a player has used, so we didn't sign you in here. That way your account stays yours alone. Sign in with your number on your own phone to see how the player's account stands.",
             )}
           </p>
         </div>
@@ -268,8 +268,8 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
         <Note title={t('فيه لاعب دخل من الموبايل ده قبل كده.', 'A player has signed in on this phone before.')}>
           <p>
             {t(
-              'لو إنت اللاعب، ابعت اللينك لولي أمرك. لو إنت ولي الأمر، الأحسن تفتحه من موبايلك. لو كمّلت من هنا، ممكن حد مننا يكلّمك الأول.',
-              'If you are the player, send the link to your guardian. If you are the guardian, better open it on your own phone. If you go on here, one of us may call you first.',
+              'لو إنت اللاعب، ابعت اللينك لولي أمرك. لو إنت ولي الأمر، الأحسن تفتحه من موبايلك.',
+              'If you are the player, send the link to your guardian. If you are the guardian, better open it on your own phone.',
             )}
           </p>
         </Note>
@@ -280,14 +280,14 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
           <Box title={t(`إيه هو ${siteName}؟`, `What is ${siteName}?`)}>
             <p>
               {t(
-                'مكان بيعرّف مدربين الأندية على لاعيبة سلة تحت ١٨ سنة. اللاعب بيعمل كارت وفيديو، والمدرب يقدر يدعيه لتمرينة. إحنا لسه في فترة تجربة.',
-                'A place where club coaches find basketball players under 18. The player makes a card and a video, and a coach can invite them to a tryout. We are still in a pilot.',
+                'مكان بيعرّف مدربين الأندية على لاعيبة سلة. اللاعب بيعمل كارت وفيديو، والمدرب يقدر يدعيه لتمرينة. إحنا لسه في فترة تجربة.',
+                'A place where club coaches find basketball players. The player makes a card and a video, and a coach can invite them to a tryout. We are still in a pilot.',
               )}
             </p>
             <ul className="sure tips">
               <li>
                 <Icon name="lock" />
-                {t('مفيش مدرب هيشوف حاجة غير لما توافق مرة تانية.', 'No coach sees anything until you agree a second time.')}
+                {t('محدش غير المراجع هيشوف حاجة غير لما توافق مرة تانية.', 'Nobody but our reviewer sees anything until you agree a second time.')}
               </li>
               <li>
                 <Icon name="ok" />

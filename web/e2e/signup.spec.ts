@@ -22,8 +22,12 @@ const code = async (page: Page) => (await page.getByText(/نسخة تطوير|De
 
 async function signUp(page: Page, name: string, own: string, theirs: string, years = 14) {
   await page.goto('/signup');
+  await expect(page.getByLabel('اسمك الأول').or(page.getByLabel('رقم موبايلك'))).toBeVisible();
+  const back = page.getByRole('button', { name: 'ارجع للاسم' }); // What was written before is still here.
+  if (await back.isVisible()) await back.click();
   await page.getByLabel('اسمك الأول').fill(name);
   await page.getByLabel('تاريخ ميلادك').fill(born(years));
+  await page.getByRole('button', { name: 'كمّل', exact: true }).click();
   await page.getByLabel('رقم موبايلك').fill(own);
   await page.getByLabel('رقم موبايل ولي أمرك').fill(theirs);
   await page.getByRole('button', { name: 'ابعت لي الكود' }).click();
@@ -46,13 +50,16 @@ test('a player signs up and can only wait', async ({ browser }) => {
   player = await phone(browser);
   await player.goto('/');
   await player.getByRole('link', { name: 'أنا لاعب: افتح حساب' }).click();
-  await player.getByRole('button', { name: 'ابعت لي الكود' }).click();
+  await player.getByRole('button', { name: 'كمّل', exact: true }).click();
   await expect(player.getByText('اكتب اسمك الأول')).toBeVisible();
   await player.getByLabel('اسمك الأول').fill('سليم');
-  await player.getByLabel('تاريخ ميلادك').fill(born(11));
-  await expect(player.getByText('ولي الأمر هو اللي بيفتح الحساب')).toBeVisible();
-  await expect(player.getByRole('button', { name: 'ابعت لي الكود' })).toBeDisabled();
+  await player.getByLabel('تاريخ ميلادك').fill(born(4));
+  await player.getByRole('button', { name: 'كمّل', exact: true }).click();
+  await expect(player.getByText('السن لازم يكون من ٦ سنين لـ ٦٠ سنة')).toBeVisible();
   await player.getByLabel('تاريخ ميلادك').fill(born(14));
+  await expect(player.getByText(/١٨/)).toHaveCount(0); // Nothing says which age changes what.
+  await look(player, '59-sign-up-first');
+  await player.getByRole('button', { name: 'كمّل', exact: true }).click();
   await player.getByLabel('رقم موبايلك').fill('01900000101');
   await player.getByLabel('رقم موبايل ولي أمرك').fill('01900000101');
   await player.getByRole('button', { name: 'ابعت لي الكود' }).click();
@@ -148,7 +155,7 @@ test('the guardian reads, agrees with a code, and the player goes on', async () 
   await answer(player, 'رجوع');
 });
 
-test('the card waits for a second yes and for the call', async ({ browser }) => {
+test('the card waits for a second yes, and not for a call', async ({ browser }) => {
   await guardian.goto('/notices');
   await guardian.getByRole('link', { name: /اللاعب عمل كارته/ }).click();
   await guardian.getByRole('link', { name: 'ابعت الكارت للمراجعة' }).click();
@@ -161,12 +168,10 @@ test('the card waits for a second yes and for the call', async ({ browser }) => 
   checking = await reviewerIn(browser);
   const card = checking.locator('section.box').filter({ hasText: 'سليم' });
   await expect(card.getByText('اللاعب سجّل بنفسه')).toBeVisible();
-  await card.getByRole('button', { name: /انشر الكارت/ }).click();
-  await expect(checking.getByRole('status')).toContainText('كلّم ولي الأمر الأول');
   await look(checking, '69-review-own');
   await card.getByRole('button', { name: 'كلّمته، سجّل المكالمة' }).click();
   await answer(checking, 'أيوه، سجّل المكالمة');
-  await expect(card.getByText('اتسجّلت')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'كلّمته، سجّل المكالمة' })).toHaveCount(0);
   await card.getByRole('button', { name: /انشر الكارت/ }).click();
   await expect(card).toHaveCount(0);
   await player.goto('/');
@@ -178,7 +183,7 @@ test('the card waits for a second yes and for the call', async ({ browser }) => 
     .click();
   await player.getByLabel('الاسم الأول').fill('سليمان');
   await player.getByRole('button', { name: /^احفظ/ }).click();
-  await expect(player.getByRole('dialog')).toContainText('حتى اللي اتوافق عليها');
+  await expect(player.getByRole('dialog')).toContainText('بتفضل زي ما هي');
   await answer(player, 'رجوع');
   await expect(player.getByLabel('الاسم الأول')).toHaveValue('سليمان');
 });
@@ -224,28 +229,16 @@ test('the player reads an invitation without phones, and only the guardian answe
   await expect(player.getByText('مؤكدة')).toBeVisible();
 });
 
-test("a yes on the player's own phone waits for a call, and signs no guardian in there", async ({ browser }) => {
+test("a yes on the player's own phone opens the account, and signs no guardian in there", async ({ browser }) => {
   const same = await phone(browser);
   const link = await signUp(same, 'ياسين', '01900000103', '01900000104');
   await same.goto(link);
   await expect(same.getByText('فيه لاعب دخل من الموبايل ده')).toBeVisible();
   await approve(same, link, 'أم تجريبية');
   await expect(same.getByRole('heading', { name: 'شكرًا، وصلتنا موافقتك' })).toBeVisible();
-  expect(((await (await same.request.get('/v1/me')).json()) as { player_account?: string }).player_account).toBe('held');
+  expect(((await (await same.request.get('/v1/me')).json()) as { player_account?: string }).player_account).toBe('open');
   await look(same, '70-same-phone');
   await same.goto('/');
-  await expect(same.getByRole('heading', { name: 'ولي أمرك وافق' })).toBeVisible();
-  await look(same, '71-held');
-
-  await checking.goto('/review');
-  await checking.getByRole('link', { name: /حسابات مستنية مكالمة/ }).click();
-  // Other tests may have left approvals here too.
-  await expect(checking.locator('section.box').filter({ hasText: 'ياسين' }).getByText('الموافقة جت من نفس الجهاز')).toBeVisible();
-  await look(checking, '72-approvals');
-  await checking.getByRole('button', { name: 'افتح حساب ياسين', exact: true }).click();
-  await answer(checking, 'أيوه، افتح الحساب');
-  await expect(checking.getByRole('button', { name: 'افتح حساب ياسين', exact: true })).toHaveCount(0);
-  await comeBack(same);
   await expect(same.getByRole('link', { name: 'اعمل كارتي' })).toBeVisible();
   await checking.goto('/people');
   await checking.getByLabel('دوّر بالاسم').fill('ولي أمر تجريبي');
@@ -302,9 +295,11 @@ test('sign-up, waiting and the approval in English', async ({ browser }) => {
     await look(page, name);
   };
   await child.goto('/signup');
-  await clean(child, 'en-60-sign-up');
+  await clean(child, 'en-59-sign-up-first');
   await child.getByLabel('Your first name').fill('Omar');
   await child.getByLabel('Your date of birth').fill(born(15));
+  await child.getByRole('button', { name: 'Continue' }).click();
+  await clean(child, 'en-60-sign-up');
   await child.getByLabel('Your mobile number', { exact: true }).fill('01900000109');
   await child.getByLabel("Your guardian's mobile number").fill('01900000110');
   await child.getByRole('button', { name: 'Send me the code' }).click();

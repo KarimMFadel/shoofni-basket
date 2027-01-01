@@ -103,6 +103,10 @@ export const invitationStates: Record<Invitation['state'], string> = {
   guardian_declined: t('ولي الأمر اعتذر', 'Declined by the guardian'),
   cancelled: t('اتلغت', 'Cancelled'),
 };
+/** An adult player answers for themselves. */
+export const invitationState = (i: { state: Invitation['state']; adult: boolean }) =>
+  (i.adult && { awaiting_guardian: t('مستنية اللاعب', 'Waiting for the player'), guardian_declined: t('اللاعب اعتذر', 'Declined by the player') }[i.state as string]) ||
+  invitationStates[i.state];
 export const invitationTones: Record<Invitation['state'], Tone> = {
   awaiting_club: 'wait',
   awaiting_guardian: 'wait',
@@ -113,6 +117,7 @@ export const invitationTones: Record<Invitation['state'], Tone> = {
 };
 export const consentTitles = {
   show_profile: t('عرض الكارت والفيديو', 'Showing the card and videos'),
+  show_own_profile: t('عرض الكارت والفيديو', 'Showing the card and videos'),
   ask_previous_club: t('السؤال في النادي السابق', 'Asking the previous club'),
 } as const;
 export const relations: Record<Relation, string> = {
@@ -122,7 +127,7 @@ export const relations: Record<Relation, string> = {
 };
 export const accountStates: Record<PlayerAccount['state'] | 'waiting', string> = {
   waiting: t('مستني ولي الأمر', 'Waiting for the guardian'),
-  held: t('مستني مكالمة', 'Waiting for a call'),
+  held: t('مستني المراجع', 'Waiting for the reviewer'),
   open: t('مفتوح', 'Open'),
   closed: t('مقفول', 'Closed'),
 };
@@ -131,8 +136,11 @@ export const accountTones: Record<PlayerAccount['state'] | 'waiting', Tone> = { 
 export const heldReasons: Words = {
   club_or_reviewer: t('ولي الأمر مدرب أو إداري أو مراجع عندنا', 'The guardian is a coach, a club officer or a reviewer here'),
   many_players: t('نفس الرقم ولي أمر للاعيبة كتير', 'The same number is the guardian of many players'),
-  adult_player: t('رقم ولي الأمر ده عليه حساب لاعب عنده 18 سنة أو أكتر', "The guardian's phone has the account of a player of 18 or older"),
-  said_under_18: t('سجّل إنه 18 سنة أو أكتر، ونفس الرقم أو الجهاز كتب قبلها سن أصغر من 18', 'Signed up as 18 or older, and the same phone or device gave an age under 18 before'),
+  adult_player: t('رقم ولي الأمر ده عليه حساب لاعب عنده ١٨ سنة أو أكتر', "The guardian's phone has the account of a player of 18 or older"),
+  said_under_18: t(
+    'سجّل إنه ١٨ سنة أو أكتر، ونفس الرقم أو الجهاز كتب قبلها سن أصغر من ١٨',
+    'Signed up as 18 or older, and the same phone or device gave an age under 18 before',
+  ),
   refused_before: t('رقم من الاتنين كان في موافقة اترفضت قريب', 'One of the two phones was in an approval refused lately'),
 };
 export const mandateKinds: Record<Mandate['kind'], string> = { coach: t('مدرب', 'Coach'), officer: t('إداري', 'Club officer') };
@@ -155,7 +163,7 @@ export const reportReasons: Record<ReportReason, string> = {
   behaviour: t('تصرف مش مناسب', 'Inappropriate behaviour'),
   false_information: t('كلام مش صح', 'False information'),
   inappropriate_content: t('محتوى مسيء أو مش لايق', 'Offensive or indecent content'),
-  looks_under_18: t('شكله أصغر من 18 سنة', 'Looks younger than 18'),
+  looks_under_18: t('شكله أصغر من ١٨ سنة', 'Looks younger than 18'),
   other: t('حاجة تانية', 'Something else'),
 };
 export const blockWho: Record<Block['who'], string> = { coach: t('المدرب ده', 'This coach'), club: t('النادي كله', 'The whole club') };
@@ -174,17 +182,26 @@ export const notices: Words = {
   invitation_changed: t('ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني', 'The time or place of the tryout changed, and must be confirmed again'),
   invitation_confirmed_by_club: t('النادي أكد دعوة لتمرينة', 'The club confirmed an invitation to a tryout'),
   invitation_club_declined: t('النادي ما أكدش الدعوة', "The club didn't confirm the invitation"),
-  invitation_accepted: t('ولي الأمر وافق على التمرينة', 'The guardian accepted the tryout'),
-  invitation_guardian_declined: t('ولي الأمر اعتذر عن التمرينة', 'The guardian declined the tryout'),
+  invitation_accepted: t('الأهل أو اللاعب وافقوا على التمرينة', 'The player or their guardian accepted the tryout'),
+  invitation_guardian_declined: t('الأهل أو اللاعب اعتذروا عن التمرينة', 'The player or their guardian declined the tryout'),
   invitation_cancelled: t('دعوة اتلغت', 'An invitation was cancelled'),
   invitation_needs_confirming_again: t('دعوة محتاجة النادي يأكدها من تاني', 'An invitation needs the club to confirm it again'),
   account_opened: t('حساب اللاعب اتفتح', "The player's account is open"),
-  account_held: t('ولي الأمر وافق، وفاضل مكالمة منّا قبل ما الحساب يفتح', 'The guardian agreed. We still have to call them before the account opens'),
+  account_held: t('الحساب عند المراجع، وبعد ما يراجعه يفتح', 'The reviewer is looking at the account. It opens after that'),
   account_refused: t('المراجع ما فتحش حساب اللاعب، وبياناته اتمسحت', "The reviewer didn't open the player's account, and its details are erased"),
-  approval_held: t('موافقة ولي أمر محتاجة مكالمة قبل ما الحساب يفتح', "A guardian's approval needs a call before the account opens"),
+  approval_held: t('حساب لاعب محتاج مراجع قبل ما يفتح', "A player's account needs a reviewer before it opens"),
   player_card_added: t('اللاعب عمل كارته. راجعه وقرر يتعرض على المدربين ولا لأ', 'The player made their card. Read it and decide if coaches may see it'),
   player_changed_card: t('اللاعب عدّل كارته، ورجع للمراجع', 'The player changed their card, and it went back to the reviewer'),
   player_account_erased: t('اللاعب مسح حسابه وكل اللي فيه', 'The player deleted their account and everything in it'),
+  player_soon_18: t(
+    'كمان شهر اللاعب هيبقى مسؤول عن حسابه. ساعتها هو اللي بيوافق، وموافقة ولي الأمر بتخلص',
+    "In a month the player answers for their own account. Then they agree themselves, and the guardian's agreement ends",
+  ),
+  player_turned_18: t('اللاعب كبر وبقى مسؤول عن حسابه بنفسه، وموافقتك خلصت', 'The player is an adult now and answers for their own account. Your agreement has ended'),
+  card_turned_18: t(
+    'اللاعب كبر، فالكارت ما بقاش ظاهر. يقدر يفتح حساب باسمه ويعمل كارته',
+    'The player is an adult now, so the card is hidden. They can open an account of their own and make their card',
+  ),
   invitation_without_officer: t('دعوة مستنية نادي مفيهوش حد يقدر يأكدها', 'An invitation waits for a club where nobody can confirm it'),
 };
 /** Stored in Arabic, whatever the language of the page. */
@@ -226,10 +243,10 @@ const errors: Words = {
   consent_needed: t('لازم توافق على عرض الكارت الأول.', 'You need to agree to showing the card first.'),
   consent_text_changed: t('نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.', 'The consent text has changed. Read the new one and agree to it.'),
   key_reused: t('حصل لخبطة في الطلب. جرّب تاني.', 'That request got mixed up. Try again.'),
-  guardian_phone_needed: t('لازم رقم ولي الأمر لو عندك أقل من 18 سنة.', "Under 18, your guardian's phone is needed."),
+  guardian_phone_needed: t('محتاجين رقم ولي أمرك. ارجع للبيانات واكتبه.', "We need your guardian's number. Go back to your details and write it."),
   same_guardian_phone: t('ده نفس الرقم المكتوب عندنا.', 'That is the number we already have.'),
   bad_name: t('اكتب الاسم الأول بالحروف بس.', 'Write the first name with letters only.'),
-  approval_held: t('هنكلّمك الأول نتأكد من موافقتك، وبعدها تقدر تضيف لاعيبة.', 'We call you first to check your approval. After that you can add players.'),
+  approval_held: t('المراجع بيتأكد من موافقتك الأول، وبعدها تقدر تضيف لاعيبة.', 'The reviewer checks your approval first. After that you can add players.'),
   reviewer_account: t('المراجع بيمسح حسابه بنفسه.', 'A reviewer erases their own account.'),
   same_phone: t('رقم ولي الأمر لازم يكون غير رقم اللاعب.', "The guardian's number must not be the player's."),
   signup_refused: t('الرقم ده ما ينفعش يفتح حساب دلوقتي.', "This number can't open an account now."),
@@ -239,6 +256,12 @@ const errors: Words = {
   not_waiting: t('الطلب ده اترد عليه.', 'This request was already answered.'),
   link_over: t('اللينك ده خلص. الطلب اترد عليه أو اتلغى أو مدته خلصت.', 'This link is over. The request was answered or cancelled, or its time ran out.'),
   cannot_be_guardian: t('الرقم ده ما ينفعش يوافق على حساب لاعب. كلّمنا.', "This number can't approve a player's account. Contact us."),
+  reviewer_only: t('المراجع بس اللي يقدر يغيّر تاريخ الميلاد.', 'Only the reviewer can change the date of birth.'),
+  handover_needed: t('اكتب مين يستلم اللاعب من الأهل ويرجّعه لهم.', 'Write who meets the player and hands them back.'),
+  wrong_consent: t('الموافقة دي مش لحسابك. افتح الكارت من جديد.', "This consent isn't for your account. Open the card again."),
+  not_an_adult: t('السبب ده للاعب مسجّل إنه ١٨ سنة أو أكتر بس.', 'This reason is only for a player who signed up as 18 or older.'),
+  already_waiting: t('الحساب ده مستني ولي أمر أصلًا.', 'This account is already waiting for a guardian.'),
+  needs_guardian: t('السن ده أقل من ١٨. استخدم «رجّعه يستنى ولي أمر».', 'That is under 18. Use "Send back to wait for a guardian".'),
   guardian_only: t('دي ولي الأمر بس اللي يقدر يعملها.', 'Only the guardian can do this.'),
   card_exists: t('الكارت معمول خلاص. عدّل تاريخ الميلاد من الكارت.', 'There is a card already. Change the date of birth on the card.'),
   own_case: t('دي عيلتك إنت، فلازم مراجع تاني يقرر.', 'This is your own family, so another reviewer must decide.'),
@@ -249,7 +272,7 @@ const errors: Words = {
   too_long: t('الفيديوهات مع بعض أطول من الوقت المسموح.', 'The videos together are longer than the time allowed.'),
   file_too_big: t('حجم الفيديو أكبر من المسموح. اختار جزء أقصر.', 'The video file is too big. Choose a shorter part.'),
   already_submitted: t('الكارت اتبعت قبل كده.', 'The card was already sent.'),
-  age_not_accepted: t('السن لازم يكون من ٦ لـ ١٧ سنة.', 'The age must be from 6 to 17.'),
+  age_not_accepted: t('السن ده ما ينفعش هنا. راجع تاريخ الميلاد.', "This age isn't accepted here. Check the date of birth."),
   no_mandate: t('محتاج هوية متراجعة وتفويض ساري من النادي. كلّم المراجع.', 'This needs a checked identity and a current club authorisation. Contact the reviewer.'),
   own_invitation: t('حد غير المدرب لازم يأكد الدعوة عن النادي.', 'Someone other than the coach must confirm the invitation for the club.'),
   already_invited: t('اللاعب ده عنده دعوة مفتوحة لنفس الاحتياج.', 'This player already has an open invitation for the same need.'),
@@ -259,7 +282,7 @@ const errors: Words = {
   ),
   time_has_passed: t('الميعاد لازم يكون لسه ما جاش.', 'The time must be in the future.'),
   time_too_far: t('الميعاد لازم يكون في خلال سنة.', 'The time must be within a year.'),
-  card_changed: t('ولي الأمر عدّل الكارت وإنت بتقراه. اقراه تاني قبل ما تقرر.', 'The guardian changed the card while you were reading. Read it again before you decide.'),
+  card_changed: t('الكارت اتعدّل وإنت بتقراه. اقراه تاني قبل ما تقرر.', 'The card changed while you were reading. Read it again before you decide.'),
   too_many_players: t('وصلت لأكبر عدد لاعيبة للحساب الواحد.', 'This account has the most players it can have.'),
   last_reviewer: t('إنت آخر مراجع. لازم يبقى فيه مراجع تاني الأول.', 'You are the last reviewer. There must be another one first.'),
   question_missing: t('اكتب المعلومة اللي محتاجها.', 'Write what you need to know.'),
@@ -268,8 +291,8 @@ const errors: Words = {
   forbidden: t('الصفحة دي مش متاحة لحسابك.', "This page isn't available to your account."),
   phone_taken: t('الرقم ده عنده حساب قبل كده.', 'This number already has an account.'),
   own_account: t('ما ينفعش توقف حسابك إنت.', "You can't suspend your own account."),
-  reason_needed: t('اكتب السبب عشان ولي الأمر يعرف يصلّحه.', 'Write the reason, so the guardian can fix it.'),
-  not_in_review: t('حد راجعها قبلك، أو ولي الأمر غيّرها.', 'Someone reviewed it before you, or the guardian changed it.'),
+  reason_needed: t('اكتب السبب عشان يعرفوا يصلّحوه.', 'Write the reason, so they can fix it.'),
+  not_in_review: t('حد راجعها قبلك، أو صاحبها غيّرها.', 'Someone reviewed it before you, or its owner changed it.'),
   second_step_needed: t('استخدم مفتاح الدخول الأول.', 'Use your passkey first.'),
   enrol_code_needed: t('الكود غلط أو وقته خلص. اطلب كود جديد من المسؤول عن السيرفر.', 'The code is wrong or has expired. Ask whoever runs the server for a new one.'),
   passkey_failed: t('المفتاح ما نفعش. جرّب تاني.', "The passkey didn't work. Try again."),

@@ -25,5 +25,23 @@ const has = (what: string) => {
   }
 };
 export const wasWaiting = () => has(key);
+const young = 'guardian needed',
+  youngLasts = 90 * 86_400_000;
+/** Somebody here gave a date of birth that needs a guardian. Only the day they did is kept, not the date they gave. */
+export function noteYoung() {
+  try {
+    localStorage.setItem(young, String(Date.now()));
+  } catch {
+    // See noteWaiting().
+  }
+}
+/** An older date after that, in the same browser, is for the reviewer to look at. */
+export function wasYoung() {
+  try {
+    return Date.now() - Number(localStorage.getItem(young)) < youngLasts;
+  } catch {
+    return false;
+  }
+}
 /** A player has been signed in on this browser, so a guardian had better not be. If it is the same player, the server signs no guardian in. */
 export const playersPhone = () => has(phone);

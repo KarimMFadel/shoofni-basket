@@ -1,0 +1,254 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { answer, coach2, comeBack, forgetCodes, look, officer, reviewerIn, signIn, sql } from './helpers';
+
+// Players of 18 and over, who answer for themselves, and the birthday between the two. Egypt has no 019 numbers.
+test.beforeEach(forgetCodes);
+test.describe.configure({ mode: 'serial' });
+
+const born = (years: number) => `${new Date().getFullYear() - years}-01-01`;
+const open = async (browser: Browser, english = false) => {
+  const page = await (await browser.newContext()).newPage();
+  page.on('pageerror', (e) => {
+    throw e;
+  });
+  if (english) await page.addInitScript(() => localStorage.setItem('lang', 'en'));
+  return page;
+};
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+const link = (page: Page, name: string | RegExp) => page.getByRole('link', { name });
+const code = async (page: Page) => (await page.getByText(/نسخة تطوير|Development version/).textContent())!.slice(-6);
+const next = (page: Page) => page.getByRole('button', { name: 'كمّل', exact: true }).click();
+/** The steps of others, tested elsewhere, go straight to the server. */
+const post = (page: Page, path: string, body: object) =>
+  page.evaluate(
+    async ([path, body]) => {
+      const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      if (!r.ok) throw new Error(await r.text());
+      return (await r.json()) as { id: string; revision: number };
+    },
+    [path, JSON.stringify(body)] as const,
+  );
+
+async function adultSignsUp(page: Page, name: string, own: string, years = 24) {
+  await page.goto('/signup');
+  await expect(page.getByLabel('اسمك الأول').or(page.getByLabel('رقم موبايلك'))).toBeVisible();
+  const back = button(page, 'ارجع للاسم'); // What was written before is still here.
+  if (await back.isVisible()) await back.click();
+  await page.getByLabel('اسمك الأول').fill(name);
+  await page.getByLabel('تاريخ ميلادك').fill(born(years));
+  await next(page);
+  await page.getByLabel('رقم موبايلك').fill(own);
+  await expect(page.getByLabel('رقم موبايل ولي أمرك')).toHaveCount(0);
+  await page.getByLabel('قريت الموافقة').check();
+  await button(page, 'ابعت لي الكود').click();
+  await page.getByLabel('الكود', { exact: true }).fill(await code(page));
+  await button(page, 'افتح حسابي').click();
+}
+async function makeCard(page: Page) {
+  await link(page, 'اعمل كارتي').click();
+  await page.getByLabel('بنين').check();
+  await page
+    .getByRole('group', { name: 'المركز الأساسي' })
+    .getByLabel(/ارتكاز$/)
+    .check();
+  await page.getByLabel('الطول بالسنتي').fill('201');
+  await page.getByLabel('لعب فين وفي أنهي مواسم').fill('دوري الجامعات');
+  await page.getByLabel('حر').check();
+  await page.getByLabel('المحافظة').selectOption('الجيزة');
+}
+
+let adult: Page, checking: Page, coaching: Page, invitation: string;
+
+test('an adult signs up alone, agrees for themselves and is published without a call', async ({ browser }) => {
+  adult = await open(browser);
+  await adult.goto('/signup');
+  await adult.getByLabel('اسمك الأول').fill('كرم');
+  await adult.getByLabel('تاريخ ميلادك').fill(born(24));
+  await next(adult);
+  await button(adult, 'ابعت لي الكود').click();
+  await expect(adult.getByText('علّم إنك قريت وموافق الأول')).toBeVisible();
+  await look(adult, '81-adult-sign-up');
+  await adultSignsUp(adult, 'كرم', '01900000201');
+  await expect(link(adult, 'اعمل كارتي')).toBeVisible();
+  await expect(adult.getByText(/ولي أمر/)).toHaveCount(0);
+
+  await makeCard(adult);
+  await expect(adult.getByLabel('تاريخ الميلاد')).toHaveValue(born(24));
+  await expect(adult.getByLabel('تاريخ الميلاد')).not.toBeEditable();
+  await button(adult, 'احفظ الكارت').click();
+  await link(adult, 'ابعت الكارت للمراجعة').click();
+  await expect(adult.getByText('عن نفسك')).toBeVisible();
+  await look(adult, '82-own-consent');
+  await button(adult, 'قريت وموافق، ابعت الكارت').click();
+  await expect(adult.getByText('عند المراجع').first()).toBeVisible();
+  await expect(adult.getByText(/ولي أمر/)).toHaveCount(0);
+  await look(adult, '83-own-card');
+
+  checking = await reviewerIn(browser);
+  const card = checking.locator('section.box').filter({ hasText: 'كرم' });
+  await expect(card.getByText('سجّل إنه ١٨ سنة أو أكتر')).toBeVisible();
+  await expect(card.getByText('ولي الأمر', { exact: true })).toHaveCount(0);
+  await look(checking, '84-review-adult');
+  await card.getByRole('button', { name: /انشر الكارت/ }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test('a coach invites an adult without a handover, and they answer themselves', async ({ browser }) => {
+  coaching = await signIn(browser, coach2);
+  const club = await signIn(browser, officer);
+  await coaching.goto('/needs/new');
+  await expect(coaching.getByLabel('أكبر سن').locator('option')).toHaveCount(56);
+  const me = (await (await coaching.request.get('/v1/me')).json()) as { mandates: { club_id: string }[] },
+    [card] = (await (await adult.request.get('/v1/players')).json()) as { id: string }[];
+  const need = await post(coaching, '/v1/needs', { club_id: me.mandates[0]!.club_id, category: 'boys', position: 'center', min_age: 18, max_age: 60 });
+  await coaching.goto(`/needs/${need.id}/players/${card!.id}`);
+  await expect(coaching.getByText('ولي الأمر')).toHaveCount(0);
+  await look(coaching, '85-adult-candidate');
+  await coaching.goto(`/needs/${need.id}/players/${card!.id}/invite`);
+  await expect(coaching.getByLabel('مين يستلم من الأهل')).toHaveCount(0);
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  await coaching.getByLabel('اليوم والساعة').fill(`${day}T18:00`);
+  await coaching.getByLabel('المكان بالتفصيل').fill('الصالة المغطاة');
+  await look(coaching, '86-invite-adult');
+  await button(coaching, 'ابعت الدعوة للنادي').click();
+  await expect(coaching).toHaveURL(new RegExp(`${card!.id}$`));
+
+  await club.goto('/invitations');
+  await link(club, /كرم/).click();
+  await expect(button(club, 'أكد الدعوة عن النادي')).toBeVisible();
+  invitation = new URL(club.url()).pathname;
+  await expect(club.getByText(/الأهل|ولي الأمر/)).toHaveCount(0);
+  await look(club, '87-club-adult');
+  await button(club, 'أكد الدعوة عن النادي').click();
+  await expect(club.getByText('مستنية اللاعب')).toBeVisible();
+
+  await link(adult, 'الدعوات').first().click();
+  await link(adult, /نادي المثال/).click();
+  await expect(adult.getByText('نادي المثال عايز يشوفك')).toBeVisible();
+  await expect(adult.getByText(/ولي أمر|يستلم/)).toHaveCount(0);
+  await look(adult, '88-adult-invitation');
+  await adult.getByLabel('إداري النادي يشوف رقمي').check();
+  await button(adult, 'موافق أروح').click();
+  await expect(adult.getByRole('dialog')).not.toContainText('يستلم');
+  await answer(adult, 'أيوه، موافق');
+  await expect(adult.getByText('مؤكدة')).toBeVisible();
+  await club.reload();
+  await expect(link(club, /كلّم اللاعب/)).toHaveAttribute('href', 'tel:+201900000201');
+  await link(adult, /احظر المدرب/).click();
+  await expect(adult.getByText('الحظر بيلغي الدعوات')).toBeVisible();
+  await adult.goto(`${invitation}/report`);
+  await expect(link(adult, 'كلّم ١٢٢')).toHaveAttribute('href', 'tel:122');
+
+  // The coach doubts the age.
+  await coaching.goto(`/needs/${need.id}/players/${card!.id}/report`);
+  await coaching.getByLabel('شكله أصغر من ١٨ سنة').check();
+  await button(coaching, 'ابعت البلاغ').click();
+  await expect(coaching.getByRole('heading', { name: 'البلاغ وصل' })).toBeVisible();
+});
+
+test('the reviewer sends a player who looks younger back to wait for a guardian', async ({ browser }) => {
+  await checking.goto('/people');
+  await checking.getByLabel('دوّر بالاسم').fill('01900000201');
+  await link(checking, /كرم/).click();
+  await button(checking, /شكله أصغر من ١٨/).click();
+  await button(checking, 'رجّعه يستنى').click();
+  await expect(checking.getByText('السن لازم يكون من ٦ سنين لـ ١٧ سنة')).toBeVisible();
+  await checking.getByLabel('تاريخ الميلاد الصح').fill(born(16));
+  await checking.getByLabel('السبب').fill('شكله صغير في الفيديو');
+  await look(checking, '89-looks-younger');
+  await button(checking, 'رجّعه يستنى').click();
+  await expect(checking.getByText('لاعب، الحساب مستني ولي الأمر')).toBeVisible();
+  await expect(checking.getByText('شكله صغير في الفيديو')).toBeVisible();
+
+  await comeBack(adult);
+  await expect(adult).toHaveURL('/waiting');
+  await expect(adult.getByRole('heading', { name: 'حسابك محتاج موافقة ولي أمرك' })).toBeVisible();
+  await expect(adult.getByText('شكله صغير')).toHaveCount(0);
+  await look(adult, '90-guardian-needed');
+  await adult.getByLabel('رقم موبايل ولي أمرك').fill('01900000202');
+  await button(adult, 'ابعت لولي أمري').click();
+  await expect(adult.getByRole('heading', { name: 'مستنيين موافقة ولي أمرك' })).toBeVisible();
+
+  const guardian = await open(browser);
+  await guardian.goto((await adult.locator('.link').textContent())!);
+  await guardian.getByLabel('اسمك').fill('أب تجريبي');
+  await guardian.getByLabel('الأب').check();
+  await guardian.getByLabel('أنا ولي الأمر').check();
+  await button(guardian, 'موافق، ابعت لي كود التأكيد').click();
+  await guardian.getByLabel('الكود', { exact: true }).fill(await code(guardian));
+  await button(guardian, 'أكّد الموافقة').click();
+  await expect(guardian.getByText('وصلتنا موافقتك، شكرًا')).toBeVisible();
+  await comeBack(adult);
+  await expect(adult.getByText('ولي أمرك يوافق على عرض الكارت والفيديو')).toBeVisible();
+  await expect(link(adult, 'اقرا وقرر')).toHaveCount(0);
+
+  // Their 18th birthday.
+  await link(guardian, /افتح الكارت/).click();
+  await link(guardian, 'ابعت الكارت للمراجعة').click();
+  await button(guardian, 'قريت وموافق، ابعت الكارت').click();
+  await expect(guardian.getByText('عند المراجع').first()).toBeVisible();
+  sql(`UPDATE players SET status = 'published', birth_date = '${born(18)}' WHERE first_name = 'كرم'`);
+  await comeBack(adult);
+  await expect(adult.getByRole('heading', { name: 'الحساب بقى بتاعك إنت' })).toBeVisible();
+  await look(adult, '91-eighteen');
+  await button(adult, 'موافق، افتح حسابي').click();
+  await expect(adult.getByText('علّم إنك قريت وموافق الأول')).toBeVisible();
+  await adult.getByLabel('قريت الموافقة').check();
+  await button(adult, 'موافق، افتح حسابي').click();
+  await expect(adult.getByText('مفيش حد شايف الكارت دلوقتي')).toBeVisible();
+  await look(adult, '92-hidden-card');
+  await link(adult, 'اقرا وقرر').first().click();
+  await button(adult, 'قريت وموافق').click();
+  await expect(adult.getByText('ظاهر للمدربين').first()).toBeVisible();
+  await expect(adult.getByText('مفيش حد شايف الكارت دلوقتي')).toHaveCount(0);
+  await guardian.goto('/players');
+  await expect(guardian.getByText('كرم')).toHaveCount(0);
+  await guardian.goto('/notices');
+  await expect(guardian.getByText('بقى مسؤول عن حسابه بنفسه')).toBeVisible();
+});
+
+test('an older date after a younger one waits for the reviewer', async ({ browser }) => {
+  const page = await open(browser);
+  await page.goto('/signup');
+  await page.getByLabel('اسمك الأول').fill('نور');
+  await page.getByLabel('تاريخ ميلادك').fill(born(13));
+  await next(page);
+  await expect(page.getByLabel('رقم موبايل ولي أمرك')).toBeVisible();
+  await adultSignsUp(page, 'نور', '01900000203', 19);
+  await expect(page.getByRole('heading', { name: 'حسابك عند المراجع' })).toBeVisible();
+  await expect(page.getByText(/ولي أمر|١٨/)).toHaveCount(0);
+  await look(page, '71-held');
+  await checking.goto('/review/approvals');
+  const box = checking.locator('section.box').filter({ hasText: 'نور' });
+  await expect(box.getByText('كتب قبلها سن أصغر من ١٨')).toBeVisible();
+  await look(checking, '72-approvals');
+  await box.getByRole('button', { name: /^افتح حساب/ }).click();
+  await answer(checking, 'أيوه، افتح الحساب');
+  await comeBack(page);
+  await expect(link(page, 'اعمل كارتي')).toBeVisible();
+  await page.goto('/account');
+  await button(page, 'امسح حسابي').click();
+  await expect(page.getByRole('dialog')).not.toContainText('ولي أمرك');
+  await answer(page, 'امسح كل حاجة');
+  await expect(page).toHaveURL(/login/);
+});
+
+test('an adult in English', async ({ browser }) => {
+  const page = await open(browser, true);
+  const clean = async (name: string) => {
+    expect(((await page.locator('main').innerText()).match(/[\u0600-\u06ff]+/g) ?? []).join(' '), name).toBe('');
+    await look(page, name);
+  };
+  await page.goto('/signup');
+  await page.getByLabel('Your first name').fill('Adam');
+  await page.getByLabel('Your date of birth').fill(born(30));
+  await button(page, 'Continue').click();
+  await clean('en-81-adult-sign-up');
+  await page.getByLabel('Your mobile number').fill('01900000204');
+  await page.getByLabel('I have read the text above').check();
+  await button(page, 'Send me the code').click();
+  await page.getByLabel('Code', { exact: true }).fill(await code(page));
+  await button(page, 'Open my account').click();
+  await expect(link(page, 'Make my card')).toBeVisible();
+  await clean('en-83-own-card');
+});

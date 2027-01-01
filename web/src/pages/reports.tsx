@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker, useLoaderData, useParams, useRevalidator } from 'react-router';
-import { api, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason } from '../api';
+import { api, type Candidate, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason } from '../api';
 import { digits, dayAndTime } from '../format';
 import { t } from '../lang';
 import { mayLeave, sure, unsaved } from '../ui/ask';
@@ -14,18 +14,30 @@ const usePlayer = () => !!useSession().me!.player_account;
 /** Only a guardian blocks, so a player's page doesn't speak of it. */
 const useTheirs = () => (usePlayer() ? t('بلاغاتي', 'My reports') : t('بلاغاتي والحظر', 'My reports and blocks'));
 
+/** The police, day and night, for a player who isn't a child: masrawy.com/emergency-numbers */
+const police = '122';
 /** The state's child helpline, day and night: masrawy.com/news/news_egypt/details/2026/11/10/3076753 */
 const helpline = '16000';
 
-const Danger = () => (
-  <Note tone="bad" title={usePlayer() ? t('إنت في خطر دلوقتي؟', 'Are you in danger now?') : t('فيه خطر على اللاعب دلوقتي؟', 'Is the player in danger now?')}>
-    <p>{t('ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.', "Don't wait for us. Call the child helpline, open 24 hours.")}</p>
-    <a href={`tel:${helpline}`}>
-      <Icon name="tel" />
-      {t('كلّم', 'Call')} <Phone>{digits(helpline)}</Phone>
-    </a>
-  </Note>
-);
+/** `adult` when it is about a player of 18 or older. */
+const Danger = ({ adult }: { adult?: boolean }) => {
+  const self = !!useSession().me!.adult_player,
+    child = usePlayer(),
+    byPolice = adult || self;
+  return (
+    <Note tone="bad" title={child || self ? t('إنت في خطر دلوقتي؟', 'Are you in danger now?') : t('فيه خطر على اللاعب دلوقتي؟', 'Is the player in danger now?')}>
+      <p>
+        {byPolice
+          ? t('ما تستناش ردنا. كلّم النجدة، شغالة ٢٤ ساعة.', "Don't wait for us. Call the police, open 24 hours.")
+          : t('ما تستناش ردنا. كلّم خط نجدة الطفل، شغال ٢٤ ساعة.', "Don't wait for us. Call the child helpline, open 24 hours.")}
+      </p>
+      <a href={`tel:${byPolice ? police : helpline}`}>
+        <Icon name="tel" />
+        {t('كلّم', 'Call')} <Phone>{digits(byPolice ? police : helpline)}</Phone>
+      </a>
+    </Note>
+  );
+};
 
 const reported = t(
   'البلاغ بيوصل للمراجعين عندنا بس، وأي مراجع فيهم يقدر يقراه. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.',
@@ -99,9 +111,11 @@ interface FormProps {
   back: string;
   /** Only the guardian blocks: the coach and the club can simply say no. */
   mayBlock?: boolean;
+  /** The player is 18 or older, or says so. */
+  adult?: boolean;
 }
 
-function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
+function ReportForm({ abouts, reasons, target, back, mayBlock, adult }: FormProps) {
   const [about, setAbout] = useState<ReportAbout | undefined>(abouts.length === 1 ? abouts[0] : undefined);
   const [reason, setReason] = useState<ReportReason>(),
     [note, setNote] = useState(''),
@@ -111,6 +125,8 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
   const noteNeeded = reason === 'other' || about === 'general'; // Nothing else says what a general one is about.
   const theirs = useTheirs(),
     who = about === 'general' ? reportedAny : reported;
+  // Somebody under 18 who says otherwise has no guardian here.
+  const may = adult && (about === 'player_card' || about === 'guardian') ? [...reasons.slice(0, -1), 'looks_under_18' as const, 'other' as const] : reasons;
   useAskBeforeLeaving(!sent && (!!note.trim() || !!reason));
   if (sent)
     return (
@@ -119,7 +135,7 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
           {t(`المراجع هيقراه، ولما يخلّص هتلاقي البلاغ مقفول في «${theirs}».`, `The reviewer will read it. When they finish, it is marked closed in "${theirs}".`)} {who}
         </p>
         {block && <p>{t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'The block is on too, and the open invitations with them are cancelled.')}</p>}
-        <Danger />
+        <Danger adult={adult} />
         <Go to="/reports">{theirs}</Go>
       </Frame>
     );
@@ -131,7 +147,7 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
   const shown: Partial<typeof wrong> = tried ? wrong : {};
   return (
     <Frame title={t('بلّغ عن مشكلة', 'Report a problem')} back={back}>
-      <Danger />
+      <Danger adult={adult} />
       <p>{who}</p>
       <Form
         does={async () => {
@@ -147,15 +163,18 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
             {abouts.length > 1 && (
               <Pick
                 label={t('البلاغ عن إيه', 'What is the report about')}
-                options={Object.fromEntries(abouts.map((a) => [a, reportAbout[a]]))}
+                options={Object.fromEntries(abouts.map((a) => [a, adult && a === 'guardian' ? t('اللاعب', 'The player') : reportAbout[a]]))}
                 value={about}
-                onChange={(a) => setAbout(a as ReportAbout)}
+                onChange={(a) => {
+                  setAbout(a as ReportAbout);
+                  if (reason === 'looks_under_18') setReason(undefined);
+                }}
                 error={shown.about}
               />
             )}
             <Pick
               label={t('السبب', 'Reason')}
-              options={Object.fromEntries(reasons.map((r) => [r, reportReasons[r]]))}
+              options={Object.fromEntries(may.map((r) => [r, reportReasons[r]]))}
               value={reason}
               onChange={(r) => setReason(r as ReportReason)}
               error={shown.reason}
@@ -184,8 +203,8 @@ function ReportForm({ abouts, reasons, target, back, mayBlock }: FormProps) {
 }
 
 const whatBlockDoes = t(
-  'الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.',
-  'A block cancels the open invitations with them, and stops them seeing your players or inviting them again. They only see that the invitation was cancelled.',
+  'الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا كروتك أو يبعتوا دعوات تاني. هيشوفوا إن الدعوة اتلغت بس.',
+  'A block cancels the open invitations with them, and stops them seeing your cards or sending invitations again. They only see that the invitation was cancelled.',
 );
 
 /** From an invitation: any side about the others, and the guardian may block. */
@@ -202,6 +221,7 @@ export function ReportInvitation() {
       target={{ invitation_id: i.id }}
       back={back}
       mayBlock={i.as === 'guardian'}
+      adult={i.adult}
     />
   );
 }
@@ -251,9 +271,16 @@ export function BlockFromInvitation() {
 /** From a player's card, for a coach who doubts it. */
 export function ReportCard() {
   const { id, player } = useParams(),
+    { candidates } = useLoaderData<{ candidates: Candidate[] }>(),
     back = `/needs/${id}/players/${player}`;
   return (
-    <ReportForm abouts={['player_card']} reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']} target={{ player_id: player }} back={back} />
+    <ReportForm
+      abouts={['player_card']}
+      reasons={['false_information', 'impersonation', 'inappropriate_content', 'other']}
+      target={{ player_id: player }}
+      back={back}
+      adult={candidates.find((c) => c.id === player)?.adult}
+    />
   );
 }
 
@@ -298,7 +325,7 @@ export function MyReports() {
           end={<Tag tone={r.status === 'open' ? 'wait' : 'good'}>{r.status === 'open' ? t('عند المراجع', 'In review') : t('اتقفل', 'Closed')}</Tag>}
         >
           <p className="quiet">
-            {reportAbout[r.about]}
+            {r.reason === 'looks_under_18' ? t('اللاعب', 'The player') : reportAbout[r.about]}
             {t('،', ',')} {dayAndTime(r.created_at)}
           </p>
         </Box>
@@ -312,7 +339,7 @@ export function MyReports() {
               if (
                 !(await sure(
                   t(`تشيل الحظر عن ${b.name}؟`, `Unblock ${b.name}?`),
-                  t('هيقدروا يشوفوا كروت لاعيبتك المنشورة ويبعتوا دعوات تاني.', "They'll be able to see your published cards and send invitations again."),
+                  t('هيقدروا يشوفوا الكارت المنشور ويبعتوا دعوات تاني.', "They'll be able to see the published card and send invitations again."),
                   t('شيل الحظر', 'Unblock'),
                 ))
               )

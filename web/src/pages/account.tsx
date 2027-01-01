@@ -138,8 +138,8 @@ export function Login() {
           <Go to="/signup">{t('لاعب ومعندكش حساب؟ افتح واحد', 'A player without an account? Open one')}</Go>
           <p className="quiet center">
             {t(
-              'حسابات أولياء الأمور والمدربين بالدعوة بس دلوقتي. لو معندكش حساب، كلّم اللي دعاك للتجربة.',
-              'Accounts for guardians and coaches are by invitation only for now. No account? Contact whoever invited you.',
+              'ولي الأمر حسابه بيتفتح لما يوافق على حساب اللاعب. وحسابات المدربين والأندية بالدعوة بس دلوقتي.',
+              "A guardian's account opens when they approve a player's. Coaches and clubs join by invitation only for now.",
             )}
           </p>
         </div>
@@ -256,7 +256,7 @@ export function Notices() {
                 to={
                   n.kind === 'approval_held'
                     ? '/review/approvals'
-                    : ['account_opened', 'account_held'].includes(n.kind)
+                    : ['account_opened', 'account_held', 'player_soon_18', 'player_turned_18', 'card_turned_18'].includes(n.kind)
                       ? '/players'
                       : n.kind === 'report_opened'
                         ? '/review/reports'
