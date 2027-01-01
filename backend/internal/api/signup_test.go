@@ -31,6 +31,7 @@ type signedUp struct {
 }
 
 type mySignUp struct {
+	ExpiresAt     *time.Time `json:"expires_at"`
 	State         string
 	Adult         bool
 	OwnYesNeeded  bool    `json:"own_yes_needed"`

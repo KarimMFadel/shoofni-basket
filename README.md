@@ -115,6 +115,13 @@ With `SHOTS=folder` it also saves pictures of the screens.
 - Coaches see a card only with both yeses, for the account and for showing it, and after a reviewer published it. No call is
   needed. A reviewer may record one; another first name, birth date or category on the card clears it. The player under
   18 edits the card and clips, and reads invitations without phones. Consents, answers and blocks are the guardian's.
+- A guardian whose approval a reviewer still has to decide about sees no more than the link showed. If they
+  leave, the account goes back to wait for another guardian and nothing is erased.
+- An adult player can answer for a child. If their own yes runs out, their account stays as long as the child's does,
+  and they can still withdraw and erase for the child.
+- A phone that gave a birth date under 18 is remembered for `KEEP_DECLINED_DAYS`, also with an error and after the account
+  is erased. Signing up as an adult with it waits for a reviewer.
+- A card that a guardian made is erased `KEEP_ENDED_DAYS` after the 18th birthday.
 - The birth date: the guardian may correct it, up to 17. Otherwise only a reviewer, with a note that other reviewers read.
 - An adult's sign-up waits for a reviewer if the same phone gave a birth date under 18 in the last 90 days (a keyed hash),
   or the same browser (a cookie), or if the client says so (`under_18_before`).

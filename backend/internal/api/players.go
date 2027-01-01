@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strings"
 	"time"
-	_ "time/tzdata" // the small server image has no time zones
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -115,7 +114,7 @@ type WithdrawRequest struct {
 }
 
 func (s *Server) playerRoutes() {
-	handle(s, signedIn, "guardian", "list-my-players", "GET", "/players", "My players", s.listPlayers)
+	handle(s, evenClosed, "guardian", "list-my-players", "GET", "/players", "My players", s.listPlayers)
 	handle(s, signedIn, "guardian", "create-player", "POST", "/players", "Add a player card", s.createPlayer)
 	handle(s, signedIn, "guardian", "get-player", "GET", "/players/{id}", "One of my players", s.getPlayer)
 	handle(s, signedIn, "guardian", "change-player", "PUT", "/players/{id}", "Change a card. A published card goes back to review. The birth date belongs to the guardian, and for an adult to a reviewer", s.changePlayer)
@@ -123,27 +122,12 @@ func (s *Server) playerRoutes() {
 	handle(s, signedIn, "guardian", "submit-player", "POST", "/players/{id}/submit", "Send the card to the reviewer. Needs the consent to show it: show_profile, or show_own_profile from an adult", s.submitPlayer)
 	handle(s, public, "guardian", "list-consent-texts", "GET", "/consent-texts", "The current consent texts. open_own_account and show_own_profile are for adult players", s.listConsentTexts)
 	handle(s, signedIn, "guardian", "grant-consent", "POST", "/players/{id}/consents", "Agree to one text", s.grantConsent)
-	handle(s, signedIn, "guardian", "withdraw-consent", "DELETE", "/players/{id}/consents/{kind}",
+	handle(s, evenClosed, "guardian", "withdraw-consent", "DELETE", "/players/{id}/consents/{kind}",
 		"Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos and the photo", s.withdrawConsent)
 }
 
-var egypt = func() *time.Location {
-	place, err := time.LoadLocation("Africa/Cairo")
-	if err != nil {
-		panic(err) // time/tzdata is built in, so this can't happen
-	}
-	return place
-}()
-
 // ageToday counts by the date in Egypt, like need_shows_player in the database.
-func ageToday(birth time.Time) int {
-	day := time.Now().In(egypt)
-	age := day.Year() - birth.Year()
-	if day.Month() < birth.Month() || day.Month() == birth.Month() && day.Day() < birth.Day() {
-		age--
-	}
-	return age
-}
+func ageToday(birth time.Time) int { return guardian.Age(birth) }
 
 type playerDates struct {
 	birth    time.Time
@@ -154,7 +138,7 @@ func checkPlayer(in PlayerInput) (d playerDates, err error) {
 	if d.birth, err = parseBirthDate(in.BirthDate); err != nil {
 		return d, err
 	}
-	year := int32(time.Now().In(egypt).Year())
+	year := int32(time.Now().In(guardian.Egypt).Year())
 	for _, c := range in.Clubs {
 		if strings.TrimSpace(c.Name) == "" || c.FromYear > year || c.ToYear != nil && (*c.ToYear > year || *c.ToYear < c.FromYear) {
 			return d, invalid("bad_clubs", "each club has a name, and years in order that aren't in the future")
@@ -296,7 +280,8 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 		case changed && before.GuardianID != me.ID:
 			return errGuardianOnly
 		// A card made by a guardian ends at 18.
-		case (changed || before.PlayerUserID == nil) && ageToday(d.birth) >= guardian.Adult:
+		case (changed || before.PlayerUserID == nil) && ageToday(d.birth) >= guardian.Adult,
+			before.PlayerUserID == nil && ageToday(before.BirthDate) >= guardian.Adult: // nor is it made younger again
 			return errAge
 		}
 		if before.GuardianID != me.ID && before.Status == "published" {

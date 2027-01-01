@@ -2775,14 +2775,14 @@ export interface components {
              * @description Then the account closes, until the guardian agrees again
              */
             agreed_until: string;
-            /** @description null once there is a card, which holds it */
+            /** @description null once there is a card, which holds it, and while held */
             birth_date: string | null;
             first_name: string;
             /** Format: uuid */
             id: string;
             /**
              * Format: uuid
-             * @description The card, once the player filled it in
+             * @description The card, once the player filled it in. null while held
              */
             player_id: string | null;
             /** @enum {string} */

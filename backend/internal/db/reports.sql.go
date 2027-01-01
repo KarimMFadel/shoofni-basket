@@ -54,6 +54,25 @@ func (q *Queries) BlocksOf(ctx context.Context, guardianID uuid.UUID) ([]BlocksO
 	return items, nil
 }
 
+const carryBlocks = `-- name: CarryBlocks :execrows
+INSERT INTO blocks (guardian_id, coach_id, club_id, created_at) SELECT $1::uuid, coach_id, club_id, created_at FROM blocks
+WHERE blocks.guardian_id = $2::uuid AND $1::uuid <> $2::uuid ON CONFLICT DO NOTHING
+`
+
+type CarryBlocksParams struct {
+	GuardianID uuid.UUID
+	AccountID  uuid.UUID
+}
+
+// To the guardian whose approval counts now: what a player blocked who signed up as an adult.
+func (q *Queries) CarryBlocks(ctx context.Context, arg CarryBlocksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, carryBlocks, arg.GuardianID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const closeReport = `-- name: CloseReport :exec
 UPDATE reports r SET closed_at = now(), closed_by = $1::uuid, outcome = $2::text, outcome_note = $3,
     note = CASE WHEN (SELECT erased_at FROM users WHERE id = r.reporter_id) IS NULL THEN r.note ELSE '' END
@@ -135,17 +154,6 @@ UPDATE reports SET note = '' WHERE reporter_id = $1 AND closed_at IS NOT NULL
 func (q *Queries) ForgetReportNotes(ctx context.Context, reporterID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, forgetReportNotes, reporterID)
 	return err
-}
-
-const hasReported = `-- name: HasReported :one
-SELECT EXISTS (SELECT 1 FROM reports WHERE reporter_id = $1)
-`
-
-func (q *Queries) HasReported(ctx context.Context, reporterID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, hasReported, reporterID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const insertReport = `-- name: InsertReport :one
@@ -402,6 +410,21 @@ func (q *Queries) SaveBlock(ctx context.Context, arg SaveBlockParams) (Block, er
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const stillNamed = `-- name: StillNamed :one
+SELECT (EXISTS (SELECT 1 FROM reports WHERE $1::uuid IN (reporter_id, about_id))
+    OR EXISTS (SELECT 1 FROM consents WHERE granted_by = $1::uuid AND account_id IS DISTINCT FROM $1::uuid)
+    OR EXISTS (SELECT 1 FROM player_accounts WHERE guardian_id = $1::uuid AND id <> $1::uuid)
+    OR EXISTS (SELECT 1 FROM players WHERE guardian_id = $1::uuid AND player_user_id IS DISTINCT FROM $1::uuid))::bool
+`
+
+// Something that must stay points at this person, so the row stays too, without who they were.
+func (q *Queries) StillNamed(ctx context.Context, who uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, stillNamed, who)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const tellReviewersAbout = `-- name: TellReviewersAbout :exec

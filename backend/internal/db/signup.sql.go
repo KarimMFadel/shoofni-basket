@@ -65,9 +65,7 @@ func (q *Queries) AccountsHeldTooLong(ctx context.Context, arg AccountsHeldTooLo
 }
 
 const accountsLongEnded = `-- name: AccountsLongEnded :many
-SELECT a.id FROM player_accounts a WHERE a.guardian_id IS NOT NULL AND a.id > $1 AND NOT EXISTS (
-    SELECT 1 FROM consents c WHERE c.account_id = a.id AND c.withdrawn_at IS NULL AND c.expires_at > now() - make_interval(days => $2::int))
-ORDER BY a.id LIMIT 100
+SELECT a.id FROM player_accounts a WHERE a.id > $1 AND account_long_ended(a.id, $2::int) ORDER BY a.id LIMIT 100
 `
 
 type AccountsLongEndedParams struct {
@@ -75,7 +73,6 @@ type AccountsLongEndedParams struct {
 	Days  int32
 }
 
-// The yes to open_account ran out that long ago and nobody renewed it.
 func (q *Queries) AccountsLongEnded(ctx context.Context, arg AccountsLongEndedParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, accountsLongEnded, arg.After, arg.Days)
 	if err != nil {
@@ -181,7 +178,7 @@ func (q *Queries) AccountsOfGuardian(ctx context.Context, guardianID uuid.UUID) 
 
 const accountsToRemind = `-- name: AccountsToRemind :many
 SELECT account_id FROM guardian_requests WHERE guardian_phone <> '' AND reminded_at IS NULL AND created_at < now() - interval '24 hours' AND expires_at > now()
-  AND coalesce(greatest(queued_at, last_message_at), created_at) < now() - interval '24 hours' AND account_id > $1 ORDER BY account_id LIMIT 100
+  AND coalesce(greatest(queued_at, last_message_at), created_at) < now() - interval '24 hours' AND age_today(birth_of(account_id)) < 18 AND account_id > $1 ORDER BY account_id LIMIT 100
 `
 
 // Once, a day after the first message, and never right after another one.
@@ -373,6 +370,36 @@ func (q *Queries) CardTold18(ctx context.Context, id uuid.UUID) (uuid.UUID, erro
 	var guardian_id uuid.UUID
 	err := row.Scan(&guardian_id)
 	return guardian_id, err
+}
+
+const cardsLongEnded = `-- name: CardsLongEnded :many
+SELECT id FROM players WHERE player_user_id IS NULL AND birth_date + interval '18 years' < now() - make_interval(days => $1::int) AND id > $2 ORDER BY id LIMIT 100
+`
+
+type CardsLongEndedParams struct {
+	Days  int32
+	After uuid.UUID
+}
+
+// Nobody can show or change these any more: the player signs up alone at 18.
+func (q *Queries) CardsLongEnded(ctx context.Context, arg CardsLongEndedParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, cardsLongEnded, arg.Days, arg.After)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const cardsTurned18 = `-- name: CardsTurned18 :many
@@ -582,11 +609,16 @@ func (q *Queries) EndOpenAccount(ctx context.Context, accountID uuid.UUID) error
 }
 
 const expiredAccounts = `-- name: ExpiredAccounts :many
-SELECT account_id FROM guardian_requests WHERE expires_at <= now() AND account_id > $1 ORDER BY account_id LIMIT 100
+SELECT account_id FROM guardian_requests r WHERE expires_at <= now() AND waits_until(r, $1::int) <= now() AND account_id > $2 ORDER BY account_id LIMIT 100
 `
 
-func (q *Queries) ExpiredAccounts(ctx context.Context, after uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, expiredAccounts, after)
+type ExpiredAccountsParams struct {
+	Days  int32
+	After uuid.UUID
+}
+
+func (q *Queries) ExpiredAccounts(ctx context.Context, arg ExpiredAccountsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, expiredAccounts, arg.Days, arg.After)
 	if err != nil {
 		return nil, err
 	}
@@ -847,7 +879,7 @@ func (q *Queries) InsertPlayerAccount(ctx context.Context, arg InsertPlayerAccou
 }
 
 const isLongEnded = `-- name: IsLongEnded :one
-SELECT NOT EXISTS (SELECT 1 FROM consents WHERE account_id = $1::uuid AND withdrawn_at IS NULL AND expires_at > now() - make_interval(days => $2::int))
+SELECT account_long_ended($1, $2::int)::bool
 `
 
 type IsLongEndedParams struct {
@@ -857,9 +889,9 @@ type IsLongEndedParams struct {
 
 func (q *Queries) IsLongEnded(ctx context.Context, arg IsLongEndedParams) (bool, error) {
 	row := q.db.QueryRow(ctx, isLongEnded, arg.AccountID, arg.Days)
-	var not_exists bool
-	err := row.Scan(&not_exists)
-	return not_exists, err
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const lockOldRequestOfAccount = `-- name: LockOldRequestOfAccount :one
@@ -1334,4 +1366,20 @@ UPDATE player_accounts SET guardian_id = NULL, approved_at = NULL, held = '{}', 
 func (q *Queries) WaitForGuardian(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, waitForGuardian, id)
 	return err
+}
+
+const waitsUntil = `-- name: WaitsUntil :one
+SELECT waits_until(r, $1::int)::timestamptz FROM guardian_requests r WHERE account_id = $2
+`
+
+type WaitsUntilParams struct {
+	Days      int32
+	AccountID uuid.UUID
+}
+
+func (q *Queries) WaitsUntil(ctx context.Context, arg WaitsUntilParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, waitsUntil, arg.Days, arg.AccountID)
+	var column_1 time.Time
+	err := row.Scan(&column_1)
+	return column_1, err
 }

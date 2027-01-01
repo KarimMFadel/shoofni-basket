@@ -2733,7 +2733,7 @@ components:
           format: date-time
           type: string
         birth_date:
-          description: null once there is a card, which holds it
+          description: null once there is a card, which holds it, and while held
           type:
             - string
             - "null"
@@ -2743,7 +2743,7 @@ components:
           format: uuid
           type: string
         player_id:
-          description: The card, once the player filled it in
+          description: The card, once the player filled it in. null while held
           format: uuid
           type:
             - string

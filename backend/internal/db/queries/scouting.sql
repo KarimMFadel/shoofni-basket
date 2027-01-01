@@ -108,8 +108,13 @@ WHERE need_id = $1 AND player_id = $2 AND starts_at < now() AND over_at IS NULL
   AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted');
 
 -- name: ForgetGuardiansWords :exec
--- What the former guardian wrote about an invitation isn't for the player who is 18 now.
+-- What the former guardian wrote about an invitation isn't for whoever answers now.
 UPDATE invitations SET end_reason = '' WHERE player_id = $1 AND ended_by = 'guardian' AND end_reason <> '';
+
+-- name: AnsweredAt :one
+-- Who answered for the player then, by the yes of that time.
+SELECT granted_by FROM consents WHERE player_id = @player_id::uuid AND kind IN ('show_profile', 'show_own_profile') AND granted_at <= @at::timestamptz
+ORDER BY granted_at DESC LIMIT 1;
 
 -- name: InvitationsToFollow :many
 -- For the reviewers: every invitation, those with the latest news first.

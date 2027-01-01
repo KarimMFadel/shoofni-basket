@@ -185,9 +185,14 @@ func RenewLinks(ctx context.Context, pool *pgxpool.Pool, rules guardian.Rules) e
 func (w *cleanUp) accounts(ctx context.Context) error {
 	q := db.New(w.Pool)
 	err := errors.Join(
-		w.each(ctx, q.ExpiredAccounts, func(e Erasing, id uuid.UUID) error {
+		w.each(ctx, func(ctx context.Context, after uuid.UUID) ([]uuid.UUID, error) {
+			return q.ExpiredAccounts(ctx, db.ExpiredAccountsParams{Days: int32(w.Guardian.EndedDays), After: after})
+		}, func(e Erasing, id uuid.UUID) error {
 			r, err := e.Q.LockOldRequestOfAccount(ctx, id)
 			if err != nil || r.ExpiresAt.After(time.Now()) {
+				return err
+			}
+			if until, err := e.Q.WaitsUntil(ctx, db.WaitsUntilParams{Days: int32(w.Guardian.EndedDays), AccountID: id}); err != nil || until.After(time.Now()) {
 				return err
 			}
 			return e.Account(ctx, id)
@@ -212,7 +217,11 @@ func (w *cleanUp) accounts(ctx context.Context) error {
 			if ended, err := e.Q.IsLongEnded(ctx, db.IsLongEndedParams{AccountID: id, Days: int32(w.Guardian.EndedDays)}); err != nil || !ended {
 				return err
 			}
-			if a.GuardianID != nil && *a.GuardianID != id {
+			birth, err := e.Q.BirthOf(ctx, id)
+			if err != nil {
+				return err
+			}
+			if a.GuardianID != nil && *a.GuardianID != id && guardian.Under18(birth) {
 				if err := e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "player_account_erased"}); err != nil {
 					return err
 				}
@@ -241,6 +250,15 @@ func (w *cleanUp) accounts(ctx context.Context) error {
 				return err
 			}
 			return e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: guardian, Kind: "card_turned_18", PlayerID: &id})
+		}),
+		w.each(ctx, func(ctx context.Context, after uuid.UUID) ([]uuid.UUID, error) {
+			return q.CardsLongEnded(ctx, db.CardsLongEndedParams{Days: int32(w.Guardian.EndedDays), After: after})
+		}, func(e Erasing, id uuid.UUID) error {
+			p, err := e.Q.LockPlayer(ctx, id)
+			if err != nil {
+				return err
+			}
+			return e.Player(ctx, p)
 		}),
 		w.each(ctx, q.AccountsToRemind, func(e Erasing, id uuid.UUID) error { return w.remind(ctx, e, id) }),
 	)

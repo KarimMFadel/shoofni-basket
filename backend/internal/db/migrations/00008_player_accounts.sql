@@ -152,12 +152,18 @@ $$;
 UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = 'no_longer_allowed', ended_by = 'system', updated_at = now()
 WHERE state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
   AND player_id IN (SELECT id FROM players WHERE player_user_id IS NOT NULL);
--- One who reported something is only forgotten, as the report holds on to them.
+-- One whom something holds on to is only forgotten: who reported, or once agreed for another player.
+CREATE TEMPORARY TABLE still_named AS SELECT a.id FROM player_accounts a
+WHERE EXISTS (SELECT 1 FROM reports r WHERE a.id IN (r.reporter_id, r.about_id))
+   OR EXISTS (SELECT 1 FROM consents c WHERE c.granted_by = a.id AND c.account_id IS DISTINCT FROM a.id)
+   OR EXISTS (SELECT 1 FROM player_accounts o WHERE o.guardian_id = a.id AND o.id <> a.id)
+   OR EXISTS (SELECT 1 FROM players p WHERE p.guardian_id = a.id);
 UPDATE users SET phone = NULL, name = '', language = NULL, erased_at = now()
 WHERE id IN (SELECT id FROM player_accounts WHERE guardian_id IS NULL OR held <> '{}')
-  AND id NOT IN (SELECT player_user_id FROM players WHERE player_user_id IS NOT NULL) AND id IN (SELECT reporter_id FROM reports);
+  AND id NOT IN (SELECT player_user_id FROM players WHERE player_user_id IS NOT NULL) AND id IN (SELECT id FROM still_named);
 DELETE FROM users WHERE id IN (SELECT id FROM player_accounts WHERE guardian_id IS NULL OR held <> '{}')
-  AND id NOT IN (SELECT player_user_id FROM players WHERE player_user_id IS NOT NULL) AND id NOT IN (SELECT reporter_id FROM reports);
+  AND id NOT IN (SELECT player_user_id FROM players WHERE player_user_id IS NOT NULL) AND id NOT IN (SELECT id FROM still_named);
+DROP TABLE still_named;
 UPDATE users SET suspended_at = now() WHERE suspended_at IS NULL AND id IN (SELECT id FROM player_accounts);
 DELETE FROM sessions WHERE user_id IN (SELECT id FROM player_accounts);
 -- +goose StatementBegin

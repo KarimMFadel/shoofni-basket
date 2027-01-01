@@ -509,6 +509,7 @@ func TestAFormerGuardianLeaves(t *testing.T) {
 	w.born(r.device, bornToday(18))
 	w.cleanUp()
 	w.sql("UPDATE consents SET expires_at = expires_at - interval '91 days' WHERE account_id = $1", r.me().ID)
+	w.born(r.device, bornToday(18).AddDate(0, 0, -91))
 	w.cleanUp()
 	r.refused("GET", "/me", nil, 401, "signed_out")
 	w.nothingLeft(r.phone)

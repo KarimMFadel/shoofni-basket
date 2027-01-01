@@ -148,6 +148,7 @@ type access int
 const (
 	public     access = iota + 1
 	anyAccount        // also a player whose account isn't open
+	evenClosed        // also an adult player whose own yes ran out and who still answers for a child
 	signedIn
 	reviewer          // an account marked as reviewer that passed the second step
 	reviewerFirstStep // the same account before it, to set up and use passkeys
@@ -184,6 +185,9 @@ func handle[I, O any](s *Server, who access, tag, id, method, path, summary stri
 			return o, nil
 		}
 		if known, ok := errors.AsType[huma.StatusError](err); ok {
+			if extra, ok := errors.AsType[huma.HeadersError](err); ok {
+				return nil, huma.ErrorWithHeaders(known, extra.GetHeaders())
+			}
 			return nil, known
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -246,7 +250,7 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 	case who != anyAccount && (session.Account == "waiting" || session.Account == "held"):
 		s.deny(ctx, errAwaiting)
 		return
-	case who != anyAccount && session.Account == "closed":
+	case who != anyAccount && session.Account == "closed" && !(who == evenClosed && s.answersForOthers(ctx.Context(), me.ID)):
 		s.deny(ctx, errClosed)
 		return
 	case who == reviewer && !session.SecondStep:
@@ -256,6 +260,11 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 	ctx = huma.WithValue(huma.WithValue(ctx, userKey{}, me), tokenKey{}, hash[:])
 	ctx = huma.WithValue(ctx, accountKey{}, session.Account)
 	next(huma.WithValue(ctx, secondStepKey{}, session.SecondStep))
+}
+
+func (s *Server) answersForOthers(ctx context.Context, who uuid.UUID) bool {
+	under, err := s.q.AccountsOfGuardian(ctx, who)
+	return err == nil && len(under) > 0
 }
 
 func sessionToken(ctx huma.Context) string {
@@ -329,7 +338,7 @@ const oldest = 100
 
 func parseBirthDate(s string) (time.Time, error) {
 	t, err := parseDate(s)
-	if err == nil && (ageToday(t) < 0 || t.Before(time.Now().In(egypt).AddDate(-oldest, 0, -1))) {
+	if err == nil && (ageToday(t) < 0 || t.Before(time.Now().In(guardian.Egypt).AddDate(-oldest, 0, -1))) {
 		err = invalid("check_birth_date", "check the birth date")
 	}
 	return t, err

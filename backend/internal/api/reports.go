@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -241,7 +242,14 @@ func (s *Server) reportInvitation(ctx context.Context, q *db.Queries, me db.User
 	case "coach":
 		row.AboutID = &i.CoachID
 	case "guardian":
-		row.AboutID = &r.GuardianID
+		// Whoever answered when it was sent: the player of 18 isn't to blame for a former guardian.
+		then, err := q.AnsweredAt(ctx, db.AnsweredAtParams{PlayerID: i.PlayerID, At: i.CreatedAt})
+		if errors.Is(err, pgx.ErrNoRows) {
+			then = r.GuardianID
+		} else if err != nil {
+			return err
+		}
+		row.AboutID, row.Involved = &then, append(row.Involved, then)
 	case "officer":
 		if i.ClubDecidedBy == nil {
 			return invalid("nobody_to_report", "no officer has answered this invitation")

@@ -27,6 +27,24 @@ func (q *Queries) ActedForClub(ctx context.Context, arg ActedForClubParams) erro
 	return err
 }
 
+const answeredAt = `-- name: AnsweredAt :one
+SELECT granted_by FROM consents WHERE player_id = $1::uuid AND kind IN ('show_profile', 'show_own_profile') AND granted_at <= $2::timestamptz
+ORDER BY granted_at DESC LIMIT 1
+`
+
+type AnsweredAtParams struct {
+	PlayerID uuid.UUID
+	At       time.Time
+}
+
+// Who answered for the player then, by the yes of that time.
+func (q *Queries) AnsweredAt(ctx context.Context, arg AnsweredAtParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, answeredAt, arg.PlayerID, arg.At)
+	var granted_by uuid.UUID
+	err := row.Scan(&granted_by)
+	return granted_by, err
+}
+
 const cancelInvitation = `-- name: CancelInvitation :execrows
 UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = $1, ended_by = $2, updated_at = now()
 WHERE id = $3 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
@@ -165,7 +183,7 @@ const forgetGuardiansWords = `-- name: ForgetGuardiansWords :exec
 UPDATE invitations SET end_reason = '' WHERE player_id = $1 AND ended_by = 'guardian' AND end_reason <> ''
 `
 
-// What the former guardian wrote about an invitation isn't for the player who is 18 now.
+// What the former guardian wrote about an invitation isn't for whoever answers now.
 func (q *Queries) ForgetGuardiansWords(ctx context.Context, playerID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, forgetGuardiansWords, playerID)
 	return err

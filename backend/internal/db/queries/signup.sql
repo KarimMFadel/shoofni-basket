@@ -172,13 +172,16 @@ UPDATE guardian_requests SET sent_hash = $2, shared_hash = $3, queued_at = NULL,
 -- name: AccountsToRemind :many
 -- Once, a day after the first message, and never right after another one.
 SELECT account_id FROM guardian_requests WHERE guardian_phone <> '' AND reminded_at IS NULL AND created_at < now() - interval '24 hours' AND expires_at > now()
-  AND coalesce(greatest(queued_at, last_message_at), created_at) < now() - interval '24 hours' AND account_id > @after ORDER BY account_id LIMIT 100;
+  AND coalesce(greatest(queued_at, last_message_at), created_at) < now() - interval '24 hours' AND age_today(birth_of(account_id)) < 18 AND account_id > @after ORDER BY account_id LIMIT 100;
 
 -- name: Reminded :execrows
 UPDATE guardian_requests SET reminded_at = now() WHERE id = $1 AND reminded_at IS NULL;
 
 -- name: ExpiredAccounts :many
-SELECT account_id FROM guardian_requests WHERE expires_at <= now() AND account_id > @after ORDER BY account_id LIMIT 100;
+SELECT account_id FROM guardian_requests r WHERE expires_at <= now() AND waits_until(r, @days::int) <= now() AND account_id > @after ORDER BY account_id LIMIT 100;
+
+-- name: WaitsUntil :one
+SELECT waits_until(r, @days::int)::timestamptz FROM guardian_requests r WHERE account_id = @account_id;
 
 -- name: AccountsHeldTooLong :many
 SELECT id FROM player_accounts WHERE held <> '{}' AND approved_at < now() - make_interval(days => @days::int) AND id > @after ORDER BY id LIMIT 100;
@@ -189,13 +192,10 @@ SELECT count(*)::int FROM player_accounts a WHERE a.held <> '{}' AND NOT EXISTS 
     SELECT 1 FROM users r WHERE r.is_reviewer AND r.suspended_at IS NULL AND r.erased_at IS NULL AND r.id <> a.guardian_id);
 
 -- name: AccountsLongEnded :many
--- The yes to open_account ran out that long ago and nobody renewed it.
-SELECT a.id FROM player_accounts a WHERE a.guardian_id IS NOT NULL AND a.id > @after AND NOT EXISTS (
-    SELECT 1 FROM consents c WHERE c.account_id = a.id AND c.withdrawn_at IS NULL AND c.expires_at > now() - make_interval(days => @days::int))
-ORDER BY a.id LIMIT 100;
+SELECT a.id FROM player_accounts a WHERE a.id > @after AND account_long_ended(a.id, @days::int) ORDER BY a.id LIMIT 100;
 
 -- name: IsLongEnded :one
-SELECT NOT EXISTS (SELECT 1 FROM consents WHERE account_id = @account_id::uuid AND withdrawn_at IS NULL AND expires_at > now() - make_interval(days => @days::int));
+SELECT account_long_ended(@account_id, @days::int)::bool;
 
 -- name: AccountsTurned18 :many
 -- The guardian's yes ended by itself on the birthday. They are still to be told.
@@ -215,6 +215,10 @@ UPDATE consents SET expires_at = now() WHERE player_id = @player_id::uuid AND wi
 -- name: CardsTurned18 :many
 -- Made by a guardian, for a player without an account.
 SELECT id FROM players WHERE player_user_id IS NULL AND told_18 IS DISTINCT FROM birth_date AND age_today(birth_date) >= 18 AND id > @after ORDER BY id LIMIT 100;
+
+-- name: CardsLongEnded :many
+-- Nobody can show or change these any more: the player signs up alone at 18.
+SELECT id FROM players WHERE player_user_id IS NULL AND birth_date + interval '18 years' < now() - make_interval(days => @days::int) AND id > @after ORDER BY id LIMIT 100;
 
 -- name: CardTold18 :one
 UPDATE players SET told_18 = birth_date WHERE id = $1 AND told_18 IS DISTINCT FROM birth_date AND age_today(birth_date) >= 18 RETURNING guardian_id;

@@ -492,14 +492,8 @@ func (s *Server) eraseAdult(ctx context.Context, tx pgx.Tx, q *db.Queries, id uu
 		return err
 	}
 	e := s.erasing(tx, q)
-	accounts, err := q.AccountsOfGuardian(ctx, id)
-	if err != nil {
+	if err := e.AccountsUnder(ctx, id); err != nil {
 		return err
-	}
-	for _, a := range accounts {
-		if err := e.Account(ctx, a.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
 	}
 	players, err := q.CardsMadeBy(ctx, id) // not those of players who turned 18 and are about to agree for themselves
 	if err != nil {

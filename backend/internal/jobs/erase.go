@@ -50,16 +50,13 @@ func (e Erasing) Account(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	under, err := e.Q.AccountsOfGuardian(ctx, id) // an adult player may answer for others
-	if err != nil {
+	if err := e.markUnder18(ctx, id); err != nil {
 		return err
 	}
-	for _, u := range under {
-		if err := e.Account(ctx, u.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
+	if err := e.AccountsUnder(ctx, id); err != nil { // an adult player may answer for others
+		return err
 	}
-	reported, err := e.Q.HasReported(ctx, id)
+	named, err := e.Q.StillNamed(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -68,7 +65,7 @@ func (e Erasing) Account(ctx context.Context, id uuid.UUID) error {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if !reported && !hasCard && (a.GuardianID == nil || len(a.Held) > 0) { // never opened: nothing that must stay points at it
+	if !named && !hasCard && (a.GuardianID == nil || len(a.Held) > 0) { // never opened: nothing that must stay points at it
 		if err := e.forgetPhone(ctx, id); err != nil {
 			return err
 		}
@@ -86,6 +83,52 @@ func (e Erasing) Account(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	return e.User(ctx, id)
+}
+
+// AccountsUnder ends the accounts of the players a guardian answers for, before the guardian goes.
+func (e Erasing) AccountsUnder(ctx context.Context, guardian uuid.UUID) error {
+	under, err := e.Q.AccountsOfGuardian(ctx, guardian)
+	if err != nil {
+		return err
+	}
+	for _, u := range under {
+		if err := e.EndApproval(ctx, u.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
+	return nil
+}
+
+// EndApproval is a guardian's own way out of a player's account, which erases it. If a reviewer
+// hasn't let the approval count yet, nobody knows that this is the guardian, so the account only
+// goes back to wait for another one.
+func (e Erasing) EndApproval(ctx context.Context, id uuid.UUID) error {
+	a, err := LockAccount(ctx, e.Q, id)
+	if err != nil {
+		return err
+	}
+	if len(a.Held) == 0 {
+		return e.Account(ctx, id)
+	}
+	birth, err := e.Q.BirthOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	return e.sendBack(ctx, a, birth, a.ReviewerNote)
+}
+
+// markUnder18 remembers a phone that belongs to a player under 18, so that the account can't be
+// erased to sign up as an adult right away.
+func (e Erasing) markUnder18(ctx context.Context, id uuid.UUID) error {
+	people, err := e.Q.UsersByID(ctx, []uuid.UUID{id})
+	if err != nil || len(people) == 0 || people[0].Phone == nil {
+		return err
+	}
+	birth, err := e.Q.BirthOf(ctx, id)
+	if err != nil || !guardian.Under18(birth) {
+		return err
+	}
+	return e.Q.Mark(ctx, e.Rules.SaidUnder18(*people[0].Phone, birth))
 }
 
 // Refuse ends an approval, or an adult's own sign-up, that waited for a reviewer. Both phones
@@ -178,7 +221,7 @@ func (e Erasing) sendBack(ctx context.Context, a db.PlayerAccount, birth time.Ti
 	if len(people) == 0 || people[0].Phone == nil {
 		return pgx.ErrNoRows
 	}
-	if err := e.Q.Mark(ctx, db.MarkParams{Kind: "minor", PhoneHash: e.Rules.HidePhone(*people[0].Phone)}); err != nil {
+	if err := e.Q.Mark(ctx, e.Rules.SaidUnder18(*people[0].Phone, birth)); err != nil {
 		return err
 	}
 	card, err := e.Q.CardOfAccount(ctx, a.ID)
@@ -225,6 +268,9 @@ func (e Erasing) hideForGuardian(ctx context.Context, card db.Player, account uu
 	if err := e.Q.WithdrawCardConsents(ctx, card.ID); err != nil {
 		return err
 	}
+	if err := e.Q.ForgetGuardiansWords(ctx, card.ID); err != nil {
+		return err
+	}
 	if err := e.Q.GiveCardTo(ctx, db.GiveCardToParams{AccountID: account, GuardianID: account}); err != nil {
 		return err
 	}
@@ -253,6 +299,16 @@ func (e Erasing) Turned18(ctx context.Context, a db.PlayerAccount) error {
 		return err
 	}
 	return e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "player_turned_18"})
+}
+
+// CarryBlocks gives a guardian whose approval counts now what the player blocked before, when they
+// had signed up as an adult. Those of a false guardian are never carried.
+func (e Erasing) CarryBlocks(ctx context.Context, account, guardian uuid.UUID) error {
+	n, err := e.Q.CarryBlocks(ctx, db.CarryBlocksParams{GuardianID: guardian, AccountID: account})
+	if err != nil || n == 0 {
+		return err
+	}
+	return RecheckInvitations(ctx, e.Q, nil)
 }
 
 // User forgets who a person was. Their players must be erased first.

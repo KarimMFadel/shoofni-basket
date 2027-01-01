@@ -9,7 +9,10 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	_ "time/tzdata" // the small server image has no time zones
 	"uuid"
+
+	"scouting/internal/db"
 )
 
 // Rules are settings: the numbers are proposals, not Karim's decisions.
@@ -37,6 +40,33 @@ func mac(key []byte, parts ...string) []byte {
 
 // HidePhone gives what is kept of a phone after its request is erased.
 func (r Rules) HidePhone(phone string) []byte { return mac(r.PhoneKey, "phone", phone) }
+
+// Egypt is where a day begins and ends here.
+var Egypt = func() *time.Location {
+	place, err := time.LoadLocation("Africa/Cairo")
+	if err != nil {
+		panic(err) // time/tzdata is built in, so this can't happen
+	}
+	return place
+}()
+
+// Age counts today, by the date in Egypt, like need_shows_player in the database.
+func Age(birth time.Time) int {
+	day := time.Now().In(Egypt)
+	age := day.Year() - birth.Year()
+	if day.Month() < birth.Month() || day.Month() == birth.Month() && day.Day() < birth.Day() {
+		age--
+	}
+	return age
+}
+
+// Under18 counts by the date in Egypt.
+func Under18(birth time.Time) bool { return Age(birth) < Adult }
+
+// SaidUnder18 marks a phone that gave this birth date. Each date counts once.
+func (r Rules) SaidUnder18(phone string, birth time.Time) db.MarkParams {
+	return db.MarkParams{Kind: "minor", PhoneHash: r.HidePhone(phone), OtherHash: mac(r.PhoneKey, "born", phone, birth.Format(time.DateOnly))}
+}
 
 // HidePair is the same for one player's phone and one guardian's together.
 func (r Rules) HidePair(player, guardian string) []byte {

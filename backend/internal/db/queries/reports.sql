@@ -1,8 +1,12 @@
 -- name: CountOpenReportsBy :one
 SELECT count(*) FROM reports WHERE reporter_id = $1 AND closed_at IS NULL;
 
--- name: HasReported :one
-SELECT EXISTS (SELECT 1 FROM reports WHERE reporter_id = $1);
+-- name: StillNamed :one
+-- Something that must stay points at this person, so the row stays too, without who they were.
+SELECT (EXISTS (SELECT 1 FROM reports WHERE @who::uuid IN (reporter_id, about_id))
+    OR EXISTS (SELECT 1 FROM consents WHERE granted_by = @who::uuid AND account_id IS DISTINCT FROM @who::uuid)
+    OR EXISTS (SELECT 1 FROM player_accounts WHERE guardian_id = @who::uuid AND id <> @who::uuid)
+    OR EXISTS (SELECT 1 FROM players WHERE guardian_id = @who::uuid AND player_user_id IS DISTINCT FROM @who::uuid))::bool;
 
 -- name: InsertReport :one
 INSERT INTO reports (reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, involved)
@@ -60,6 +64,11 @@ SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
 INSERT INTO blocks (guardian_id, coach_id, club_id) VALUES ($1, $2, $3)
 ON CONFLICT ON CONSTRAINT one_block DO UPDATE SET created_at = blocks.created_at
 RETURNING *;
+
+-- name: CarryBlocks :execrows
+-- To the guardian whose approval counts now: what a player blocked who signed up as an adult.
+INSERT INTO blocks (guardian_id, coach_id, club_id, created_at) SELECT @guardian_id::uuid, coach_id, club_id, created_at FROM blocks
+WHERE blocks.guardian_id = @account_id::uuid AND @guardian_id::uuid <> @account_id::uuid ON CONFLICT DO NOTHING;
 
 -- name: BlocksOf :many
 SELECT b.*, coalesce(u.name, c.name, '')::text AS name

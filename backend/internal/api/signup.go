@@ -115,11 +115,11 @@ type GuardianQuestion struct {
 type PlayerAccount struct {
 	ID          uuid.UUID   `json:"id"`
 	FirstName   string      `json:"first_name"`
-	BirthDate   *string     `json:"birth_date" doc:"null once there is a card, which holds it"`
+	BirthDate   *string     `json:"birth_date" doc:"null once there is a card, which holds it, and while held"`
 	State       string      `json:"state" enum:"held,open,closed"`
 	Relation    string      `json:"relation" enum:"father,mother,other"`
 	AgreedUntil time.Time   `json:"agreed_until" doc:"Then the account closes, until the guardian agrees again"`
-	PlayerID    *uuid.UUID  `json:"player_id" doc:"The card, once the player filled it in"`
+	PlayerID    *uuid.UUID  `json:"player_id" doc:"The card, once the player filled it in. null while held"`
 	Agreed      ConsentText `json:"agreed" doc:"The text the guardian agreed to, which may be older than the current one"`
 	AgreedIn    string      `json:"agreed_in" enum:"ar,en" doc:"The language it was read in"`
 }
@@ -203,6 +203,7 @@ var (
 	errTextChanged  = conflict("consent_text_changed", "the text changed; read the current version first")
 	errOwnCase      = fail(http.StatusForbidden, "own_case", "another reviewer has to decide about your own family")
 	errPhoneNeeded  = invalid("guardian_phone_needed", "under 18, a guardian has to approve: add their phone")
+	errApprovalHeld = conflict("approval_held", "a reviewer decides first whether this approval counts")
 	errReviewerOnly = fail(http.StatusForbidden, "reviewer_only", "only a reviewer can change the birth date of a player's own account")
 	errAge          = invalid("age_not_accepted", "a guardian answers for players under 18; from 18 on they sign up themselves")
 )
@@ -220,10 +221,10 @@ func (s *Server) signUpRoutes() {
 	handle(s, public, "guardian link", "guardian-code", "POST", "/guardian-requests/code", "Send a code to the guardian's phone, for approving", s.approvalCode)
 	handle(s, public, "guardian link", "approve-guardian-request", "POST", "/guardian-requests/approve", "Approve, with the code. Makes the guardian's account if the phone has none, and signs in unless this is a player's device", s.approve)
 
-	handle(s, signedIn, "guardian", "list-player-accounts", "GET", "/player-accounts", "Accounts of players I approved", s.listAccounts)
+	handle(s, evenClosed, "guardian", "list-player-accounts", "GET", "/player-accounts", "Accounts of players I approved", s.listAccounts)
 	handle(s, signedIn, "guardian", "agree-again", "POST", "/player-accounts/{id}/agree", "Agree to open_account again, before or after it ran out", s.agreeAgain)
 	handle(s, signedIn, "guardian", "set-birth-date", "PUT", "/player-accounts/{id}/birth-date", "Correct the birth date before there is a card. Later, change the card", s.setBirthDate)
-	handle(s, signedIn, "guardian", "delete-player-account", "DELETE", "/player-accounts/{id}",
+	handle(s, evenClosed, "guardian", "delete-player-account", "DELETE", "/player-accounts/{id}",
 		"Withdraw the agreement. Closes the account and erases it with the card, videos and invitations", s.deleteAccount)
 
 	handle(s, reviewer, "review", "list-held-approvals", "GET", "/review/approvals", "Approvals that need a reviewer before the account opens", s.listHeld)
@@ -275,20 +276,20 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 		return nil, err
 	}
 	adult := ageToday(birth) >= guardian.Adult
-	if !adult && b.Phone == b.GuardianPhone {
-		return nil, errSamePhone
-	}
 	code, err := s.tryCode(ctx, "signup", b.Phone, b.Code, b.RequestID, nil)
 	if err != nil {
 		return nil, err
 	}
 	// From here the caller has proved that the phone is theirs, so it may be told about it.
 	if !adult { // kept whatever happens next: trying again as an adult waits for a reviewer
-		if err := s.q.Mark(ctx, db.MarkParams{Kind: "minor", PhoneHash: rules.HidePhone(b.Phone)}); err != nil {
+		if err := s.q.Mark(ctx, rules.SaidUnder18(b.Phone, birth)); err != nil {
 			return nil, err
 		}
 		if b.GuardianPhone == "" {
-			return nil, errPhoneNeeded
+			return nil, s.saidUnder18(b.Client, errPhoneNeeded)
+		}
+		if b.Phone == b.GuardianPhone {
+			return nil, s.saidUnder18(b.Client, errSamePhone)
 		}
 	}
 	res := &LoginResult{}
@@ -297,9 +298,7 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 		c.Name, c.Path = deviceCookie, "/v1/guardian-requests"
 		res.SetCookie = append(res.SetCookie, c)
 		if !adult {
-			c := s.cookie("yes", rules.DeclinedDays*24*3600)
-			c.Name, c.Path = minorCookie, "/v1/signup"
-			res.SetCookie = append(res.SetCookie, c)
+			res.SetCookie = append(res.SetCookie, s.minorCookie())
 		}
 	}
 	phones := []string{b.Phone}
@@ -359,6 +358,9 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 		}
 		return s.startSession(ctx, q, me, b.Client, res)
 	})
+	if err != nil && !adult {
+		return nil, s.saidUnder18(b.Client, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -366,19 +368,39 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 	return res, err
 }
 
+// minorCookie remembers the browser as the mark does the phone.
+func (s *Server) minorCookie() http.Cookie {
+	c := s.cookie("yes", s.cfg.Guardian.DeclinedDays*24*3600)
+	c.Name, c.Path = minorCookie, "/v1/signup"
+	return c
+}
+
+// saidUnder18 sets that cookie with an error, too.
+func (s *Server) saidUnder18(client string, err error) error {
+	if client != "web" {
+		return err
+	}
+	c := s.minorCookie()
+	return huma.ErrorWithHeaders(err, http.Header{"Set-Cookie": {c.String()}})
+}
+
 // openAdult makes a new account its own guardian, with the yes the player just gave. A phone,
 // browser or device that lately said under 18, or that a reviewer refused, waits for a reviewer.
 func (s *Server) openAdult(ctx context.Context, q *db.Queries, me db.User, minorHere bool, version int32, language string) error {
 	rules, held := s.cfg.Guardian, []string{}
+	if minorHere { // or the next try would pass, without the browser
+		if err := q.Mark(ctx, db.MarkParams{Kind: "minor", PhoneHash: rules.HidePhone(*me.Phone)}); err != nil {
+			return err
+		}
+	}
 	for _, m := range []struct {
 		kind, reason string
-		also         bool
-	}{{"minor", "said_under_18", minorHere}, {"refused", "refused_before", false}} {
+	}{{"minor", "said_under_18"}, {"refused", "refused_before"}} {
 		n, err := q.CountMarks(ctx, db.CountMarksParams{Kind: m.kind, PhoneHash: rules.HidePhone(*me.Phone), Days: int32(rules.DeclinedDays)})
 		if err != nil {
 			return err
 		}
-		if n > 0 || m.also {
+		if n > 0 {
 			held = append(held, m.reason)
 		}
 	}
@@ -407,6 +429,7 @@ func (s *Server) agreeMyself(ctx context.Context, me db.User, in *AgreeMyselfReq
 		if err != nil {
 			return err
 		}
+		held := []string{}
 		if birth, err := q.BirthOf(ctx, me.ID); err != nil || ageToday(birth) < guardian.Adult {
 			return errors.Join(err, errGuardianOnly)
 		}
@@ -414,13 +437,21 @@ func (s *Server) agreeMyself(ctx context.Context, me db.User, in *AgreeMyselfReq
 			if len(a.Held) > 0 {
 				return errAwaiting
 			}
-		} else if err := becomeAdult(ctx, s.erasing(tx, q), a); err != nil {
-			return err
+		} else {
+			if held, err = s.saidAnotherAge(ctx, q, me, a); err != nil {
+				return err
+			}
+			if err := becomeAdult(ctx, s.erasing(tx, q), a, held); err != nil {
+				return err
+			}
 		}
 		if err := q.WithdrawOpenAccount(ctx, me.ID); err != nil { // the new yes replaces it
 			return err
 		}
-		return agree(ctx, q, "open_own_account", me.ID, me.ID, in.Body.Version, in.Body.Language)
+		if err := agree(ctx, q, "open_own_account", me.ID, me.ID, in.Body.Version, in.Body.Language); err != nil || len(held) == 0 {
+			return err
+		}
+		return s.tellHeld(ctx, q, me.ID, me.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -428,16 +459,30 @@ func (s *Server) agreeMyself(ctx context.Context, me db.User, in *AgreeMyselfReq
 	return s.mySignUp(ctx, me, nil)
 }
 
+// saidAnotherAge is a reason to hold somebody who turns 18 before any guardian answered, if their
+// phone also gave another birth date under 18 lately. Otherwise "18 tomorrow" would be a way in.
+func (s *Server) saidAnotherAge(ctx context.Context, q *db.Queries, me db.User, a db.PlayerAccount) ([]string, error) {
+	if a.GuardianID != nil && len(a.Held) == 0 {
+		return []string{}, nil
+	}
+	rules := s.cfg.Guardian
+	ages, err := q.CountMarks(ctx, db.CountMarksParams{Kind: "minor", PhoneHash: rules.HidePhone(*me.Phone), Days: int32(rules.DeclinedDays)})
+	if err != nil || ages < 2 {
+		return []string{}, err
+	}
+	return []string{"said_under_18"}, nil
+}
+
 // becomeAdult makes a player who turned 18 their own guardian. The card stays hidden until
 // they agree to show it, too.
-func becomeAdult(ctx context.Context, e jobs.Erasing, a db.PlayerAccount) error {
+func becomeAdult(ctx context.Context, e jobs.Erasing, a db.PlayerAccount, held []string) error {
 	if err := e.Turned18(ctx, a); err != nil {
 		return err
 	}
 	if err := e.Q.DeleteRequestOf(ctx, a.ID); err != nil {
 		return err
 	}
-	if err := e.Q.ApproveAccount(ctx, db.ApproveAccountParams{ID: a.ID, GuardianID: a.ID, Held: []string{}}); err != nil {
+	if err := e.Q.ApproveAccount(ctx, db.ApproveAccountParams{ID: a.ID, GuardianID: a.ID, Held: held}); err != nil {
 		return err
 	}
 	card, err := e.Q.CardOfAccount(ctx, a.ID)
@@ -476,6 +521,13 @@ func (s *Server) mySignUp(ctx context.Context, me db.User, _ *Empty) (*Out[MySig
 	v.OwnYesNeeded = ageToday(birth) >= guardian.Adult && state != "open" && !(v.Adult && state == "held")
 	if state == "open" {
 		v.BirthDate = showDate(a.BirthDate)
+	}
+	if state == "waiting" && v.OwnYesNeeded {
+		until, err := s.q.WaitsUntil(ctx, db.WaitsUntilParams{Days: int32(s.cfg.Guardian.EndedDays), AccountID: me.ID})
+		if err != nil {
+			return nil, err
+		}
+		v.ExpiresAt = &until
 	}
 	if state != "waiting" || v.OwnYesNeeded {
 		return out(v), nil
@@ -741,7 +793,11 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*A
 			return err
 		}
 		kind := "account_opened"
-		if len(held) > 0 {
+		if len(held) == 0 {
+			if err := s.erasing(tx, q).CarryBlocks(ctx, account, me.ID); err != nil {
+				return err
+			}
+		} else {
 			kind = "account_held"
 			if err := s.tellHeld(ctx, q, account, me.ID); err != nil {
 				return err
@@ -858,7 +914,11 @@ func agree(ctx context.Context, q *db.Queries, kind string, account, guardian uu
 func (s *Server) listAccounts(ctx context.Context, me db.User, _ *Empty) (*Out[[]PlayerAccount], error) {
 	rows, err := s.q.AccountsOfGuardian(ctx, me.ID)
 	return out(each(rows, func(a db.AccountsOfGuardianRow) PlayerAccount {
-		return PlayerAccount{a.ID, a.FirstName, showDate(a.BirthDate), a.State, a.Relation, a.Consent.ExpiresAt, a.PlayerID, showText(a.ConsentText), a.Consent.Language}
+		v := PlayerAccount{a.ID, a.FirstName, showDate(a.BirthDate), a.State, a.Relation, a.Consent.ExpiresAt, a.PlayerID, showText(a.ConsentText), a.Consent.Language}
+		if a.State == "held" { // no more than the link showed
+			v.FirstName, v.BirthDate, v.PlayerID = a.Name, nil, nil
+		}
+		return v
 	})), err
 }
 
@@ -885,6 +945,9 @@ func (s *Server) agreeAgain(ctx context.Context, me db.User, in *AgreeAgainReque
 		if err != nil {
 			return err
 		}
+		if len(a.Held) > 0 {
+			return errApprovalHeld
+		}
 		if err := q.WithdrawOpenAccount(ctx, a.ID); err != nil { // the new yes replaces it
 			return err
 		}
@@ -901,8 +964,10 @@ func (s *Server) setBirthDate(ctx context.Context, me db.User, in *BirthDateRequ
 		return nil, errAge
 	}
 	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		if _, err := myAccount(ctx, q, me, in.ID); err != nil {
+		if a, err := myAccount(ctx, q, me, in.ID); err != nil {
 			return err
+		} else if len(a.Held) > 0 {
+			return errApprovalHeld
 		}
 		n, err := q.SetBirthDate(ctx, db.SetBirthDateParams{ID: in.ID, BirthDate: birth})
 		if err == nil && n == 0 {
@@ -917,7 +982,7 @@ func (s *Server) deleteAccount(ctx context.Context, me db.User, in *ByID) (*Empt
 		if _, err := myAccount(ctx, q, me, in.ID); err != nil {
 			return err
 		}
-		return s.erasing(tx, q).Account(ctx, in.ID)
+		return s.erasing(tx, q).EndApproval(ctx, in.ID)
 	})
 }
 
@@ -950,6 +1015,9 @@ func (s *Server) decideHeld(ctx context.Context, me db.User, in *HeldDecisionReq
 			}
 			if state, err := q.AccountState(ctx, a.ID); err != nil || state != "open" {
 				return errors.Join(err, conflict("account_closed", "the guardian's agreement ended, or an account was stopped"))
+			}
+			if err := s.erasing(tx, q).CarryBlocks(ctx, a.ID, *a.GuardianID); err != nil {
+				return err
 			}
 			for _, who := range slices.Compact([]uuid.UUID{a.ID, *a.GuardianID}) { // once for an adult
 				if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: who, Kind: "account_opened"}); err != nil {
