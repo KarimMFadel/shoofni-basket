@@ -16,7 +16,7 @@ Players under 18 with a guardian's approval see cards without rule 5.
 Needs, candidates and invitations stay for verified coaches with a mandate. Seeing a card gives nobody a way to contact the player.
 
 ## What the viewer gets
-- First name, age in years, category, positions, height, weight, hand, registration status, governorate, experience, strengths, approved photo, approved clips.
+- First name, age in years, category, positions, height, weight, hand, registration status, governorate, experience, strengths, clubs played for, approved photo, approved clips.
 - Never: phone, family name, birth date, guardian, who signed up how, reviewer's notes, invitations, travel and training days. The last two say where a child is and when, so only a coach whose need shows the player gets them, as today.
 - Free text was written for coaches: the reviewer's check must look for phones, schools, addresses and social accounts, and the form says so.
 - Photo and clip links: 5 minutes, logged for every viewer as today. No download button.
@@ -30,11 +30,11 @@ Needs, candidates and invitations stay for verified coaches with a mandate. Seei
 - Draft words, still "مسودة للتجربة / trial draft" until the lawyer reads them:
 
 `show_profile`, guardian (under 18)
-> مسودة للتجربة: موافق إن بطاقة اللاعب وصورته وفيديوهاته، بعد ما المراجع يوافق عليهم، يشوفهم أي حد عنده حساب مفتوح على الموقع، يعني المدربين واللاعيبة التانيين وأولياء أمورهم، مش المدربين بس. اللي مالوش حساب مش هيشوفهم. البطاقة فيها الاسم الأول والسن والمركز والطول والوزن والمحافظة وبيانات اللعب، ومفيهاش رقم تليفون ولا تاريخ الميلاد ولا اسمي. أقدر أسحب الموافقة في أي وقت، ووقتها البطاقة تختفي والصورة والفيديوهات يتمسحوا.
+> مسودة للتجربة: موافق إن بطاقة اللاعب وصورته وفيديوهاته، بعد ما المراجع يوافق عليهم، يشوفهم أي حد عنده حساب مفتوح على الموقع، يعني المدربين واللاعيبة التانيين وأولياء أمورهم، مش المدربين بس. اللي مالوش حساب مش هيشوفهم. البطاقة فيها الاسم الأول والسن والمركز والطول والوزن والمحافظة والأندية اللي لعب فيها، ومنها ناديه الحالي لو اتكتب، وبيانات اللعب، ومفيهاش رقم تليفون ولا تاريخ الميلاد ولا اسمي. أقدر أسحب الموافقة في أي وقت، ووقتها البطاقة تختفي والصورة والفيديوهات يتمسحوا.
 
-> Trial draft: I agree that the player's card, photo and videos, once our reviewer has approved them, can be seen by anyone with an open account on the site. That means coaches, other players and their guardians, not only coaches. People without an account can't see them. The card shows first name, age, position, height, weight, governorate and playing details. It doesn't show a phone number, the birth date or my name. I can withdraw this at any time. The card is then hidden, and the photo and videos are deleted.
+> Trial draft: I agree that the player's card, photo and videos, once our reviewer has approved them, can be seen by anyone with an open account on the site. That means coaches, other players and their guardians, not only coaches. People without an account can't see them. The card shows first name, age, position, height, weight, governorate, the clubs the player has played for (including the current one, if it is entered) and playing details. It doesn't show a phone number, the birth date or my name. I can withdraw this at any time. The card is then hidden, and the photo and videos are deleted.
 
-`show_profile`, adult player: the same, with "بطاقتي وصورتي وفيديوهاتي" / "my card, photo and videos", "المدربين واللاعيبة التانيين وأولياء الأمور" / "coaches, other players and guardians", and no "ولا اسمي" / "or my name".
+`show_profile`, adult player: the same, with "بطاقتي وصورتي وفيديوهاتي" / "my card, photo and videos", "لعبت فيها" and "ناديّ الحالي" / "I have played for", "المدربين واللاعيبة التانيين وأولياء الأمور" / "coaches, other players and guardians", and no "ولا اسمي" / "or my name".
 
 `open_account`, both: the sentence about coaches becomes "محدش غير المراجع هيشوف حاجة غير لما أوافق موافقة تانية" / "Nobody except the reviewer sees anything until I agree a second time".
 
@@ -48,11 +48,20 @@ Needs, candidates and invitations stay for verified coaches with a mandate. Seei
 - Erased when consent is withdrawn or the account goes. The guardian can remove it alone at any time.
 - The photo isn't covered by a yes to an older text.
 
+## Clubs played for (Karim, 2027-01-01 23:07 Cairo)
+- Entered by the player or guardian, optional: club name, from year, to year, team or age group, achievements. Said by the player and not checked by us, and the page says so.
+- An entry without an end year means "still there", so it tells everyone with an account where a child trains. (default) Under 18, the form says next to it: "ناديك الحالي هيظهر لكل اللي عندهم حساب. تقدر تسيبه فاضي." / "Your current club will be shown to everyone with an account. You can leave it out." Leaving it out is never held against the player.
+- No branch, address, training days or times, and no names of coaches or team mates. The reviewer's check covers the achievements text and every later change to the list.
+- Not a reference: asking a previous club still needs its own consent.
+
+## The six skills (Karim, same message)
+Shooting, defence, fitness, speed, game intelligence, potential. Their places show on the player's page, empty, with words such as "لسه ما اتقيّمتش" / "Not rated yet". Nobody can write them in this version, and the server stores and returns no values for them. No total and no score out of 100. Before the first real rating: who rates, how, who may see it, and a consent text that names ratings. Today's text doesn't cover them.
+
 ## Reports and blocks
 Any viewer can report a card. The card's side can block a viewer only if they know them, so the reviewer can also shut an account out.
 
 ## Not in this step
-Jump, speed and skills: entered by our team after a check; Karim is still working out how. No empty places for them on the card either. Height and weight come from the player or guardian. No score out of 100.
+Filling in the six skills, and measured jump and speed: Karim is still working out how. Height and weight come from the player or guardian. No score out of 100.
 
 ## Must be tested
 Not signed in, waiting, held, closed and suspended accounts get nothing from any route, clips included; an adult not yet checked gets nothing but their own; old consent means coaches only; withdrawal, block and turning 18 act on the next request; no answer holds a field from the "never" list; the limits hold.
