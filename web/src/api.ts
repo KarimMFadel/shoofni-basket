@@ -88,7 +88,8 @@ export type Player = Schemas['Player'];
 export type PlayerInput = Omit<Schemas['PlayerInput'], '$schema'>;
 export type Consent = Schemas['Consent'];
 export type ConsentText = Schemas['ConsentText'];
-export type ConsentKind = Schemas['GrantRequestBody']['kind'];
+/** A guardian's. An adult player's own, show_own_profile, has no screen yet. */
+export type ConsentKind = Exclude<Schemas['GrantRequestBody']['kind'], 'show_own_profile'>;
 export type Video = Schemas['Video'];
 export type VideoInput = Omit<Schemas['VideoInput'], '$schema'>;
 export type Moment = Schemas['Moment'];
@@ -235,7 +236,7 @@ export const api = {
   reviewPlayer: (p: Player, approve: boolean, reason = '') =>
     call('post', '/v1/review/players/{id}', { path: { id: p.id }, body: { revision: p.revision, approve, reason } }),
   heldApprovals: () => all(call('get', '/v1/review/approvals')),
-  decideHeld: (id: string, approve: boolean) => call('post', '/v1/review/approvals/{id}', { path: { id }, body: { approve } }),
+  decideHeld: (id: string, approve: boolean) => call('post', '/v1/review/approvals/{id}', { path: { id }, body: { approve, called: approve } }),
   reviewVideo: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),
   trial: () => all(call('get', '/v1/review/trial')),
   reportsToReview: async () => (await all(call('get', '/v1/review/reports'))) as Report[],

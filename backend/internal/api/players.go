@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"scouting/internal/db"
+	"scouting/internal/guardian"
 	"scouting/internal/jobs"
 )
 
@@ -50,12 +51,13 @@ type Player struct {
 	Consents   []Consent `json:"consents"`
 	Videos     []Video   `json:"videos"`
 	OwnAccount bool      `json:"own_account" doc:"The player signed up themselves, so deleting the card erases that account too"`
+	Adult      bool      `json:"adult" doc:"The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do"`
 }
 
 type Consent struct {
 	Kind        string     `json:"kind"`
 	Version     int32      `json:"version"`
-	Language    string     `json:"language" enum:"ar,en" doc:"The text the guardian read"`
+	Language    string     `json:"language" enum:"ar,en" doc:"The text that was read"`
 	GrantedAt   time.Time  `json:"granted_at"`
 	ExpiresAt   time.Time  `json:"expires_at"`
 	WithdrawnAt *time.Time `json:"withdrawn_at"`
@@ -77,6 +79,9 @@ type NewPlayerRequest struct {
 // maxPlayers keeps one account from filling the reviewer's queue.
 const maxPlayers = 10
 
+// minCardAge is for a card that a guardian makes, and for what a coach may look for.
+const minCardAge = 6
+
 type ChangePlayerRequest struct {
 	ByID
 	Body PlayerInput
@@ -85,8 +90,8 @@ type ChangePlayerRequest struct {
 type GrantRequest struct {
 	ByID
 	Body struct {
-		Kind    string `json:"kind" enum:"show_profile,ask_previous_club"`
-		Version int32  `json:"version" doc:"The version of the text the guardian read"`
+		Kind    string `json:"kind" enum:"show_profile,show_own_profile,ask_previous_club" doc:"show_own_profile from an adult player, show_profile from a guardian"`
+		Version int32  `json:"version" doc:"The version of the text that was read"`
 		// Apps from before the English version only ever show the Arabic text.
 		Language string `json:"language,omitempty" enum:"ar,en" default:"ar" doc:"The language of the text on the screen. Always send it"`
 	}
@@ -94,20 +99,20 @@ type GrantRequest struct {
 
 type WithdrawRequest struct {
 	ByID
-	Kind string `path:"kind" enum:"show_profile,ask_previous_club"`
+	Kind string `path:"kind" enum:"show_profile,show_own_profile,ask_previous_club"`
 }
 
 func (s *Server) playerRoutes() {
 	handle(s, signedIn, "guardian", "list-my-players", "GET", "/players", "My players", s.listPlayers)
 	handle(s, signedIn, "guardian", "create-player", "POST", "/players", "Add a player card", s.createPlayer)
 	handle(s, signedIn, "guardian", "get-player", "GET", "/players/{id}", "One of my players", s.getPlayer)
-	handle(s, signedIn, "guardian", "change-player", "PUT", "/players/{id}", "Change a card. A published card goes back to review. Another name, birth date or category may also need a new call, which calls off its invitations", s.changePlayer)
+	handle(s, signedIn, "guardian", "change-player", "PUT", "/players/{id}", "Change a card. A published card goes back to review. The birth date belongs to the guardian, and for an adult to a reviewer", s.changePlayer)
 	handle(s, signedIn, "guardian", "delete-player", "DELETE", "/players/{id}", "Erase a player, their videos and invitations. Also the player's own account, if own_account", s.deletePlayer)
-	handle(s, signedIn, "guardian", "submit-player", "POST", "/players/{id}/submit", "Send the card to the reviewer. Needs the show_profile consent", s.submitPlayer)
-	handle(s, signedIn, "guardian", "list-consent-texts", "GET", "/consent-texts", "The current consent texts", s.listConsentTexts)
+	handle(s, signedIn, "guardian", "submit-player", "POST", "/players/{id}/submit", "Send the card to the reviewer. Needs the consent to show it: show_profile, or show_own_profile from an adult", s.submitPlayer)
+	handle(s, public, "guardian", "list-consent-texts", "GET", "/consent-texts", "The current consent texts. open_own_account and show_own_profile are for adult players", s.listConsentTexts)
 	handle(s, signedIn, "guardian", "grant-consent", "POST", "/players/{id}/consents", "Agree to one text", s.grantConsent)
 	handle(s, signedIn, "guardian", "withdraw-consent", "DELETE", "/players/{id}/consents/{kind}",
-		"Withdraw a consent. Withdrawing show_profile hides the card at once, cancels invitations and erases the videos", s.withdrawConsent)
+		"Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos", s.withdrawConsent)
 }
 
 var egypt = func() *time.Location {
@@ -137,12 +142,21 @@ func checkPlayer(in PlayerInput) (d playerDates, err error) {
 	if d.birth, err = parseDate(in.BirthDate); err != nil {
 		return d, err
 	}
-	// The first trial is for under 18s. The lowest age is still open.
-	if age := ageToday(d.birth); age < 6 || age > 17 {
-		return d, invalid("age_not_accepted", "players must be 6 to 17 years old")
-	}
 	d.measured, err = parseOptionalDate(in.HeightMeasuredOn)
 	return d, err
+}
+
+// underGuardian is for a birth date that a guardian gives.
+func underGuardian(birth time.Time, least int) error {
+	if age := ageToday(birth); age < least || age >= guardian.Adult {
+		return invalid("age_not_accepted", "a guardian adds players of 6 to 17 years; from 18 on they sign up themselves")
+	}
+	return nil
+}
+
+// isAdult says whether the card belongs to a player who answers for themselves.
+func isAdult(p db.Player) bool {
+	return p.PlayerUserID != nil && *p.PlayerUserID == p.GuardianID && ageToday(p.BirthDate) >= guardian.Adult
 }
 
 func list(in []string) []string {
@@ -174,18 +188,21 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			p, err = q.MyPlayer(ctx, db.MyPlayerParams{ID: *earlier, Who: me.ID})
 			return err
 		}
-		guardian, account, called := me.ID, (*uuid.UUID)(nil), (*time.Time)(nil)
+		answers, account, called := me.ID, (*uuid.UUID)(nil), (*time.Time)(nil)
 		if isPlayer(ctx) {
 			a, err := ownCard(ctx, q, me, d.birth)
 			if err != nil {
 				return err
 			}
-			guardian = *a.GuardianID
+			answers = *a.GuardianID
 			if b.FirstName == me.Name { // otherwise the call was about somebody else
 				called = a.GuardianCalledAt
 			}
 			account = &me.ID
 		} else {
+			if err := underGuardian(d.birth, minCardAge); err != nil {
+				return err
+			}
 			mine, err := q.PlayersUnderGuardian(ctx, me.ID)
 			if err != nil {
 				return err
@@ -200,7 +217,7 @@ func (s *Server) createPlayer(ctx context.Context, me db.User, in *NewPlayerRequ
 			}
 		}
 		p, err = q.InsertPlayer(ctx, db.InsertPlayerParams{
-			GuardianID: guardian, PlayerUserID: account, GuardianCalledAt: called, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
+			GuardianID: answers, PlayerUserID: account, GuardianCalledAt: called, FirstName: b.FirstName, BirthDate: d.birth, Category: b.Category, Position: b.Position,
 			SecondPosition: b.SecondPosition, HeightCm: b.HeightCm, HeightMeasuredOn: d.measured, DominantHand: b.DominantHand,
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
 			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
@@ -238,6 +255,9 @@ func ownCard(ctx context.Context, q *db.Queries, me db.User, birth time.Time) (d
 		return a, conflict("card_exists", "this account already has its card")
 	}
 	if !birth.Equal(*a.BirthDate) {
+		if *a.GuardianID == me.ID {
+			return a, errReviewerOnly
+		}
 		return a, errGuardianOnly
 	}
 	return a, q.MoveToCard(ctx, me.ID)
@@ -255,12 +275,18 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 		if err != nil {
 			return err
 		}
-		if !d.birth.Equal(before.BirthDate) {
-			if before.GuardianID != me.ID {
-				return errGuardianOnly
-			}
-			if before.PlayerUserID != nil && ageToday(d.birth) < s.cfg.Guardian.MinAge {
-				return errAge // too young for an account of their own
+		changed, least := !d.birth.Equal(before.BirthDate), minCardAge
+		switch {
+		case changed && isAdult(before):
+			return errReviewerOnly // otherwise a child could make themselves an adult, or an adult a child
+		case changed && before.GuardianID != me.ID:
+			return errGuardianOnly
+		case before.PlayerUserID != nil:
+			least = s.cfg.Guardian.MinAge
+		}
+		if changed || before.PlayerUserID == nil { // a card made by a guardian ends at 18
+			if err := underGuardian(d.birth, least); err != nil {
+				return err
 			}
 		}
 		if before.GuardianID != me.ID && before.Status == "published" {
@@ -274,10 +300,7 @@ func (s *Server) changePlayer(ctx context.Context, me db.User, in *ChangePlayerR
 			Experience: b.Experience, Registration: b.Registration, Governorate: b.Governorate, Travel: b.Travel,
 			TrainingDays: list(b.TrainingDays), Strengths: list(b.Strengths), Improving: b.Improving, Stats: b.Stats, Source: b.InformationSource,
 		})
-		if err != nil {
-			return err
-		}
-		return jobs.RecheckInvitations(ctx, q, &p.ID) // perhaps for another child, whom nobody called about
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -322,7 +345,7 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout)},
 		Revision: p.Revision, Status: p.Status, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
 		Consents: each(consents, showConsent),
-		Videos:   each(videos, showVideo), OwnAccount: p.PlayerUserID != nil,
+		Videos:   each(videos, showVideo), OwnAccount: p.PlayerUserID != nil, Adult: isAdult(p),
 	}), nil
 }
 
@@ -361,10 +384,11 @@ func (s *Server) deletePlayer(ctx context.Context, me db.User, in *ByID) (*Empty
 
 func (s *Server) submitPlayer(ctx context.Context, me db.User, in *ByID) (*Empty, error) {
 	return nil, s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
-		if _, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID}); err != nil {
+		p, err := q.LockMyPlayer(ctx, db.LockMyPlayerParams{ID: in.ID, Who: me.ID})
+		if err != nil {
 			return err
 		}
-		agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: in.ID, Kind: "show_profile"})
+		agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: in.ID, Kind: jobs.ShowKind(p)})
 		if err != nil {
 			return err
 		}
@@ -398,6 +422,9 @@ func (s *Server) grantConsent(ctx context.Context, me db.User, in *GrantRequest)
 		if p.GuardianID != me.ID {
 			return errGuardianOnly
 		}
+		if err := rightKind(p, in.Body.Kind); err != nil {
+			return err
+		}
 		// A new yes replaces the old one, which stays on record as ended.
 		if _, err := q.WithdrawConsent(ctx, db.WithdrawConsentParams{PlayerID: in.ID, Kind: in.Body.Kind}); err != nil {
 			return err
@@ -423,6 +450,17 @@ func (s *Server) withdrawConsent(ctx context.Context, me db.User, in *WithdrawRe
 		if p.GuardianID != me.ID {
 			return errGuardianOnly
 		}
+		if err := rightKind(p, in.Kind); err != nil {
+			return err
+		}
 		return s.erasing(tx, q).EndConsent(ctx, p, in.Kind)
 	})
+}
+
+// rightKind refuses a guardian's words from an adult player, and the other way round.
+func rightKind(p db.Player, kind string) error {
+	if kind != "ask_previous_club" && kind != jobs.ShowKind(p) {
+		return invalid("wrong_consent", "an adult player agrees to show_own_profile, a guardian to show_profile")
+	}
+	return nil
 }

@@ -10,12 +10,15 @@ import (
 	"scouting/internal/db"
 )
 
+// maxNeedAge is the highest age a need can ask for. It is in the two tags below as well.
+const maxNeedAge = 60
+
 type NeedInput struct {
 	ClubID      uuid.UUID `json:"club_id"`
 	Category    string    `json:"category" enum:"boys,girls"`
 	Position    string    `json:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center"`
-	MinAge      int32     `json:"min_age" minimum:"6" maximum:"17"`
-	MaxAge      int32     `json:"max_age" minimum:"6" maximum:"17"`
+	MinAge      int32     `json:"min_age" minimum:"6" maximum:"60"`
+	MaxAge      int32     `json:"max_age" minimum:"6" maximum:"60"`
 	MinHeightCm *int32    `json:"min_height_cm,omitempty" minimum:"100" maximum:"240" doc:"Players whose height isn't known are still shown"`
 	Note        string    `json:"note,omitempty" maxLength:"500"`
 }
@@ -34,6 +37,7 @@ type Candidate struct {
 	ID  uuid.UUID `json:"id"`
 	Age int       `json:"age"`
 	PlayerCard
+	Adult              bool      `json:"adult" doc:"18 or older, and answers for themselves. An invitation then needs no handover"`
 	MayAskPreviousClub bool      `json:"may_ask_previous_club" doc:"The guardian agreed that the coach asks about the player at their previous club"`
 	Synthetic          bool      `json:"synthetic"`
 	Videos             []Video   `json:"videos"`
@@ -154,7 +158,7 @@ func (s *Server) listCandidates(ctx context.Context, me db.User, in *ByID) (*Out
 	return out(each(rows, func(r db.PlayersForNeedRow) Candidate {
 		c := Candidate{
 			ID: r.Player.ID, Age: ageToday(r.Player.BirthDate), PlayerCard: showCard(r.Player),
-			MayAskPreviousClub: r.MayAskPreviousClub, Synthetic: r.Player.Synthetic, Videos: byPlayer[r.Player.ID],
+			MayAskPreviousClub: r.MayAskPreviousClub, Synthetic: r.Player.Synthetic, Adult: isAdult(r.Player), Videos: byPlayer[r.Player.ID],
 		}
 		if c.Videos == nil {
 			c.Videos = []Video{}

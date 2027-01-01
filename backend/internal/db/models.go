@@ -210,7 +210,8 @@ type Player struct {
 	Revision         int32
 	PlayerUserID     *uuid.UUID
 	GuardianCalledAt *time.Time
-	ChildSince       time.Time
+	ToldSoon18       *time.Time
+	Told18           *time.Time
 }
 
 type PlayerAccount struct {
@@ -222,6 +223,10 @@ type PlayerAccount struct {
 	CreatedAt        time.Time
 	ApprovedAt       *time.Time
 	GuardianCalledAt *time.Time
+	SameDevice       bool
+	ReviewerNote     string
+	ToldSoon18       *time.Time
+	Told18           *time.Time
 }
 
 type Report struct {
@@ -281,7 +286,6 @@ type User struct {
 	CreatedAt   time.Time
 	Language    *string
 	ByLink      bool
-	RefusedAt   *time.Time
 }
 
 type Video struct {

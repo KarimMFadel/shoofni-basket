@@ -98,20 +98,30 @@ With `SHOTS=folder` it also saves pictures of the screens.
   invitation is then cancelled. The guardian learns who ended it, never the club's free text.
 - Withdrawing the consent hides the card, cancels invitations and erases the videos. A block, a
   suspension and a consent that ran out also take the player off the club's side of an invitation.
-- A player of 13 to 17 can sign up alone. The account waits for the guardian, who gets a link in two
+- A player of 6 to 17 signs up, and the account waits for the guardian, who gets a link in two
   ways: a message from us, and one the player shares. The link reads a first name and an age, and
   declines. Approving always needs a code sent to the guardian's own phone.
-- After that, coaches see the card only once the guardian agreed a second time (`show_profile`) and a
-  reviewer called them about this player and recorded it. A call is not an identity check, and counts for
-  one player. A card that such a guardian makes for another child needs its own call. Another first name,
-  birth date or category on the card needs a new call and calls off its invitations. The player edits the card and clips, and reads invitations
-  without phones. Consents, answers and blocks are the guardian's.
+- From 18 on, by the date in Egypt, a player signs up without a guardian and agrees to texts of their own:
+  `open_own_account`, and then `show_own_profile`. In the database they are their own guardian, so they do all that a
+  guardian does, for one card. Nobody hands them over, so their invitations have no `handover`.
+- Coaches see a card only with both yeses, for the account and for showing it, and after a reviewer published it. No call is
+  needed. A reviewer may record one; another first name, birth date or category on the card clears it. The player under
+  18 edits the card and clips, and reads invitations without phones. Consents, answers and blocks are the guardian's.
+- The birth date: the guardian may correct it, up to 17. Otherwise only a reviewer, with a note that other reviewers read.
+- An adult's sign-up waits for a reviewer if the same phone gave a birth date under 18 in the last 90 days (a keyed hash),
+  or the same browser (a cookie), or if the client says so (`under_18_before`).
+- `needs-guardian` is a reviewer's answer to an adult who looks under 18, or to a false guardian: the card goes back to a
+  draft, its invitations are cancelled, the yeses end, and the account waits up to 30 days until the player names a
+  guardian who approves. The clips stay, unseen. Players whom that adult answered for wait too.
+- On the 18th birthday the guardian's yes stops counting: the card is hidden and the guardian sees nothing of it any more.
+  The account stays shut until the player agrees to `open_own_account`, and the card until `show_own_profile`; then it shows again
+  without another review. After 90 days without the first, everything is erased. Both are told a month before. A card that a
+  guardian made, without a player's account, is hidden for good.
 - An approval waits for a reviewer when the guardian is a reviewer, is or was a coach or officer, has more
-  than 4 players, or approved in a browser where any player signed up or is signed in, where nobody is signed in by
-  it. Until then a new guardian can add no card. A no, or 30 days without an answer, erases the player's account,
-  and the guardian's if the approval made it. Otherwise that guardian needs a call for every child they
-  add later. For 90 days, the next approval with either phone waits for a reviewer too. Nobody publishes
-  a card or clip of their own family. The guardian's own club never sees the player.
+  than 4 players, or has a player's account of 18 or over. Until then a new guardian can add no card. A no, or 30 days
+  without an answer, erases the player's account, and the guardian's if the approval made it. For 90 days, the next approval
+  with either phone waits for a reviewer too. An approval in a browser where any player signed up or is signed in is only noted
+  for the reviewer, and signs nobody in there. Nobody publishes a card or clip of their own family. The guardian's own club never sees the player.
 - Codes to a phone that may be a stranger's are counted by marks that outlive the request: 6 in a day and 12
   in 7 days, apart for the shared link and the link we sent. So that a stranger can't use these up, a player
   who asked for fewer than 2 codes to that guardian in 7 days still gets one, and so does an address that
@@ -158,12 +168,13 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `REPLY_HOURS` | 72 | How long a coach has to answer. The reminder comes when a third of it is left |
 | `CODES_PER_ADDRESS` | 60 | Login codes in 15 minutes from one network address |
 | `SIGNUPS_PER_ADDRESS` | 20 | Codes to sign up, or to approve, in 15 minutes from one network address |
-| `SIGNUP_MIN_AGE` | 13 | Younger players are added by their guardian. A proposal |
+| `SIGNUP_MIN_AGE` | 6 | The youngest who can sign up. A proposal |
+| `SIGNUP_MAX_AGE` | 60 | Only against typing mistakes. A proposal |
 | `GUARDIAN_WAIT_DAYS` | 7 | How long a guardian has to answer. A proposal |
 | `KEEP_DECLINED_DAYS` | 90 | No messages to a phone that said no. A proposal |
 | `PLAYERS_PER_GUARDIAN` | 4 | With more under one phone, a reviewer looks first. A proposal |
 | `HELD_APPROVAL_DAYS` | 30 | How long an approval waits for a reviewer, then counts as refused. A proposal |
-| `KEEP_ENDED_DAYS` | 90 | How long a player's account stays after the guardian's yes ran out. A placeholder: Karim and the lawyer decide |
+| `KEEP_ENDED_DAYS` | 90 | How long a player's account stays after the guardian's yes, or an adult's own, ran out, or ended at 18. A placeholder: Karim and the lawyer decide |
 | `LINK_KEY` | only in development | A secret of 32 characters or more. Makes the guardians' links. After a new one the links that are out stop working, and players share new ones |
 | `PHONE_KEY` | only in development | Another such secret, for the marks that stand for phones. Never change it: every no and every limit would be forgotten |
 | `KEEP_LINKS_DAYS` | 365 | How long to remember who was given a link to a clip. A placeholder: Karim and the lawyer decide |
@@ -185,12 +196,13 @@ each thing to create): player, clip, need, report and invitation.
 
 Never run an older program on a newer database: it would take a player who waits for a guardian for
 an adult. The program refuses this from migration 9 on. With the newer program stopped, undo its migrations first
-(from its `backend` folder: `go run github.com/pressly/goose/v3/cmd/goose@latest -dir internal/db/migrations postgres "$DATABASE_URL" down`, once for each). That erases players whom nobody approved, and stops the others.
+(from its `backend` folder: `go run github.com/pressly/goose/v3/cmd/goose@latest -dir internal/db/migrations postgres "$DATABASE_URL" down`, once for each). That erases players whom nobody approved, and stops the others, adults too.
 
 ## Not built yet
 
-Players and guardians: nobody can change who the guardian is, not even a reviewer, so the account is erased and
-opened again. Nobody is warned before a yes runs out. A card that a guardian made can't become the player's own.
+Players and guardians: only a reviewer can take a guardian away, with `needs-guardian`. Nobody is warned before a yes runs out.
+A card that a guardian made can't become the player's own. What a former guardian blocked isn't carried over to a player of 18.
+A player who turns 18 reads it only when they open the app or the site: no message goes out.
 
 The mobile app has no iPhone version, no reviewer screens (they are on the
 website) and no push notifications.
@@ -205,7 +217,7 @@ Before real families:
 - The `open_account` text should also say that the guardian gets an account that stays, that the reviewer sees
   both phones and may call, that the yes lasts 365 days, and what remains after erasure.
 - Withdrawing erases the proof that a yes was given. The lawyer says what to keep and how long.
-- A reviewer can send an account with a false guardian back to waiting. The guardian is warned before the yes runs out.
+- The guardian is warned before the yes runs out.
 - A daily ceiling and an alarm for paid messages.
 - The sign-up form doesn't show which age passes.
 

@@ -59,10 +59,6 @@ UPDATE users SET verified_at = now() WHERE id = $1 AND erased_at IS NULL;
 -- name: SuspendUser :execrows
 UPDATE users SET suspended_at = now() WHERE id = $1 AND suspended_at IS NULL AND erased_at IS NULL;
 
--- name: RefuseUser :exec
--- From when the refused approval was given, so that a card changed while it waited counts too.
-UPDATE users SET refused_at = least(refused_at, @approved_at::timestamptz) WHERE id = @id;
-
 -- name: UnsuspendUser :execrows
 UPDATE users SET suspended_at = NULL WHERE id = $1 AND erased_at IS NULL;
 

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"scouting/internal/db"
+	"scouting/internal/guardian"
 	"scouting/internal/jobs"
 )
 
@@ -23,21 +24,23 @@ type ReviewQueue struct {
 
 type PlayerToReview struct {
 	Player
-	Guardian CardGuardian `json:"guardian"`
+	Guardian CardGuardian `json:"guardian" doc:"The player themselves, if adult"`
 }
 
 type CardGuardian struct {
-	ID         uuid.UUID `json:"id"`
-	Name       string    `json:"name"`
-	Phone      string    `json:"phone" doc:"To call, if call_needed"`
-	CallNeeded bool      `json:"call_needed" doc:"The player signed up, or the guardian came by a player's link, and nobody called them about this player yet. The card can't be published before /review/players/{id}/guardian-called"`
-	Relation   string    `json:"relation,omitempty" enum:"father,mother,other"`
+	ID         uuid.UUID  `json:"id"`
+	Name       string     `json:"name"`
+	Phone      string     `json:"phone"`
+	CalledAt   *time.Time `json:"called_at" doc:"When a reviewer last recorded a call about this player. Not needed for publishing. Another name, birth date or category clears it"`
+	SameDevice bool       `json:"same_device" doc:"Only a note: approved in a browser where a player signed up or is signed in. Families share phones"`
+	Relation   string     `json:"relation,omitempty" enum:"father,mother,other"`
 }
 
 type VideoToReview struct {
 	PlayerID  uuid.UUID `json:"player_id"`
 	FirstName string    `json:"first_name" doc:"The player's"`
 	Age       int       `json:"age"`
+	Adult     bool      `json:"adult" doc:"Signed up as 18 or older. If the clip says otherwise, use needs-guardian"`
 	Video
 }
 
@@ -68,17 +71,20 @@ type ReviewPlayerRequest struct {
 // PersonDetails is where the reviewer finds a player or an invitation without a report.
 type PersonDetails struct {
 	Person
-	Players     []Player           `json:"players" doc:"As a guardian, or the player's own card"`
-	Accounts    []PlayerAccount    `json:"accounts" doc:"Players' own accounts that this person approved"`
-	Guardian    *PersonsGuardian   `json:"guardian,omitempty" doc:"Of a player who signed up, once somebody approved"`
-	Invitations []InvitationToRead `json:"invitations" doc:"On any side, newest first"`
+	Players      []Player           `json:"players" doc:"As a guardian, or the player's own card"`
+	Accounts     []PlayerAccount    `json:"accounts" doc:"Players' own accounts that this person approved"`
+	Guardian     *PersonsGuardian   `json:"guardian,omitempty" doc:"Of a player who signed up, once somebody approved. Left out for an adult"`
+	BirthDate    *string            `json:"birth_date,omitempty" doc:"Only for a player who signed up"`
+	ReviewerNote string             `json:"reviewer_note,omitempty" doc:"Why a reviewer last changed the birth date or sent the account back to wait"`
+	Invitations  []InvitationToRead `json:"invitations" doc:"On any side, newest first"`
 }
 
 type PersonsGuardian struct {
-	ID       uuid.UUID `json:"id"`
-	Name     string    `json:"name"`
-	Phone    string    `json:"phone"`
-	Relation string    `json:"relation" enum:"father,mother,other"`
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	Phone      string    `json:"phone"`
+	Relation   string    `json:"relation" enum:"father,mother,other"`
+	SameDevice bool      `json:"same_device" doc:"Only a note: approved in a browser where a player signed up or is signed in"`
 }
 
 type InvitationToRead struct {
@@ -101,6 +107,7 @@ type Person struct {
 	Suspended     bool      `json:"suspended"`
 	Mandates      []Mandate `json:"mandates" doc:"Current ones. One that ended or was revoked is not listed"`
 	PlayerAccount string    `json:"player_account,omitempty" enum:"waiting,held,open,closed" doc:"Only for a player who signed up"`
+	AdultPlayer   bool      `json:"adult_player" doc:"The player signed up as 18 or older, or agreed for themselves since"`
 }
 
 type NewPersonRequest struct {
@@ -174,7 +181,7 @@ type AuditEntry struct {
 func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "review-queue", "GET", "/review/queue", "Cards and clips waiting for a decision", s.reviewQueue)
 	handle(s, reviewer, "review", "review-player", "POST", "/review/players/{id}", "Publish a card or send it back", s.reviewPlayer)
-	handle(s, reviewer, "review", "guardian-called", "POST", "/review/players/{id}/guardian-called", "Record that you called the guardian about this player. Says nothing about their identity", s.guardianCalled)
+	handle(s, reviewer, "review", "guardian-called", "POST", "/review/players/{id}/guardian-called", "Record that you called the guardian about this player. Not needed for publishing, and says nothing about their identity", s.guardianCalled)
 	handle(s, reviewer, "review", "hide-player", "POST", "/review/players/{id}/hide", "Take down a card that is published or back in review, and cancel its invitations. The guardian can fix it and submit again", s.hidePlayer)
 	handle(s, reviewer, "review", "review-cancel-invitation", "POST", "/review/invitations/{id}/cancel", "Call an invitation off. Everyone in it is told", s.reviewCancel)
 	handle(s, reviewer, "review", "review-video", "POST", "/review/videos/{id}", "Approve a clip or refuse it. An approved clip can still be refused, which erases it", s.reviewVideo)
@@ -213,7 +220,7 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 		if err != nil {
 			return nil, err
 		}
-		queue.Players = append(queue.Players, PlayerToReview{p.Body, CardGuardian{r.Player.GuardianID, r.GuardianName, r.GuardianPhone, r.CallNeeded, r.Relation}})
+		queue.Players = append(queue.Players, PlayerToReview{p.Body, CardGuardian{r.Player.GuardianID, r.GuardianName, r.GuardianPhone, r.Player.GuardianCalledAt, r.SameDevice, r.Relation}})
 	}
 	if queue.OpenReports, err = s.q.CountOpenReportsFor(ctx, me.ID); err != nil {
 		return nil, err
@@ -223,7 +230,7 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 	}
 	videos, err := s.q.VideosInReview(ctx)
 	queue.Videos = each(videos, func(r db.VideosInReviewRow) VideoToReview {
-		return VideoToReview{r.Video.PlayerID, r.FirstName, ageToday(r.BirthDate), showVideo(r.Video)}
+		return VideoToReview{r.Video.PlayerID, r.FirstName, ageToday(r.BirthDate), r.OwnGuardian && ageToday(r.BirthDate) >= guardian.Adult, showVideo(r.Video)}
 	})
 	return out(queue), err
 }
@@ -254,11 +261,6 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewPlayerR
 			if p.GuardianID == me.ID {
 				return errOwnCase
 			}
-			if needed, err := q.CallNeeded(ctx, p.ID); err != nil {
-				return err
-			} else if needed {
-				return conflict("guardian_not_checked", "call the guardian and record it first")
-			}
 		}
 		n, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: p.ID, Status: status, ReviewNote: in.Body.Reason, FromStatus: []string{"in_review"}})
 		if err != nil {
@@ -268,7 +270,7 @@ func (s *Server) reviewPlayer(ctx context.Context, me db.User, in *ReviewPlayerR
 			return errNotWaiting
 		}
 		if !in.Body.Approve { // an invitation from before the edit must not show the refused text
-			if err := callOffAll(ctx, q, p.ID); err != nil {
+			if err := jobs.CallOffAll(ctx, q, p.ID); err != nil {
 				return err
 			}
 		}
@@ -292,19 +294,6 @@ func (s *Server) guardianCalled(ctx context.Context, me db.User, in *CalledReque
 	})
 }
 
-func callOffAll(ctx context.Context, q *db.Queries, player uuid.UUID) error {
-	live, err := q.LiveInvitationsOfPlayer(ctx, player)
-	if err != nil {
-		return err
-	}
-	for _, i := range live {
-		if err := jobs.CallOff(ctx, q, i); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 type ReasonRequest struct {
 	ByID
 	Body struct {
@@ -325,7 +314,7 @@ func (s *Server) hidePlayer(ctx context.Context, me db.User, in *ReasonRequest) 
 		if n == 0 {
 			return conflict("not_published", "this card is neither published nor in review")
 		}
-		if err := callOffAll(ctx, q, p.ID); err != nil {
+		if err := jobs.CallOffAll(ctx, q, p.ID); err != nil {
 			return err
 		}
 		return q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: "player_sent_back", PlayerID: p.ID})
@@ -424,8 +413,15 @@ func (s *Server) getPerson(ctx context.Context, _ db.User, in *ByID) (*Out[Perso
 			return nil, err
 		}
 		d.Accounts = accounts.Body
-	} else if d.Guardian, err = s.guardianOf(ctx, in.ID); err != nil {
+	} else if err = s.showAccount(ctx, in.ID, &d); err != nil {
 		return nil, err
+	}
+	if d.AdultPlayer { // may have approved others
+		accounts, err := s.listAccounts(ctx, users[0], nil)
+		if err != nil {
+			return nil, err
+		}
+		d.Accounts = accounts.Body
 	}
 	invitations, err := s.q.InvitationsOfPerson(ctx, in.ID)
 	d.Invitations = each(invitations, func(r db.InvitationsOfPersonRow) InvitationToRead {
@@ -436,17 +432,27 @@ func (s *Server) getPerson(ctx context.Context, _ db.User, in *ByID) (*Out[Perso
 	return out(d), err
 }
 
-func (s *Server) guardianOf(ctx context.Context, player uuid.UUID) (*PersonsGuardian, error) {
+// showAccount adds what only a player's own account has.
+func (s *Server) showAccount(ctx context.Context, player uuid.UUID, d *PersonDetails) error {
 	a, err := s.q.PlayerAccount(ctx, player)
-	if err != nil || a.GuardianID == nil {
-		return nil, err
+	if err != nil {
+		return err
+	}
+	birth, err := s.q.BirthOf(ctx, player)
+	if err != nil {
+		return err
+	}
+	d.BirthDate, d.ReviewerNote = showDate(&birth), a.ReviewerNote
+	if a.GuardianID == nil || *a.GuardianID == player {
+		return nil
 	}
 	g, err := s.q.UsersByID(ctx, []uuid.UUID{*a.GuardianID})
 	if err != nil || len(g) == 0 {
-		return nil, err
+		return err
 	}
 	p := showPerson(g[0])
-	return &PersonsGuardian{p.ID, p.Name, p.Phone, a.Relation}, nil
+	d.Guardian = &PersonsGuardian{p.ID, p.Name, p.Phone, a.Relation, a.SameDevice}
+	return nil
 }
 
 func (s *Server) showPeople(ctx context.Context, rows []db.User) ([]Person, error) {
@@ -465,7 +471,7 @@ func (s *Server) showPeople(ctx context.Context, rows []db.User) ([]Person, erro
 		at[p.ID] = i
 	}
 	for _, a := range accounts {
-		people[at[a.ID]].PlayerAccount = a.State
+		people[at[a.ID]].PlayerAccount, people[at[a.ID]].AdultPlayer = a.State, a.Adult
 	}
 	for _, m := range mandates {
 		p := &people[at[m.UserID]]
@@ -531,7 +537,7 @@ func (s *Server) erasePerson(ctx context.Context, me db.User, in *ByID) (*Empty,
 		if err != nil {
 			return err
 		}
-		if state != "adult" {
+		if state != notPlayer {
 			return s.erasePlayerAccount(ctx, tx, q, in.ID)
 		}
 		return s.eraseAdult(ctx, tx, q, in.ID)
@@ -583,7 +589,7 @@ func (s *Server) createMandate(ctx context.Context, me db.User, in *MandateReque
 		if err != nil {
 			return err
 		}
-		if state != "adult" {
+		if state != notPlayer {
 			return conflict("player_account", "a player can't act for a club")
 		}
 		m, err = q.InsertMandate(ctx, db.InsertMandateParams{UserID: b.UserID, ClubID: b.ClubID, Kind: b.Kind, Title: b.Title, ValidUntil: b.ValidUntil})

@@ -122,7 +122,8 @@ export const accountTones: Record<PlayerAccount['state'] | 'waiting', Tone> = { 
 export const heldReasons: Words = {
   club_or_reviewer: t('ولي الأمر مدرب أو إداري أو مراجع عندنا', 'The guardian is a coach, a club officer or a reviewer here'),
   many_players: t('نفس الرقم ولي أمر للاعيبة كتير', 'The same number is the guardian of many players'),
-  same_device: t('الموافقة جت من نفس الجهاز اللي اللاعب أو لاعب تاني سجّل منه', 'The approval came from a device this player or another one signed up on'),
+  adult_player: t('رقم ولي الأمر ده عليه حساب لاعب عنده 18 سنة أو أكتر', "The guardian's phone has the account of a player of 18 or older"),
+  said_under_18: t('سجّل إنه 18 سنة أو أكتر، ونفس الرقم أو الجهاز كتب قبلها سن أصغر من 18', 'Signed up as 18 or older, and the same phone or device gave an age under 18 before'),
   refused_before: t('رقم من الاتنين كان في موافقة اترفضت قريب', 'One of the two phones was in an approval refused lately'),
 };
 export const mandateKinds: Record<Mandate['kind'], string> = { coach: t('مدرب', 'Coach'), officer: t('إداري', 'Club officer') };
@@ -145,6 +146,7 @@ export const reportReasons: Record<ReportReason, string> = {
   behaviour: t('تصرف مش مناسب', 'Inappropriate behaviour'),
   false_information: t('كلام مش صح', 'False information'),
   inappropriate_content: t('محتوى مسيء أو مش لايق', 'Offensive or indecent content'),
+  looks_under_18: t('شكله أصغر من 18 سنة', 'Looks younger than 18'),
   other: t('حاجة تانية', 'Something else'),
 };
 export const blockWho: Record<Block['who'], string> = { coach: t('المدرب ده', 'This coach'), club: t('النادي كله', 'The whole club') };
@@ -214,7 +216,7 @@ const errors: Words = {
   consent_needed: t('لازم توافق على عرض الكارت الأول.', 'You need to agree to showing the card first.'),
   consent_text_changed: t('نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.', 'The consent text has changed. Read the new one and agree to it.'),
   key_reused: t('حصل لخبطة في الطلب. جرّب تاني.', 'That request got mixed up. Try again.'),
-  guardian_must_start: t('في السن ده ولي الأمر هو اللي بيفتح الحساب.', 'At this age the guardian opens the account.'),
+  guardian_phone_needed: t('لازم رقم ولي الأمر لو عندك أقل من 18 سنة.', "Under 18, your guardian's phone is needed."),
   same_guardian_phone: t('ده نفس الرقم المكتوب عندنا.', 'That is the number we already have.'),
   bad_name: t('اكتب الاسم الأول بالحروف بس.', 'Write the first name with letters only.'),
   approval_held: t('هنكلّمك الأول نتأكد من موافقتك، وبعدها تقدر تضيف لاعيبة.', 'We call you first to check your approval. After that you can add players.'),
@@ -230,7 +232,6 @@ const errors: Words = {
   guardian_only: t('دي ولي الأمر بس اللي يقدر يعملها.', 'Only the guardian can do this.'),
   card_exists: t('الكارت معمول خلاص. عدّل تاريخ الميلاد من الكارت.', 'There is a card already. Change the date of birth on the card.'),
   own_case: t('دي عيلتك إنت، فلازم مراجع تاني يقرر.', 'This is your own family, so another reviewer must decide.'),
-  guardian_not_checked: t('كلّم ولي الأمر الأول، وسجّل إنك كلّمته.', 'Call the guardian first, and record the call.'),
   player_account: t('ده حساب لاعب، وما ينفعش ياخد تفويض من نادي.', "This is a player's account, so it can't act for a club."),
   guardian_approval_needed: t('الحساب لسه مستني موافقة ولي الأمر.', "The account is still waiting for the guardian's approval."),
   account_closed: t('الحساب مقفول دلوقتي.', 'The account is closed for now.'),

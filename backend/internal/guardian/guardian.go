@@ -1,5 +1,5 @@
-// Package guardian holds the rules and words for asking a guardian to approve a
-// player who signed up alone.
+// Package guardian holds the rules for players who sign up, and the words for asking a
+// guardian to approve one under 18.
 package guardian
 
 import (
@@ -14,7 +14,8 @@ import (
 
 // Rules are settings: the numbers are proposals, not Karim's decisions.
 type Rules struct {
-	MinAge        int    // younger players are added by their guardian
+	MinAge        int    // to sign up. From 18 on without a guardian
+	MaxAge        int    // only against typing mistakes
 	WaitDays      int    // how long the guardian has to answer
 	DeclinedDays  int    // no messages to a phone that declined
 	PlayersEach   int    // more players than this under one phone, and a reviewer looks
@@ -62,6 +63,10 @@ func HashLink(secret string) []byte {
 	h := sha256.Sum256([]byte(secret))
 	return h[:]
 }
+
+// Adult is the age from which players answer for themselves. The database has it too, in
+// account_state, is_family and card_is_agreed.
+const Adult = 18
 
 // Kinds of message.
 const (

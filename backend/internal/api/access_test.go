@@ -27,13 +27,13 @@ func TestEveryOperationChecksWhoIsAsking(t *testing.T) {
 		t.Fatal(err)
 	}
 	public := map[string]bool{"get-meta": true, "request-code": true, "login": true, "signup-code": true, "signup": true,
-		"open-guardian-request": true, "decline-guardian-request": true, "guardian-code": true, "approve-guardian-request": true}
+		"open-guardian-request": true, "decline-guardian-request": true, "guardian-code": true, "approve-guardian-request": true, "list-consent-texts": true}
 	waitingMay := map[string]bool{"get-me": true, "logout": true, "set-language": true, "delete-me": true,
-		"get-my-signup": true, "correct-guardian-phone": true, "resend-to-guardian": true, "create-report": true, "list-my-reports": true}
+		"get-my-signup": true, "correct-guardian-phone": true, "agree-myself": true, "resend-to-guardian": true, "create-report": true, "list-my-reports": true}
 	waiting, held, closed := w.signUp(1, stranger1), w.signUp(2, stranger2), w.signUp(3, stranger3)
 	held.approve(nil)
 	closed.approve(nil)
-	w.sql("UPDATE player_accounts SET held = '{same_device}' WHERE id = $1", held.me().ID)
+	w.sql("UPDATE player_accounts SET held = '{many_players}' WHERE id = $1", held.me().ID)
 	w.sql("UPDATE consents SET expires_at = now() WHERE account_id = $1", closed.me().ID)
 	operations := 0
 	for path, methods := range doc.Paths {

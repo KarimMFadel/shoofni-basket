@@ -208,8 +208,8 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		ctx = huma.WithValue(ctx, addressKey{}, address)
 	}
 	if who == public {
-		if ctx.Operation().OperationID == "approve-guardian-request" {
-			ctx = huma.WithValue(ctx, cameFromKey{}, cameFrom{sessionToken(ctx), readCookie(ctx, deviceCookie)})
+		if id := ctx.Operation().OperationID; id == "approve-guardian-request" || id == "signup" {
+			ctx = huma.WithValue(ctx, cameFromKey{}, cameFrom{sessionToken(ctx), readCookie(ctx, deviceCookie), readCookie(ctx, minorCookie) != ""})
 		}
 		next(ctx)
 		return

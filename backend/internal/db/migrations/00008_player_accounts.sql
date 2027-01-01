@@ -147,15 +147,17 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
--- Without player_accounts a player would count as an adult. Those nobody approved go; the
--- others are stopped, signed out and taken off their invitations.
+-- Without player_accounts a player would count as an adult. Those nobody approved go, unless
+-- they have a card; the others are stopped, signed out and taken off their invitations.
 UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = 'no_longer_allowed', ended_by = 'system', updated_at = now()
 WHERE state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
   AND player_id IN (SELECT id FROM players WHERE player_user_id IS NOT NULL);
 -- One who reported something is only forgotten, as the report holds on to them.
 UPDATE users SET phone = NULL, name = '', language = NULL, erased_at = now()
-WHERE id IN (SELECT id FROM player_accounts WHERE guardian_id IS NULL OR held <> '{}') AND id IN (SELECT reporter_id FROM reports);
-DELETE FROM users WHERE id IN (SELECT id FROM player_accounts WHERE guardian_id IS NULL OR held <> '{}') AND id NOT IN (SELECT reporter_id FROM reports);
+WHERE id IN (SELECT id FROM player_accounts WHERE guardian_id IS NULL OR held <> '{}')
+  AND id NOT IN (SELECT player_user_id FROM players WHERE player_user_id IS NOT NULL) AND id IN (SELECT reporter_id FROM reports);
+DELETE FROM users WHERE id IN (SELECT id FROM player_accounts WHERE guardian_id IS NULL OR held <> '{}')
+  AND id NOT IN (SELECT player_user_id FROM players WHERE player_user_id IS NOT NULL) AND id NOT IN (SELECT reporter_id FROM reports);
 UPDATE users SET suspended_at = now() WHERE suspended_at IS NULL AND id IN (SELECT id FROM player_accounts);
 DELETE FROM sessions WHERE user_id IN (SELECT id FROM player_accounts);
 -- +goose StatementBegin

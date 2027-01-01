@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 	"uuid"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"scouting/internal/db"
+	"scouting/internal/guardian"
 	"scouting/internal/jobs"
 )
 
@@ -20,7 +22,7 @@ import (
 type InvitationDetails struct {
 	StartsAt time.Time `json:"starts_at"`
 	Venue    string    `json:"venue" minLength:"1" maxLength:"200" doc:"The exact place, gate included"`
-	Handover string    `json:"handover" minLength:"1" maxLength:"200" doc:"Who receives the player and hands them back"`
+	Handover string    `json:"handover" required:"false" maxLength:"200" doc:"Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult"`
 	CostNote string    `json:"cost_note" minLength:"1" maxLength:"200" doc:"Any cost to the family, or that there is none"`
 }
 
@@ -29,6 +31,7 @@ type Invitation struct {
 	State        string             `json:"state" enum:"awaiting_club,awaiting_guardian,accepted,club_declined,guardian_declined,cancelled"`
 	Revision     int32              `json:"revision"`
 	As           string             `json:"as" enum:"guardian,player,coach,officer" doc:"Which side the signed-in person is on. player can only read"`
+	Adult        bool               `json:"adult" doc:"The player is 18 or older and answers themselves, as guardian in every field and state. False as well while player is null"`
 	Details      *InvitationDetails `json:"details" doc:"null for the guardian unless the club confirmed exactly these, whatever happened after"`
 	EndedBy      string             `json:"ended_by,omitempty" enum:"guardian,coach,officer,reviewer,system" doc:"Who declined it or called it off. system: it lost the family's agreement or the coach's mandate"`
 	EndReason    string             `json:"end_reason" doc:"no_longer_allowed, or their own words. The guardian never gets the coach's or officer's words, only ended_by"`
@@ -128,6 +131,7 @@ func showInvitation(r db.InvitationsForRow) Invitation {
 	}
 	if r.ShowsPlayer {
 		v.Player = &InvitedPlayer{i.PlayerID, r.FirstName, r.PlayerAge, r.Category, r.Position, r.HeightCm, r.Registration, r.Governorate}
+		v.Adult = r.PlayerAge >= guardian.Adult
 		v.NeedsRelease = r.Registration != "free"
 	}
 	if i.ClubDecidedBy != nil && i.State != "club_declined" {
@@ -194,6 +198,17 @@ func checkDetails(d InvitationDetails) error {
 	return nil
 }
 
+// checkHandover returns what to keep: nobody hands over an adult.
+func checkHandover(handover string, age int) (string, error) {
+	if age >= guardian.Adult {
+		return "", nil
+	}
+	if strings.TrimSpace(handover) == "" {
+		return "", invalid("handover_needed", "say who receives the player and hands them back")
+	}
+	return handover, nil
+}
+
 func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Out[Invitation], error) {
 	b := in.Body
 	if err := checkDetails(b.InvitationDetails); err != nil {
@@ -209,7 +224,8 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 			return err
 		}
 		// Waits for a withdrawal that is happening right now, then sees it.
-		if _, err := q.LockPlayer(ctx, b.PlayerID); err != nil {
+		p, err := q.LockPlayer(ctx, b.PlayerID)
+		if err != nil {
 			return err
 		}
 		earlier, err := in.made(ctx, q, me.ID, "invitation", in.Body)
@@ -224,6 +240,10 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 		if err != nil {
 			return err
 		}
+		handover, err := checkHandover(b.Handover, ageToday(p.BirthDate))
+		if err != nil {
+			return err
+		}
 		if err := q.MarkTrial(ctx, db.MarkTrialParams{NeedID: n.ID, PlayerID: b.PlayerID}); err != nil {
 			return err
 		}
@@ -232,7 +252,7 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 		}
 		i, err = q.InsertInvitation(ctx, db.InsertInvitationParams{
 			NeedID: n.ID, PlayerID: b.PlayerID, CoachID: me.ID, ClubID: n.ClubID,
-			StartsAt: b.StartsAt, Venue: b.Venue, Handover: b.Handover, CostNote: b.CostNote,
+			StartsAt: b.StartsAt, Venue: b.Venue, Handover: handover, CostNote: b.CostNote,
 		})
 		if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.ConstraintName == "one_live_invitation" {
 			return conflict("already_invited", "this player already has an open invitation for this need")
@@ -325,8 +345,12 @@ func (s *Server) changeInvitation(ctx context.Context, me db.User, in *ChangeInv
 		if err := requireFamily(ctx, q, i); err != nil {
 			return err
 		}
-		_, err := q.ChangeInvitation(ctx, db.ChangeInvitationParams{
-			ID: i.ID, StartsAt: in.Body.StartsAt, Venue: in.Body.Venue, Handover: in.Body.Handover, CostNote: in.Body.CostNote,
+		handover, err := checkHandover(in.Body.Handover, int(r.PlayerAge))
+		if err != nil {
+			return err
+		}
+		_, err = q.ChangeInvitation(ctx, db.ChangeInvitationParams{
+			ID: i.ID, StartsAt: in.Body.StartsAt, Venue: in.Body.Venue, Handover: handover, CostNote: in.Body.CostNote,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errInvitationMoved

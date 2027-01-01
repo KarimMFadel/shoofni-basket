@@ -176,6 +176,16 @@ func (q *Queries) FamilyAgrees(ctx context.Context, arg FamilyAgreesParams) (boo
 	return column_1, err
 }
 
+const forgetGuardiansWords = `-- name: ForgetGuardiansWords :exec
+UPDATE invitations SET end_reason = '' WHERE player_id = $1 AND ended_by = 'guardian' AND end_reason <> ''
+`
+
+// What the former guardian wrote about an invitation isn't for the player who is 18 now.
+func (q *Queries) ForgetGuardiansWords(ctx context.Context, playerID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetGuardiansWords, playerID)
+	return err
+}
+
 const guardianDecides = `-- name: GuardianDecides :execrows
 UPDATE invitations SET state = CASE WHEN $1::bool THEN 'accepted' ELSE 'guardian_declined' END,
     guardian_decided_at = now(), share_phone = $2, end_reason = $3,
@@ -363,7 +373,7 @@ SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision,
     coalesce((SELECT m.title FROM mandates m WHERE m.user_id = i.club_decided_by AND m.club_id = i.club_id AND m.kind = 'officer'
               ORDER BY m.id DESC LIMIT 1), '')::text AS officer_title,
     coalesce(g.phone, '')::text AS guardian_phone,
-    (p.guardian_id = $1)::bool AS as_guardian,
+    (p.guardian_id = $1 AND is_family($1, p.guardian_id, p.player_user_id))::bool AS as_guardian,
     is_family($1, p.guardian_id, p.player_user_id)::bool AS as_family,
     (i.coach_id = $1 AND has_mandate(i.coach_id, i.club_id, 'coach'))::bool AS as_coach,
     (has_mandate($1, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, $1, NULL))::bool AS as_officer
@@ -809,7 +819,7 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 }
 
 const playersForNeed = `-- name: PlayersForNeed :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.child_since, r.decision, r.note AS response_note, r.updated_at AS responded_at,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
             AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club
 FROM needs n
@@ -865,7 +875,8 @@ func (q *Queries) PlayersForNeed(ctx context.Context, id uuid.UUID) ([]PlayersFo
 			&i.Player.Revision,
 			&i.Player.PlayerUserID,
 			&i.Player.GuardianCalledAt,
-			&i.Player.ChildSince,
+			&i.Player.ToldSoon18,
+			&i.Player.Told18,
 			&i.Decision,
 			&i.ResponseNote,
 			&i.RespondedAt,

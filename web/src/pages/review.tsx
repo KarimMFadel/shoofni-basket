@@ -244,22 +244,14 @@ export function Queue() {
             ]}
           />
           <Link to={`/history/${p.id}`}>{t('سجل الكارت', 'Card history')}</Link>
-          {(p.own_account || p.guardian.call_needed) && (
+          {p.own_account && !p.adult && (
             <>
               <h3>{t('ولي الأمر', 'Guardian')}</h3>
               <p className="quiet">
-                {p.own_account
-                  ? t(
-                      'اللاعب سجّل بنفسه، فالكارت ما يتنشرش غير لما تكلّم ولي أمره وتسجّل المكالمة.',
-                      "The player signed up themselves, so the card can't be published until you have called their guardian and recorded it.",
-                    )
-                  : t(
-                      'محدش كلّم ولي الأمر ده عن اللاعب ده لسه، فالكارت ما يتنشرش غير بعد المكالمة.',
-                      "Nobody has called this guardian about this player yet, so the card can't be published before the call.",
-                    )}
+                {t('اللاعب سجّل بنفسه وولي أمره وافق من اللينك. المكالمة مش لازمة، ولو كلّمته سجّلها.', 'The player signed up themselves and their guardian approved from the link. A call is not needed. If you make one, record it.')}
               </p>
-              <Guardian name={p.guardian.name} phone={p.guardian.phone} relation={p.guardian.relation} called={!p.guardian.call_needed} />
-              {p.guardian.call_needed && (
+              <Guardian name={p.guardian.name} phone={p.guardian.phone} relation={p.guardian.relation} called={!!p.guardian.called_at} />
+              {!p.guardian.called_at && (
                 <Act
                   does={async () => {
                     if (!(await called(p.guardian.name, p.first_name, t('أيوه، سجّل المكالمة', 'Yes, record the call')))) return;

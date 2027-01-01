@@ -141,7 +141,8 @@ func (w *eraseFiles) Work(ctx context.Context, job *river.Job[EraseFiles]) error
 
 // CleanUp drops expired logins and abandoned uploads, picks up clips whose job
 // was lost, reminds guardians and coaches whose time to answer is running out, erases players'
-// accounts that no guardian approved, no reviewer released or nobody renewed, ends invitations after the trial's time, and stops those whose mandate or consent ran out by date.
+// accounts that no guardian approved, no reviewer released or nobody renewed, ends the guardian's
+// part when a player turns 18, ends invitations after the trial's time, and stops those whose mandate or consent ran out by date.
 type CleanUp struct{}
 
 func (CleanUp) Kind() string { return "clean_up" }
@@ -197,6 +198,12 @@ func (w *cleanUp) rest(ctx context.Context) error {
 			return err
 		}
 		if err := q.RemindCoaches(ctx); err != nil {
+			return err
+		}
+		if err := q.TellAccountsSoon18(ctx); err != nil {
+			return err
+		}
+		if err := q.TellCardsSoon18(ctx); err != nil {
 			return err
 		}
 		if err := q.EndPastInvitations(ctx); err != nil {
@@ -255,6 +262,20 @@ func CallOff(ctx context.Context, q *db.Queries, i db.Invitation) error {
 		return err
 	}
 	return NotifyAll(ctx, q, i, "invitation_cancelled", uuid.Nil())
+}
+
+// CallOffAll cancels every live invitation of one player, whom the caller has locked.
+func CallOffAll(ctx context.Context, q *db.Queries, player uuid.UUID) error {
+	live, err := q.LiveInvitationsOfPlayer(ctx, player)
+	if err != nil {
+		return err
+	}
+	for _, i := range live {
+		if err := CallOff(ctx, q, i); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // NotifyAll tells the coach, the club's officers and, if they already know

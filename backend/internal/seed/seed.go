@@ -1,5 +1,5 @@
 // Package seed fills a development database with made-up people: the ten
-// profiles of the 14-day trial kit, two coaches, a club officer and a reviewer.
+// profiles of the 14-day trial kit, two adult players, two coaches, a club officer and a reviewer.
 package seed
 
 import (
@@ -23,6 +23,8 @@ const (
 	Officer   = "+201900000004"
 	Guardian  = "+201900000005" // of the players in Alexandria
 	Guardian2 = "+201900000006" // of the players in Kafr El Sheikh
+	Adult     = "+201900000007" // players of 18 or older, who signed up alone
+	Adult2    = "+201900000008"
 )
 
 const alex, kafr = "إسكندرية", "كفر الشيخ"
@@ -47,6 +49,14 @@ var profiles = []profile{
 	{"يوسف", "center", 17, 198, "registered", kafr, "نادي موسم واحد"},
 	{"مالك", "small_forward", 15, 0, "free", kafr, "مركز شباب"},
 	{"فارس", "shooting_guard", 16, 179, "free", alex, "أكاديمية ٣ مواسم"},
+}
+
+var adults = []struct {
+	phone string
+	profile
+}{
+	{Adult, profile{"شادي", "point_guard", 21, 181, "free", alex, "نادي ٤ مواسم"}},
+	{Adult2, profile{"هاني", "center", 26, 201, "registered", "القاهرة", "دوري الجامعات ونادي موسمين"}},
 }
 
 func Run(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
@@ -92,26 +102,50 @@ func Run(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 			if p.governorate == kafr {
 				guardian = people[Guardian2]
 			}
-			var height *int32
-			if p.height != 0 {
-				height = &p.height
-			}
-			row, err := q.InsertPlayer(ctx, db.InsertPlayerParams{
-				GuardianID: guardian, FirstName: p.name, BirthDate: time.Now().AddDate(-p.age, 0, -90), Category: "boys",
-				Position: p.position, HeightCm: height, Experience: p.experience, Registration: p.registration,
-				Governorate: p.governorate, TrainingDays: []string{}, Strengths: []string{}, Source: "player",
-			})
-			if err != nil {
-				return err
-			}
-			if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: "show_profile", Version: 1, Language: "ar", GrantedBy: guardian}); err != nil {
-				return err
-			}
-			if _, err := q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: row.ID, Status: "published", FromStatus: []string{"draft"}}); err != nil {
+			if err := p.publish(ctx, q, guardian, nil, "show_profile"); err != nil {
 				return err
 			}
 		}
-		fmt.Fprintf(w, "%d made-up players\n", len(profiles))
+		for _, a := range adults {
+			u, err := q.InsertUser(ctx, db.InsertUserParams{Phone: a.phone, Name: a.name})
+			if err != nil {
+				return err
+			}
+			if err := q.InsertPlayerAccount(ctx, db.InsertPlayerAccountParams{ID: u.ID}); err != nil {
+				return err
+			}
+			if err := q.ApproveAccount(ctx, db.ApproveAccountParams{ID: u.ID, GuardianID: u.ID, Held: []string{}}); err != nil {
+				return err
+			}
+			if _, err := q.GrantOpenAccount(ctx, db.GrantOpenAccountParams{Kind: "open_own_account", AccountID: u.ID, GrantedBy: u.ID, Version: 1, Language: "ar"}); err != nil {
+				return err
+			}
+			if err := a.publish(ctx, q, u.ID, &u.ID, "show_own_profile"); err != nil {
+				return err
+			}
+			fmt.Fprintf(w, "%s  %s\n", a.phone, a.name)
+		}
+		fmt.Fprintf(w, "%d made-up players\n", len(profiles)+len(adults))
 		return nil
 	})
+}
+
+func (p profile) publish(ctx context.Context, q *db.Queries, guardian uuid.UUID, account *uuid.UUID, consent string) error {
+	var height *int32
+	if p.height != 0 {
+		height = &p.height
+	}
+	row, err := q.InsertPlayer(ctx, db.InsertPlayerParams{
+		GuardianID: guardian, PlayerUserID: account, FirstName: p.name, BirthDate: time.Now().AddDate(-p.age, 0, -90), Category: "boys",
+		Position: p.position, HeightCm: height, Experience: p.experience, Registration: p.registration,
+		Governorate: p.governorate, TrainingDays: []string{}, Strengths: []string{}, Source: "player",
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: consent, Version: 1, Language: "ar", GrantedBy: guardian}); err != nil {
+		return err
+	}
+	_, err = q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: row.ID, Status: "published", FromStatus: []string{"draft"}})
+	return err
 }

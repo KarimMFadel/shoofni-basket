@@ -54,7 +54,7 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 		SignUpsPerAddress: number("SIGNUPS_PER_ADDRESS", 20),
 		// Proposals, not Karim's decisions.
 		Guardian: guardian.Rules{
-			MinAge: number("SIGNUP_MIN_AGE", 13), WaitDays: number("GUARDIAN_WAIT_DAYS", 7), DeclinedDays: number("KEEP_DECLINED_DAYS", 90),
+			MinAge: number("SIGNUP_MIN_AGE", 6), MaxAge: number("SIGNUP_MAX_AGE", 60), WaitDays: number("GUARDIAN_WAIT_DAYS", 7), DeclinedDays: number("KEEP_DECLINED_DAYS", 90),
 			PlayersEach: number("PLAYERS_PER_GUARDIAN", 4), PerRequest: 3, PerPhone: 3, PerPlayer: 6, NotMyChildMax: 2, ResendAfter: time.Hour,
 			HeldDays: number("HELD_APPROVAL_DAYS", 30),
 			// Placeholder. Karim and the lawyer decide.

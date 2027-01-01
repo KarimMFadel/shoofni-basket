@@ -20,7 +20,7 @@ import (
 
 type ReportInput struct {
 	About        string     `json:"about" enum:"coach,officer,guardian,player_card,invitation,general" doc:"player_card goes with player_id, general with neither id, the rest with invitation_id. invitation is for a problem with the details. general is for anything else, and the only one while a player's account isn't open"`
-	Reason       string     `json:"reason" enum:"money,changed_place,impersonation,behaviour,false_information,inappropriate_content,other"`
+	Reason       string     `json:"reason" enum:"money,changed_place,impersonation,behaviour,false_information,inappropriate_content,looks_under_18,other" doc:"looks_under_18 is only for an adult player: about the player_card, or about guardian in an invitation"`
 	Note         string     `json:"note,omitempty" maxLength:"1000" doc:"Needed for general"`
 	InvitationID *uuid.UUID `json:"invitation_id,omitempty"`
 	PlayerID     *uuid.UUID `json:"player_id,omitempty"`
@@ -95,6 +95,8 @@ const (
 
 var errTooManyReports = fail(http.StatusTooManyRequests, "too_many_reports", "the reviewer has to answer your earlier reports first")
 
+var errNotAdult = invalid("not_an_adult", "looks_under_18 is about a player who signed up as 18 or older")
+
 func (s *Server) reportRoutes() {
 	handle(s, anyAccount, "report", "create-report", "POST", "/reports", "Tell the reviewer about a person, a card, an invitation or anything else", s.createReport)
 	handle(s, anyAccount, "report", "list-my-reports", "GET", "/reports", "Reports I sent",
@@ -137,6 +139,9 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 			return nil, errAwaiting
 		}
 	}
+	if b.Reason == "looks_under_18" && b.About != "player_card" && b.About != "guardian" {
+		return nil, errNotAdult
+	}
 	var report db.Report
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
 		if _, err := q.LockUser(ctx, me.ID); err != nil { // keeps the count below right
@@ -178,6 +183,13 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 		}
 		if err != nil {
 			return err
+		}
+		if b.Reason == "looks_under_18" {
+			if p, err := q.Player(ctx, *row.PlayerID); err != nil {
+				return err
+			} else if !isAdult(p) {
+				return errNotAdult
+			}
 		}
 		if report, err = q.InsertReport(ctx, row); err != nil {
 			return err

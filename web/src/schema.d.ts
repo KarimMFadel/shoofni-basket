@@ -97,7 +97,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The current consent texts */
+        /** The current consent texts. open_own_account and show_own_profile are for adult players */
         get: operations["list-consent-texts"];
         put?: never;
         post?: never;
@@ -630,7 +630,7 @@ export interface paths {
         };
         /** One of my players */
         get: operations["get-player"];
-        /** Change a card. A published card goes back to review. Another name, birth date or category may also need a new call, which calls off its invitations */
+        /** Change a card. A published card goes back to review. The birth date belongs to the guardian, and for an adult to a reviewer */
         put: operations["change-player"];
         post?: never;
         /** Erase a player, their videos and invitations. Also the player's own account, if own_account */
@@ -667,7 +667,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Withdraw a consent. Withdrawing show_profile hides the card at once, cancels invitations and erases the videos */
+        /** Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos */
         delete: operations["withdraw-consent"];
         options?: never;
         head?: never;
@@ -683,7 +683,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send the card to the reviewer. Needs the show_profile consent */
+        /** Send the card to the reviewer. Needs the consent to show it: show_profile, or show_own_profile from an adult */
         post: operations["submit-player"];
         delete?: never;
         options?: never;
@@ -752,7 +752,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** After a call to the guardian: open the account, or erase it */
+        /** Open the account, or erase it */
         post: operations["decide-held-approval"];
         delete?: never;
         options?: never;
@@ -882,6 +882,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/review/people/{id}/birth-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Correct the birth date of a player's own account. An adult that is under 18 goes through needs-guardian instead */
+        put: operations["correct-birth-date"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/people/{id}/needs-guardian": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A player's account that looks under 18, or has a false guardian: hide the card, cancel its invitations, and wait until a guardian approves */
+        post: operations["needs-guardian"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/review/people/{id}/suspend": {
         parameters: {
             query?: never;
@@ -959,7 +993,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record that you called the guardian about this player. Says nothing about their identity */
+        /** Record that you called the guardian about this player. Not needed for publishing, and says nothing about their identity */
         post: operations["guardian-called"];
         delete?: never;
         options?: never;
@@ -1079,8 +1113,25 @@ export interface paths {
         /** Player: where my account stands */
         get: operations["get-my-signup"];
         put?: never;
-        /** Player: open an account that waits for the guardian. Also signs in */
+        /** Player: open an account. Under 18 it waits for the guardian; an adult agrees to open_own_account here. Also signs in */
         post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/signup/agree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Player of 18 or older: agree to open_own_account, after turning 18 or when the last yes ran out. The former guardian has no part in the account from then on */
+        post: operations["agree-myself"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1112,7 +1163,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Player: correct the guardian's phone, once. The earlier links stop working */
+        /** Player: give the guardian's phone if guardian_phone_needed, or correct it, once. The earlier links stop working */
         put: operations["correct-guardian-phone"];
         post?: never;
         delete?: never;
@@ -1222,6 +1273,21 @@ export interface components {
             /**
              * Format: int32
              * @description The version of the open_account text that was read
+             */
+            version: number;
+        };
+        AgreeMyselfRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgreeMyselfRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            language: "ar" | "en";
+            /**
+             * Format: int32
+             * @description The version of the open_own_account text that was read
              */
             version: number;
         };
@@ -1353,6 +1419,8 @@ export interface components {
             reason?: string;
         };
         Candidate: {
+            /** @description 18 or older, and answers for themselves. An invitation then needs no handover */
+            adult: boolean;
             /** Format: int64 */
             age: number;
             /** @enum {string} */
@@ -1397,15 +1465,19 @@ export interface components {
             videos: components["schemas"]["Video"][] | null;
         };
         CardGuardian: {
-            /** @description The player signed up, or the guardian came by a player's link, and nobody called them about this player yet. The card can't be published before /review/players/{id}/guardian-called */
-            call_needed: boolean;
+            /**
+             * Format: date-time
+             * @description When a reviewer last recorded a call about this player. Not needed for publishing. Another name, birth date or category clears it
+             */
+            called_at: string | null;
             /** Format: uuid */
             id: string;
             name: string;
-            /** @description To call, if call_needed */
             phone: string;
             /** @enum {string} */
             relation?: "father" | "mother" | "other";
+            /** @description Only a note: approved in a browser where a player signed up or is signed in. Families share phones */
+            same_device: boolean;
         };
         CloseReportRequestBody: {
             /**
@@ -1500,7 +1572,7 @@ export interface components {
             granted_at: string;
             kind: string;
             /**
-             * @description The text the guardian read
+             * @description The text that was read
              * @enum {string}
              */
             language: "ar" | "en";
@@ -1519,6 +1591,18 @@ export interface components {
             valid_days: number;
             /** Format: int32 */
             version: number;
+        };
+        CorrectBirthDateRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CorrectBirthDateRequestBody.json
+             */
+            readonly $schema?: string;
+            /** Format: date */
+            birth_date: string;
+            /** @description Why. Only reviewers read it, and it goes with the account */
+            note: string;
         };
         CorrectPhoneRequestBody: {
             /**
@@ -1590,8 +1674,11 @@ export interface components {
              * @example https://example.com/schemas/GrantRequestBody.json
              */
             readonly $schema?: string;
-            /** @enum {string} */
-            kind: "show_profile" | "ask_previous_club";
+            /**
+             * @description show_own_profile from an adult player, show_profile from a guardian
+             * @enum {string}
+             */
+            kind: "show_profile" | "show_own_profile" | "ask_previous_club";
             /**
              * @description The language of the text on the screen. Always send it
              * @default ar
@@ -1600,7 +1687,7 @@ export interface components {
             language: "ar" | "en";
             /**
              * Format: int32
-             * @description The version of the text the guardian read
+             * @description The version of the text that was read
              */
             version: number;
         };
@@ -1637,22 +1724,29 @@ export interface components {
             text: components["schemas"]["ConsentText"];
         };
         HeldApproval: {
+            /** @description Signed up as 18 or older, without a guardian. The guardian's fields are empty then */
+            adult: boolean;
             /** Format: int64 */
             age: number;
             /** Format: date-time */
             approved_at: string;
             first_name: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The player's own id for an adult
+             */
             guardian_id: string;
             guardian_name: string;
             guardian_phone: string;
             /** Format: uuid */
             id: string;
             player_phone: string;
-            /** @description refused_before: a reviewer refused an approval with one of these phones lately. club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in a browser where a player signed up or is signed in */
-            reasons: ("club_or_reviewer" | "many_players" | "same_device" | "refused_before")[] | null;
+            /** @description refused_before: a reviewer refused an approval or a sign-up with one of these phones lately. club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. adult_player: the guardian has a player's account of their own. said_under_18: this adult's phone, browser or device gave a birth date under 18 lately */
+            reasons: ("club_or_reviewer" | "many_players" | "refused_before" | "adult_player" | "said_under_18")[] | null;
             /** @enum {string} */
-            relation: "father" | "mother" | "other";
+            relation?: "father" | "mother" | "other";
+            /** @description Only a note: approved in a browser where a player signed up or is signed in. Families share phones */
+            same_device: boolean;
         };
         HeldDecisionRequestBody: {
             /**
@@ -1661,8 +1755,10 @@ export interface components {
              * @example https://example.com/schemas/HeldDecisionRequestBody.json
              */
             readonly $schema?: string;
-            /** @description true records that you called the guardian about this player. false erases the player's account, and the guardian's if this approval made it */
+            /** @description false erases the player's account, and the guardian's if this approval made it */
             approve: boolean;
+            /** @description You called the guardian about this player first. Not needed; it is shown with the card later */
+            called?: boolean;
         };
         Invitation: {
             /**
@@ -1671,6 +1767,8 @@ export interface components {
              * @example https://example.com/schemas/Invitation.json
              */
             readonly $schema?: string;
+            /** @description The player is 18 or older and answers themselves, as guardian in every field and state. False as well while player is null */
+            adult: boolean;
             /**
              * @description Which side the signed-in person is on. player can only read
              * @enum {string}
@@ -1721,8 +1819,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Any cost to the family, or that there is none */
             cost_note: string;
-            /** @description Who receives the player and hands them back */
-            handover: string;
+            /** @description Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult */
+            handover?: string;
             /** Format: date-time */
             starts_at: string;
             /** @description The exact place, gate included */
@@ -1733,8 +1831,8 @@ export interface components {
             coach_name: string;
             /** @description Any cost to the family, or that there is none */
             cost_note: string;
-            /** @description Who receives the player and hands them back */
-            handover: string;
+            /** @description Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult */
+            handover?: string;
             /** Format: uuid */
             id: string;
             over: boolean;
@@ -1757,8 +1855,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Any cost to the family, or that there is none */
             cost_note: string;
-            /** @description Who receives the player and hands them back */
-            handover: string;
+            /** @description Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult */
+            handover?: string;
             /** Format: uuid */
             need_id: string;
             /** Format: uuid */
@@ -1881,6 +1979,8 @@ export interface components {
              * @example https://example.com/schemas/Me.json
              */
             readonly $schema?: string;
+            /** @description A player of 18 or older with an account of their own, and no guardian */
+            adult_player: boolean;
             /** Format: uuid */
             id: string;
             is_reviewer: boolean;
@@ -1894,7 +1994,7 @@ export interface components {
             name: string;
             phone: string;
             /**
-             * @description Only for a player who signed up. Until it is open, only /signup works
+             * @description Only for a player who signed up. Until it is open, only /signup works. Left out for an adult player whose account is open: they may do all a guardian may, for their own card
              * @enum {string}
              */
             player_account?: "waiting" | "held" | "open" | "closed";
@@ -1913,20 +2013,34 @@ export interface components {
              * @example https://example.com/schemas/Meta.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description From this age on a player signs up without a guardian
+             */
+            adult_age: number;
             /** Format: int64 */
             max_clips: number;
+            /** Format: int64 */
+            max_need_age: number;
             /**
              * Format: int64
              * @description All clips of one player together
              */
             max_player_seconds: number;
             /** Format: int64 */
+            max_signup_age: number;
+            /** Format: int64 */
             max_upload_bytes: number;
             /** @description An older app must ask the user to update */
             min_app_version: string;
             /**
              * Format: int64
-             * @description Younger players are added by their guardian
+             * @description The lowest min_age of a need
+             */
+            min_need_age: number;
+            /**
+             * Format: int64
+             * @description By the date in Egypt
              */
             min_signup_age: number;
         };
@@ -1960,7 +2074,9 @@ export interface components {
              * @example https://example.com/schemas/MySignUp.json
              */
             readonly $schema?: string;
-            /** @description Only while open without a card: send exactly this with the card. The guardian may have corrected it */
+            /** @description The player answers for themselves, and no guardian has a part in it */
+            adult: boolean;
+            /** @description Only while open without a card: send exactly this with the card. The guardian or a reviewer may have corrected it */
             birth_date?: string;
             /** @description The guardian's phone can be corrected once */
             can_correct: boolean;
@@ -1969,8 +2085,10 @@ export interface components {
              * @description Then the account is erased
              */
             expires_at?: string;
-            /** @description Mostly hidden. This and the rest only while waiting */
+            /** @description Mostly hidden. This and the rest only while waiting. Left out if guardian_phone_needed, with everything about links and messages */
             guardian_phone?: string;
+            /** @description Waiting after a reviewer's decision, and nobody was asked yet: give the guardian's phone with /signup/guardian-phone */
+            guardian_phone_needed: boolean;
             /** @description A message waits to be sent. It may take a while */
             message_on_its_way?: boolean;
             /**
@@ -1983,10 +2101,12 @@ export interface components {
              * @description When another message may be asked for. Left out if none are left
              */
             next_message_at?: string;
+            /** @description The player is 18 or older and has to agree to open_own_account, with /signup/agree: they turned 18 under a guardian, or their own yes ran out. Until then the account stays shut */
+            own_yes_needed: boolean;
             /** @description For the share button, so the player sends it from their own WhatsApp */
             share_link?: string;
             /**
-             * @description held: a reviewer looks at the approval first. closed: the guardian's agreement ended or an account was stopped
+             * @description held: a reviewer looks at the approval, or at an adult's sign-up, first. closed: the agreement ended or an account was stopped
              * @enum {string}
              */
             state: "waiting" | "held" | "open" | "closed";
@@ -2078,6 +2198,21 @@ export interface components {
              */
             waiting: number;
         };
+        NeedsGuardianRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/NeedsGuardianRequestBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date
+             * @description The right one, under 18. The player can't change it
+             */
+            birth_date: string;
+            /** @description Why. Only reviewers read it, and it goes with the account */
+            note: string;
+        };
         NewPersonRequestBody: {
             /**
              * Format: uri
@@ -2143,6 +2278,8 @@ export interface components {
              * @example https://example.com/schemas/Person.json
              */
             readonly $schema?: string;
+            /** @description The player signed up as 18 or older, or agreed for themselves since */
+            adult_player: boolean;
             /** Format: uuid */
             id: string;
             is_reviewer: boolean;
@@ -2167,7 +2304,11 @@ export interface components {
             readonly $schema?: string;
             /** @description Players' own accounts that this person approved */
             accounts: components["schemas"]["PlayerAccount"][] | null;
-            /** @description Of a player who signed up, once somebody approved */
+            /** @description The player signed up as 18 or older, or agreed for themselves since */
+            adult_player: boolean;
+            /** @description Only for a player who signed up */
+            birth_date?: string;
+            /** @description Of a player who signed up, once somebody approved. Left out for an adult */
             guardian?: components["schemas"]["PersonsGuardian"];
             /** Format: uuid */
             id: string;
@@ -2185,6 +2326,8 @@ export interface components {
             player_account?: "waiting" | "held" | "open" | "closed";
             /** @description As a guardian, or the player's own card */
             players: components["schemas"]["Player"][] | null;
+            /** @description Why a reviewer last changed the birth date or sent the account back to wait */
+            reviewer_note?: string;
             suspended: boolean;
             verified: boolean;
         };
@@ -2195,6 +2338,8 @@ export interface components {
             phone: string;
             /** @enum {string} */
             relation: "father" | "mother" | "other";
+            /** @description Only a note: approved in a browser where a player signed up or is signed in */
+            same_device: boolean;
         };
         Player: {
             /**
@@ -2203,6 +2348,8 @@ export interface components {
              * @example https://example.com/schemas/Player.json
              */
             readonly $schema?: string;
+            /** @description The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do */
+            adult: boolean;
             /**
              * Format: date
              * @description Coaches only ever see the age
@@ -2333,6 +2480,8 @@ export interface components {
             travel?: string;
         };
         PlayerToReview: {
+            /** @description The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do */
+            adult: boolean;
             /**
              * Format: date
              * @description Coaches only ever see the age
@@ -2347,6 +2496,7 @@ export interface components {
             experience: string;
             first_name: string;
             governorate: string;
+            /** @description The player themselves, if adult */
             guardian: components["schemas"]["CardGuardian"];
             /**
              * Format: int32
@@ -2496,16 +2646,19 @@ export interface components {
             note?: string;
             /** Format: uuid */
             player_id?: string;
-            /** @enum {string} */
-            reason: "money" | "changed_place" | "impersonation" | "behaviour" | "false_information" | "inappropriate_content" | "other";
+            /**
+             * @description looks_under_18 is only for an adult player: about the player_card, or about guardian in an invitation
+             * @enum {string}
+             */
+            reason: "money" | "changed_place" | "impersonation" | "behaviour" | "false_information" | "inappropriate_content" | "looks_under_18" | "other";
         };
         ReportedInvitation: {
             club_name: string;
             coach_name: string;
             /** @description Any cost to the family, or that there is none */
             cost_note: string;
-            /** @description Who receives the player and hands them back */
-            handover: string;
+            /** @description Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult */
+            handover?: string;
             officer_name: string;
             /** Format: date-time */
             starts_at: string;
@@ -2618,9 +2771,10 @@ export interface components {
             code: string;
             /** @description Letters, spaces, hyphens and apostrophes: it goes into a message */
             first_name: string;
-            guardian_phone: string;
+            /** @description Needed under 18, by the date in Egypt: guardian_phone_needed without it. Not used from 18 on */
+            guardian_phone?: string;
             /**
-             * @description Of the screen. The guardian's message uses it too
+             * @description Of the screen, and of the text that was read. The guardian's message uses it too
              * @enum {string}
              */
             language: "ar" | "en";
@@ -2631,6 +2785,13 @@ export interface components {
              * @description From the answer to /signup/code
              */
             request_id: string;
+            /** @description A birth date under 18 was typed on this device in the last 90 days. An adult's sign-up then waits for a reviewer */
+            under_18_before?: boolean;
+            /**
+             * Format: int32
+             * @description Needed from 18 on: the version of the open_own_account text that the player read and agreed to
+             */
+            version?: number;
         };
         Upload: {
             /**
@@ -2712,6 +2873,8 @@ export interface components {
             size_bytes: number;
         };
         VideoToReview: {
+            /** @description Signed up as 18 or older. If the clip says otherwise, use needs-guardian */
+            adult: boolean;
             /** Format: int64 */
             age: number;
             /** Format: int32 */
@@ -4179,7 +4342,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                kind: "show_profile" | "ask_previous_club";
+                kind: "show_profile" | "show_own_profile" | "ask_previous_club";
             };
             cookie?: never;
         };
@@ -4707,6 +4870,72 @@ export interface operations {
             };
         };
     };
+    "correct-birth-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectBirthDateRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "needs-guardian": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NeedsGuardianRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "suspend-person": {
         parameters: {
             query?: never;
@@ -5096,6 +5325,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoginResultBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "agree-myself": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgreeMyselfRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySignUp"];
                 };
             };
             /** @description Error */

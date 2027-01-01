@@ -32,6 +32,9 @@ type signedUp struct {
 
 type mySignUp struct {
 	State         string
+	Adult         bool
+	OwnYesNeeded  bool    `json:"own_yes_needed"`
+	PhoneNeeded   bool    `json:"guardian_phone_needed"`
 	GuardianPhone string  `json:"guardian_phone"`
 	ShareLink     string  `json:"share_link"`
 	MessageSentAt *string `json:"message_sent_at"`
@@ -131,7 +134,7 @@ func (d device) addCard() (id string) {
 	return p.ID
 }
 
-// publish does all that is left after the player's card: the second yes, the call, the review.
+// publish does all that is left after the player's card: the second yes, a call, the review.
 func (w *world) publish(player, guardian device, id string) {
 	w.t.Helper()
 	guardian.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 200, nil)
@@ -243,25 +246,19 @@ func TestPlayerSignsUpAndGuardianApproves(t *testing.T) {
 			ID         string
 			OwnAccount bool `json:"own_account"`
 			Guardian   struct {
-				ID, Phone  string
-				CallNeeded bool `json:"call_needed"`
+				ID, Phone string
+				CalledAt  *string `json:"called_at"`
 			}
 		}
 	}
 	reviewer.do("GET", "/review/queue", nil, 200, &queue)
-	if q := queue.Players; len(q) != 1 || !q[0].OwnAccount || q[0].Guardian.Phone != stranger1 || !q[0].Guardian.CallNeeded {
+	if q := queue.Players; len(q) != 1 || !q[0].OwnAccount || q[0].Guardian.Phone != stranger1 || q[0].Guardian.CalledAt != nil {
 		t.Fatalf("queue: %+v", q)
 	}
-	reviewer.refused("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 409, "guardian_not_checked")
-	w.sql("UPDATE players SET status = 'published' WHERE id = $1", id) // whatever published it
-	hidden("before the call")
-	w.sql("UPDATE players SET status = 'in_review' WHERE id = $1", id)
-	reviewer.do("POST", "/review/people/"+queue.Players[0].Guardian.ID+"/verify", nil, 204, nil)
-	reviewer.refused("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 409, "guardian_not_checked") // an identity isn't a call
-	reviewer.do("POST", "/review/players/"+id+"/guardian-called", obj{"revision": w.count("SELECT revision FROM players WHERE id = $1", id)}, 204, nil)
+	hidden("before the review")
 	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 204, nil)
 	if !sees(coach, need, id) {
-		t.Fatal("the coach doesn't see the card after both yeses and the call")
+		t.Fatal("the coach doesn't see the card after both yeses, without a call")
 	}
 
 	// Either yes running out hides it.
@@ -304,12 +301,12 @@ func TestPlayerCannotApproveWithTheLink(t *testing.T) {
 	}
 }
 
-func TestApprovalFromThePlayersOwnDeviceIsHeld(t *testing.T) {
+func TestApprovalFromThePlayersOwnDeviceIsOnlyANote(t *testing.T) {
 	w := newWorld(t)
 	// The app's session, sent along with the approval.
 	p := w.signUp(1, stranger1)
 	p.do("POST", "/guardian-requests/approve", w.approval(p.shared()), 200, nil)
-	if s := p.signup(); s.State != "held" {
+	if s := p.signup(); s.State != "open" {
 		t.Fatalf("app: %+v", s)
 	}
 
@@ -341,39 +338,32 @@ func TestApprovalFromThePlayersOwnDeviceIsHeld(t *testing.T) {
 		return link != ""
 	})
 	cookies = slices.DeleteFunc(cookies, func(c *http.Cookie) bool { return c.Name == "session" })
-	if len(cookies) != 1 || !cookies[0].HttpOnly {
+	if len(cookies) != 2 || !cookies[0].HttpOnly || !cookies[1].HttpOnly {
 		t.Fatalf("cookies: %v", cookies)
 	}
 	post("/guardian-requests/approve", w.approval(link), cookies)
-	if n := w.count("SELECT count(*) FROM player_accounts WHERE held = '{same_device}'"); n != 2 {
-		t.Fatalf("%d held", n)
+	noted := func(want int) {
+		t.Helper()
+		if n := w.count("SELECT count(*) FROM player_accounts WHERE same_device AND held = '{}'"); n != want {
+			t.Fatalf("%d noted", n)
+		}
 	}
-	reviewer := w.signIn(seed.Reviewer)
-	var list []struct {
-		ID, GuardianPhone string
-		Reasons           []string
+	noted(2)
+	var person struct {
+		Guardian struct {
+			SameDevice bool `json:"same_device"`
+		}
 	}
-	reviewer.do("GET", "/review/approvals", nil, 200, &list)
-	if len(list) != 2 {
-		t.Fatalf("%+v", list)
-	}
-	reviewer.do("POST", "/review/approvals/"+list[0].ID, obj{"approve": true}, 204, nil)
-	if s := p.signup(); s.State != "open" {
-		t.Fatalf("released: %+v", s)
-	}
-	reviewer.refused("POST", "/review/approvals/"+list[0].ID, obj{"approve": true}, 409, "not_in_review")
-	reviewer.do("POST", "/review/approvals/"+list[1].ID, obj{"approve": false}, 204, nil)
-	if n := w.count("SELECT count(*) FROM users WHERE phone = $1", playerPhone(2)); n != 0 {
-		t.Fatal("a refused account is still there")
+	w.signIn(seed.Reviewer).do("GET", "/review/people/"+p.me().ID, nil, 200, &person)
+	if !person.Guardian.SameDevice {
+		t.Fatal("the reviewer doesn't see it")
 	}
 
 	// A brother's session, and the browser a brother signed up in.
 	stranger5, stranger6 := "+201900000205", "+201900000206"
 	p.do("POST", "/guardian-requests/approve", w.approval(w.signUp(3, stranger5).shared()), 200, nil)
 	post("/guardian-requests/approve", w.approval(w.signUp(4, stranger6).shared()), cookies)
-	if n := w.count("SELECT count(*) FROM player_accounts WHERE held = '{same_device}'"); n != 2 {
-		t.Fatalf("%d held with the brothers", n)
-	}
+	noted(4)
 }
 
 func TestWhoIsHeld(t *testing.T) {
@@ -555,7 +545,7 @@ func TestWhatOnlyTheGuardianMayDo(t *testing.T) {
 		t.Fatalf("the player wasn't told: %s", n)
 	}
 	g.do("PUT", at, older, 200, nil)
-	g.refused("PUT", at, with(ownCard(), "birth_date", bornToday(12).Format(time.DateOnly)), 422, "age_not_accepted")
+	g.refused("PUT", at, with(ownCard(), "birth_date", bornToday(18).Format(time.DateOnly)), 422, "age_not_accepted")
 
 	// Another player reads nothing of this one.
 	other := w.signUp(2, stranger2)
@@ -739,10 +729,10 @@ func TestSignUpRefusals(t *testing.T) {
 	w := newWorld(t)
 	d := device{w: w}
 	body := w.signUpBody(playerPhone(1), stranger1)
-	d.refused("POST", "/signup", with(body, "birth_date", bornToday(12).Format(time.DateOnly)), 422, "guardian_must_start")
-	d.refused("POST", "/signup", with(body, "birth_date", bornToday(18).Format(time.DateOnly)), 422, "age_not_accepted")
+	d.refused("POST", "/signup", with(body, "birth_date", bornToday(6).AddDate(0, 0, 1).Format(time.DateOnly)), 422, "age_not_accepted")
+	d.refused("POST", "/signup", with(body, "birth_date", bornToday(61).Format(time.DateOnly)), 422, "age_not_accepted")
 	d.refused("POST", "/signup", with(body, "guardian_phone", playerPhone(1)), 422, "same_phone")
-	if n := w.count("SELECT count(*) FROM player_accounts"); n != 0 {
+	if n := w.count("SELECT count(*) FROM player_accounts WHERE guardian_id IS DISTINCT FROM id"); n != 0 {
 		t.Fatal("something was stored")
 	}
 	d.do("POST", "/signup", body, 200, nil)

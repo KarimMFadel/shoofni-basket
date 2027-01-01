@@ -212,10 +212,35 @@ func (w *cleanUp) accounts(ctx context.Context) error {
 			if ended, err := e.Q.IsLongEnded(ctx, db.IsLongEndedParams{AccountID: id, Days: int32(w.Guardian.EndedDays)}); err != nil || !ended {
 				return err
 			}
-			if err := e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "player_account_erased"}); err != nil {
-				return err
+			if a.GuardianID != nil && *a.GuardianID != id {
+				if err := e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "player_account_erased"}); err != nil {
+					return err
+				}
 			}
 			return e.Account(ctx, id)
+		}),
+		w.each(ctx, q.AccountsTurned18, func(e Erasing, id uuid.UUID) error {
+			a, err := LockAccount(ctx, e.Q, id)
+			if err != nil {
+				return err
+			}
+			return e.Turned18(ctx, a)
+		}),
+		w.each(ctx, q.CardsTurned18, func(e Erasing, id uuid.UUID) error {
+			if _, err := e.Q.LockPlayer(ctx, id); err != nil {
+				return err
+			}
+			guardian, err := e.Q.CardTold18(ctx, id)
+			if err != nil {
+				return err
+			}
+			if err := e.Q.EndCardConsents(ctx, id); err != nil {
+				return err
+			}
+			if err := RecheckInvitations(ctx, e.Q, &id); err != nil {
+				return err
+			}
+			return e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: guardian, Kind: "card_turned_18", PlayerID: &id})
 		}),
 		w.each(ctx, q.AccountsToRemind, func(e Erasing, id uuid.UUID) error { return w.remind(ctx, e, id) }),
 	)

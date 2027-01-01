@@ -135,11 +135,11 @@ func (s *Server) startVideo(ctx context.Context, me db.User, in *NewVideoRequest
 			v, err = q.MyVideo(ctx, db.MyVideoParams{ID: *earlier, Who: me.ID})
 			return err
 		}
-		agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: in.ID, Kind: "show_profile"})
+		agreed, err := q.HasConsent(ctx, db.HasConsentParams{PlayerID: in.ID, Kind: jobs.ShowKind(p)})
 		if err != nil {
 			return err
 		}
-		// open_account already covers keeping the clips of a player who signed up.
+		// The yes to the account already covers keeping the clips of a player who signed up.
 		if !agreed && p.PlayerUserID != nil {
 			state, err := q.AccountState(ctx, *p.PlayerUserID)
 			if err != nil {

@@ -116,10 +116,11 @@ func TestCorrectingToTheSamePhone(t *testing.T) {
 	}
 }
 
-// held approves from the player's own session.
+// held approves, as if the guardian already had many players.
 func (d signedUp) held() {
 	d.w.t.Helper()
 	d.do("POST", "/guardian-requests/approve", d.w.approval(d.shared()), 200, nil)
+	d.w.sql("UPDATE player_accounts SET held = '{many_players}' WHERE id = $1", d.me().ID)
 	if s := d.signup(); s.State != "held" {
 		d.w.t.Fatalf("%+v", s)
 	}
@@ -158,17 +159,15 @@ func TestAHeldApprovalOpensNoWayRound(t *testing.T) {
 		t.Fatalf("not told: %s", n)
 	}
 
-	// A card made by a guardian who came by a link needs the call too, whatever opened the account.
+	// A card made by a guardian who came by a link is published without a call too.
 	r := w.signUp(3, stranger2)
 	h := r.approve(nil)
 	id := h.addCard()
 	h.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 200, nil)
 	h.do("POST", "/players/"+id+"/submit", nil, 204, nil)
-	reviewer.refused("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 409, "guardian_not_checked")
-	need := coach.need("center", nil)
-	w.sql("UPDATE players SET status = 'published' WHERE id = $1", id) // whatever published it
-	if sees(coach, need, id) {
-		t.Fatal("a coach sees it without the call")
+	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 204, nil)
+	if !sees(coach, coach.need("center", nil), id) {
+		t.Fatal("no coach sees it without a call")
 	}
 }
 
@@ -189,7 +188,7 @@ func TestAClosedPlayerErasesTheAccount(t *testing.T) {
 			p.do("DELETE", "/me", nil, 204, nil)
 			p.refused("GET", "/me", nil, 401, "signed_out")
 			w.nothingLeft(p.phone, signUpName)
-			if n := w.count("SELECT count(*) FROM players WHERE player_user_id IS NOT NULL"); n != 0 {
+			if n := w.count("SELECT count(*) FROM players WHERE player_user_id <> guardian_id"); n != 0 {
 				t.Fatal("the card stays")
 			}
 		})
@@ -224,6 +223,24 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	var i invitation
 	coach.do("POST", "/invitations", with(with(trial("صالة ١"), "need_id", coach.need("center", nil)), "player_id", id), 200, &i)
 
+	// An adult, one who became an adult, and one whom a reviewer sent back.
+	adult, grown, back := w.adult(4), w.signUp(5, stranger1), w.adult(6)
+	grown.approve(nil)
+	grown.addCard()
+	w.born(grown.device, bornToday(18))
+	back.addCardAt(20)
+	w.signIn(seed.Reviewer).do("POST", "/review/people/"+back.me().ID+"/needs-guardian", obj{"birth_date": bornToday(15).Format(time.DateOnly), "note": "x"}, 204, nil)
+	w.sql(part(t, "00013_all_ages", "down"))
+	for _, p := range []signedUp{adult, grown, back} {
+		if n := w.count("SELECT count(*) FROM users u WHERE phone = $1 AND suspended_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id)", p.phone); n != 1 {
+			t.Errorf("%s can still be used", p.phone)
+		}
+	}
+	if n := w.count("SELECT count(*) FROM players WHERE status = 'published' AND (player_is_visible(id) AND date_part('year', age(birth_date)) >= 18 OR call_needed(id))"); n != 0 {
+		t.Errorf("%d cards show that shouldn't", n)
+	}
+	w.sql("DELETE FROM player_accounts WHERE id = (SELECT id FROM users WHERE phone = $1)", adult.phone) // the older steps below are about the others
+
 	// Coming from version 8: whom nobody called is called first, and who came by a link is remembered.
 	w.sql(part(t, "00012_reports_by_phone", "down"))
 	w.sql(part(t, "00010_calls_and_refusals", "down"))
@@ -231,7 +248,7 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	w.sql(part(t, "00009_signup_review", "up"))
 	w.sql(part(t, "00010_calls_and_refusals", "up"))
 	w.sql(part(t, "00012_reports_by_phone", "up"))
-	if n := w.count("SELECT count(*) FROM users WHERE by_link"); n != 2 {
+	if n := w.count("SELECT count(*) FROM users WHERE by_link"); n != 3 {
 		t.Errorf("%d guardians came by a link", n)
 	}
 	if n := w.count("SELECT count(*) FROM players WHERE id = $1 AND status = 'in_review' AND call_needed(id)", id); n != 1 {
@@ -259,6 +276,7 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	w.sql(part(t, "00010_calls_and_refusals", "up"))
 	w.sql(part(t, "00011_general_reports", "up"))
 	w.sql(part(t, "00012_reports_by_phone", "up"))
+	w.sql(part(t, "00013_all_ages", "up"))
 	for _, p := range []signedUp{waiting, held, open} {
 		p.refused("GET", "/me", nil, 401, "signed_out")
 	}
@@ -316,7 +334,7 @@ func TestErasingMeetsTheFirstCard(t *testing.T) {
 		if c, e := <-card, <-erased; c >= 500 || e != 204 {
 			t.Fatalf("card %d, erase %d", c, e)
 		}
-		if n := w.count("SELECT count(*) FROM players WHERE player_user_id IS NOT NULL"); n != 0 {
+		if n := w.count("SELECT count(*) FROM players WHERE player_user_id <> guardian_id"); n != 0 {
 			t.Fatal("the card stays")
 		}
 	}
@@ -335,6 +353,7 @@ func TestNoGuardianSessionOnThePlayersDevice(t *testing.T) {
 	}
 }
 
+// A call is only a note, kept with the one player it was about.
 func TestACallIsAboutOnePlayer(t *testing.T) {
 	w := newWorld(t)
 	reviewer := w.signIn(seed.Reviewer)
@@ -345,7 +364,10 @@ func TestACallIsAboutOnePlayer(t *testing.T) {
 	id := q.addCard()
 	g.do("POST", "/players/"+id+"/consents", obj{"kind": "show_profile", "version": 1, "language": "ar"}, 200, nil)
 	q.do("POST", "/players/"+id+"/submit", nil, 204, nil)
-	reviewer.refused("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 409, "guardian_not_checked")
+	if w.called(id) {
+		t.Fatal("a call about another player")
+	}
+	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 204, nil)
 	if n := w.count("SELECT count(*) FROM users WHERE phone = $1 AND verified_at IS NOT NULL", stranger1); n != 0 {
 		t.Fatal("a call counts as a checked identity")
 	}
@@ -586,7 +608,7 @@ func TestBirthDateKeepsToTheAges(t *testing.T) {
 	w := newWorld(t)
 	p := w.signUp(1, stranger1)
 	g := p.approve(nil)
-	for _, age := range []int{12, 18} {
+	for _, age := range []int{5, 18} {
 		g.refused("PUT", "/player-accounts/"+p.me().ID+"/birth-date", obj{"birth_date": bornToday(age).Format(time.DateOnly)}, 422, "age_not_accepted")
 	}
 	// The history names the guardian as the one who approved.
@@ -643,6 +665,10 @@ func (d device) submit(id string) {
 	d.do("POST", "/players/"+id+"/submit", nil, 204, nil)
 }
 
+func (w *world) called(id string) bool {
+	return w.count("SELECT count(*) FROM players WHERE id = $1 AND guardian_called_at IS NOT NULL", id) == 1
+}
+
 func (w *world) revision(id string) int {
 	return w.count("SELECT revision FROM players WHERE id = $1", id)
 }
@@ -658,42 +684,38 @@ func TestACallIsNotForAnotherChildOnTheSameCard(t *testing.T) {
 	}
 	for _, id := range []string{own, made} {
 		at := "/players/" + id
-		approve := func(status int, code string) {
+		call := func(want bool) {
 			t.Helper()
-			body := obj{"approve": true, "revision": w.revision(id)}
-			if code == "" {
-				reviewer.do("POST", "/review"+at, body, status, nil)
-			} else {
-				reviewer.refused("POST", "/review"+at, body, status, code)
+			if w.called(id) != want {
+				t.Fatalf("called: %v", !want)
 			}
 		}
 		g.do("PUT", at, with(ownCard(), "experience", "نادي"), 200, nil) // still the same child
-		approve(204, "")
+		call(true)
 		for what, value := range map[string]any{"first_name": "طفل", "birth_date": bornToday(14).Format(time.DateOnly), "category": "girls"} {
 			g.do("PUT", at, with(ownCard(), what, value), 200, nil)
-			approve(409, "guardian_not_checked")
+			call(false)
 			g.do("PUT", at, ownCard(), 200, nil)
-			approve(409, "guardian_not_checked")
+			call(false)
 			reviewer.refused("POST", "/review"+at+"/guardian-called", obj{"revision": w.revision(id) - 1}, 409, "card_changed")
 			reviewer.do("POST", "/review"+at+"/guardian-called", obj{"revision": w.revision(id)}, 204, nil)
-			approve(204, "")
+			call(true)
 		}
 	}
 
 	// Nor if it changes between the call and the first card.
 	q := w.signUp(2, stranger2)
 	q.held()
-	reviewer.do("POST", "/review/approvals/"+q.me().ID, obj{"approve": true}, 204, nil)
-	id := q.addCard() // with another name than the one the call was about
-	if n := w.count("SELECT count(*) FROM players WHERE id = $1 AND call_needed(id)", id); n != 1 {
-		t.Fatal("another name on the card needs no call")
+	reviewer.do("POST", "/review/approvals/"+q.me().ID, obj{"approve": true, "called": true}, 204, nil)
+	if w.called(q.addCard()) { // with another name than the one the call was about
+		t.Fatal("the call counts for another name")
 	}
 	r := w.signUp(3, stranger3)
 	r.held()
-	reviewer.do("POST", "/review/approvals/"+r.me().ID, obj{"approve": true}, 204, nil)
+	reviewer.do("POST", "/review/approvals/"+r.me().ID, obj{"approve": true, "called": true}, 204, nil)
 	var c struct{ ID string }
 	r.do("POST", "/players", with(ownCard(), "first_name", signUpName), 200, &c)
-	if n := w.count("SELECT count(*) FROM players WHERE id = $1 AND NOT call_needed(id)", c.ID); n != 1 {
+	if !w.called(c.ID) {
 		t.Fatal("the call that opened the account is forgotten")
 	}
 }
@@ -730,37 +752,7 @@ func TestARefusalIsRemembered(t *testing.T) {
 	p.approve(nil)
 	coach.refused("POST", "/players", card(), 409, "approval_held")
 	reviewer.do("POST", "/review/approvals/"+p.me().ID, obj{"approve": false}, 204, nil)
-	id := coach.addCard()
-	coach.submit(id)
-	reviewer.refused("POST", "/review/players/"+id, obj{"approve": true, "revision": 1}, 409, "guardian_not_checked")
-
-	// A card from before the refusal goes on, until it stands for another child.
-	old := w.signIn(seed.Guardian)
-	var cards []struct{ ID string }
-	old.do("GET", "/players", nil, 200, &cards)
-	q := w.signUp(2, seed.Guardian)
-	q.held()
-	reviewer.do("POST", "/review/approvals/"+q.me().ID, obj{"approve": false}, 204, nil)
-	needed := func() int {
-		return w.count("SELECT count(*) FROM players WHERE id = $1 AND call_needed(id)", cards[0].ID)
-	}
-	if needed() != 0 {
-		t.Fatal("an older card is hidden")
-	}
-	old.do("PUT", "/players/"+cards[0].ID, ownCard(), 200, nil)
-	if needed() != 1 {
-		t.Fatal("the refused child took the place of another")
-	}
-	// The same, but while the approval still waits.
-	old = w.signIn(seed.Guardian2)
-	old.do("GET", "/players", nil, 200, &cards)
-	q = w.signUp(5, seed.Guardian2)
-	q.held()
-	old.do("PUT", "/players/"+cards[0].ID, ownCard(), 200, nil)
-	reviewer.do("POST", "/review/approvals/"+q.me().ID, obj{"approve": false}, 204, nil)
-	if needed() != 1 {
-		t.Fatal("the child took the place of another before the refusal")
-	}
+	coach.addCard()
 
 	// The same phones again, or either of them with another.
 	a := w.signUp(3, stranger1)
@@ -844,6 +836,7 @@ func TestOnItsWayIsTrue(t *testing.T) {
 	}
 }
 
+// A refused approval is about one player: the guardian's others go on.
 func TestACardPublishedWhileTheApprovalWaited(t *testing.T) {
 	w := newWorld(t)
 	reviewer, coach, officer, g := w.signIn(seed.Reviewer), w.signIn(seed.Coach), w.signIn(seed.Officer), w.signIn(seed.Guardian2)
@@ -856,12 +849,34 @@ func TestACardPublishedWhileTheApprovalWaited(t *testing.T) {
 	g.do("POST", "/invitations/"+i.ID+"/guardian-decision", obj{"revision": i.Revision, "accept": true, "share_phone": true}, 200, nil)
 
 	reviewer.do("POST", "/review/approvals/"+p.me().ID, obj{"approve": false}, 204, nil)
-	if n := w.count("SELECT count(*) FROM players WHERE id = $1 AND status = 'in_review' AND call_needed(id)", id); n != 1 {
-		t.Error("the card is hidden, and nobody can find out")
+	if w.called(id) || w.count("SELECT count(*) FROM players WHERE id = $1 AND status = 'published'", id) != 1 {
+		t.Error("the refusal hid another player's card")
 	}
-	if n := w.count("SELECT count(*) FROM invitations WHERE id = $1 AND state = 'cancelled'", i.ID); n != 1 {
-		t.Error("the trial is still on")
+	if n := w.count("SELECT count(*) FROM invitations WHERE id = $1 AND state = 'accepted'", i.ID); n != 1 {
+		t.Error("the refusal called off another player's trial")
 	}
-	reviewer.do("POST", "/review/players/"+id+"/guardian-called", obj{"revision": w.revision(id)}, 204, nil)
-	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": w.revision(id)}, 204, nil)
+}
+
+// Approvals that waited only for the same device open when the program is renewed.
+func TestSameDeviceNoLongerHolds(t *testing.T) {
+	w := newWorld(t)
+	p, q := w.signUp(1, stranger1), w.signUp(2, stranger2)
+	g := p.approve(nil)
+	q.approve(nil)
+	w.sql(part(t, "00013_all_ages", "down"))
+	w.sql("UPDATE player_accounts SET held = '{same_device}' WHERE id = (SELECT id FROM users WHERE phone = $1)", p.phone)
+	w.sql("UPDATE player_accounts SET held = '{same_device,many_players}' WHERE id = (SELECT id FROM users WHERE phone = $1)", q.phone)
+	w.sql("DELETE FROM notifications")
+	w.sql(part(t, "00013_all_ages", "up"))
+	if p.signup().State != "open" || q.signup().State != "held" {
+		t.Fatalf("%+v %+v", p.signup(), q.signup())
+	}
+	for _, d := range []device{p.device, g} {
+		if n := d.reads("/notifications"); !strings.Contains(n, "account_opened") {
+			t.Fatalf("not told: %s", n)
+		}
+	}
+	if n := w.count("SELECT count(*) FROM player_accounts WHERE same_device"); n != 2 {
+		t.Fatalf("%d noted", n)
+	}
 }

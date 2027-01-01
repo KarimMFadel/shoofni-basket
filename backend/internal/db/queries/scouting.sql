@@ -109,6 +109,10 @@ UPDATE invitations SET over_at = now(), share_phone = false
 WHERE need_id = $1 AND player_id = $2 AND starts_at < now() AND over_at IS NULL
   AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted');
 
+-- name: ForgetGuardiansWords :exec
+-- What the former guardian wrote about an invitation isn't for the player who is 18 now.
+UPDATE invitations SET end_reason = '' WHERE player_id = $1 AND ended_by = 'guardian' AND end_reason <> '';
+
 -- name: InvitationsOfPerson :many
 -- For the reviewer: whichever side the person is on.
 SELECT sqlc.embed(i), p.first_name, c.name AS club_name, coach.name AS coach_name
@@ -132,7 +136,7 @@ SELECT sqlc.embed(i), (is_family(@viewer, p.guardian_id, p.player_user_id) OR fa
     coalesce((SELECT m.title FROM mandates m WHERE m.user_id = i.club_decided_by AND m.club_id = i.club_id AND m.kind = 'officer'
               ORDER BY m.id DESC LIMIT 1), '')::text AS officer_title,
     coalesce(g.phone, '')::text AS guardian_phone,
-    (p.guardian_id = @viewer)::bool AS as_guardian,
+    (p.guardian_id = @viewer AND is_family(@viewer, p.guardian_id, p.player_user_id))::bool AS as_guardian,
     is_family(@viewer, p.guardian_id, p.player_user_id)::bool AS as_family,
     (i.coach_id = @viewer AND has_mandate(i.coach_id, i.club_id, 'coach'))::bool AS as_coach,
     (has_mandate(@viewer, i.club_id, 'officer') AND NOT is_blocked(p.guardian_id, @viewer, NULL))::bool AS as_officer

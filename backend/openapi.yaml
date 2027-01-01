@@ -23,6 +23,29 @@ components:
         - version
         - language
       type: object
+    AgreeMyselfRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/AgreeMyselfRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        language:
+          enum:
+            - ar
+            - en
+          type: string
+        version:
+          description: The version of the open_own_account text that was read
+          format: int32
+          type: integer
+      required:
+        - version
+        - language
+      type: object
     ApproveRequestBody:
       additionalProperties: false
       properties:
@@ -247,6 +270,9 @@ components:
     Candidate:
       additionalProperties: false
       properties:
+        adult:
+          description: 18 or older, and answers for themselves. An invitation then needs no handover
+          type: boolean
         age:
           format: int64
           type: integer
@@ -369,6 +395,7 @@ components:
       required:
         - id
         - age
+        - adult
         - may_ask_previous_club
         - synthetic
         - videos
@@ -385,16 +412,18 @@ components:
     CardGuardian:
       additionalProperties: false
       properties:
-        call_needed:
-          description: The player signed up, or the guardian came by a player's link, and nobody called them about this player yet. The card can't be published before /review/players/{id}/guardian-called
-          type: boolean
+        called_at:
+          description: When a reviewer last recorded a call about this player. Not needed for publishing. Another name, birth date or category clears it
+          format: date-time
+          type:
+            - string
+            - "null"
         id:
           format: uuid
           type: string
         name:
           type: string
         phone:
-          description: To call, if call_needed
           type: string
         relation:
           enum:
@@ -402,11 +431,15 @@ components:
             - mother
             - other
           type: string
+        same_device:
+          description: "Only a note: approved in a browser where a player signed up or is signed in. Families share phones"
+          type: boolean
       required:
         - id
         - name
         - phone
-        - call_needed
+        - called_at
+        - same_device
       type: object
     CloseReportRequestBody:
       additionalProperties: false
@@ -574,7 +607,7 @@ components:
         kind:
           type: string
         language:
-          description: The text the guardian read
+          description: The text that was read
           enum:
             - ar
             - en
@@ -618,6 +651,28 @@ components:
         - body
         - body_en
         - valid_days
+      type: object
+    CorrectBirthDateRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CorrectBirthDateRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        birth_date:
+          format: date
+          type: string
+        note:
+          description: Why. Only reviewers read it, and it goes with the account
+          maxLength: 300
+          minLength: 1
+          type: string
+      required:
+        - birth_date
+        - note
       type: object
     CorrectPhoneRequestBody:
       additionalProperties: false
@@ -733,8 +788,10 @@ components:
           readOnly: true
           type: string
         kind:
+          description: show_own_profile from an adult player, show_profile from a guardian
           enum:
             - show_profile
+            - show_own_profile
             - ask_previous_club
           type: string
         language:
@@ -745,7 +802,7 @@ components:
             - en
           type: string
         version:
-          description: The version of the text the guardian read
+          description: The version of the text that was read
           format: int32
           type: integer
       required:
@@ -808,6 +865,9 @@ components:
     HeldApproval:
       additionalProperties: false
       properties:
+        adult:
+          description: Signed up as 18 or older, without a guardian. The guardian's fields are empty then
+          type: boolean
         age:
           format: int64
           type: integer
@@ -817,6 +877,7 @@ components:
         first_name:
           type: string
         guardian_id:
+          description: The player's own id for an adult
           format: uuid
           type: string
         guardian_name:
@@ -829,13 +890,14 @@ components:
         player_phone:
           type: string
         reasons:
-          description: "refused_before: a reviewer refused an approval with one of these phones lately. club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. same_device: approved in a browser where a player signed up or is signed in"
+          description: "refused_before: a reviewer refused an approval or a sign-up with one of these phones lately. club_or_reviewer: the guardian is a reviewer, or is or was a coach or officer. adult_player: the guardian has a player's account of their own. said_under_18: this adult's phone, browser or device gave a birth date under 18 lately"
           items:
             enum:
               - club_or_reviewer
               - many_players
-              - same_device
               - refused_before
+              - adult_player
+              - said_under_18
             type: string
           type:
             - array
@@ -846,16 +908,20 @@ components:
             - mother
             - other
           type: string
+        same_device:
+          description: "Only a note: approved in a browser where a player signed up or is signed in. Families share phones"
+          type: boolean
       required:
         - id
         - first_name
         - age
         - player_phone
+        - adult
         - guardian_id
         - guardian_name
         - guardian_phone
-        - relation
         - reasons
+        - same_device
         - approved_at
       type: object
     HeldDecisionRequestBody:
@@ -869,7 +935,10 @@ components:
           readOnly: true
           type: string
         approve:
-          description: true records that you called the guardian about this player. false erases the player's account, and the guardian's if this approval made it
+          description: false erases the player's account, and the guardian's if this approval made it
+          type: boolean
+        called:
+          description: You called the guardian about this player first. Not needed; it is shown with the card later
           type: boolean
       required:
         - approve
@@ -884,6 +953,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        adult:
+          description: The player is 18 or older and answers themselves, as guardian in every field and state. False as well while player is null
+          type: boolean
         as:
           description: Which side the signed-in person is on. player can only read
           enum:
@@ -956,6 +1028,7 @@ components:
         - state
         - revision
         - as
+        - adult
         - details
         - end_reason
         - over
@@ -999,9 +1072,8 @@ components:
           minLength: 1
           type: string
         handover:
-          description: Who receives the player and hands them back
+          description: Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult
           maxLength: 200
-          minLength: 1
           type: string
         starts_at:
           format: date-time
@@ -1014,7 +1086,6 @@ components:
       required:
         - starts_at
         - venue
-        - handover
         - cost_note
       type: object
     InvitationToRead:
@@ -1030,9 +1101,8 @@ components:
           minLength: 1
           type: string
         handover:
-          description: Who receives the player and hands them back
+          description: Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult
           maxLength: 200
-          minLength: 1
           type: string
         id:
           format: uuid
@@ -1071,7 +1141,6 @@ components:
         - coach_name
         - starts_at
         - venue
-        - handover
         - cost_note
       type: object
     InviteRequestBody:
@@ -1090,9 +1159,8 @@ components:
           minLength: 1
           type: string
         handover:
-          description: Who receives the player and hands them back
+          description: Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult
           maxLength: 200
-          minLength: 1
           type: string
         need_id:
           format: uuid
@@ -1113,7 +1181,6 @@ components:
         - player_id
         - starts_at
         - venue
-        - handover
         - cost_note
       type: object
     InvitedPlayer:
@@ -1333,6 +1400,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        adult_player:
+          description: A player of 18 or older with an account of their own, and no guardian
+          type: boolean
         id:
           format: uuid
           type: string
@@ -1356,7 +1426,7 @@ components:
         phone:
           type: string
         player_account:
-          description: Only for a player who signed up. Until it is open, only /signup works
+          description: "Only for a player who signed up. Until it is open, only /signup works. Left out for an adult player whose account is open: they may do all a guardian may, for their own card"
           enum:
             - waiting
             - held
@@ -1380,6 +1450,7 @@ components:
         - is_reviewer
         - verified
         - mandates
+        - adult_player
       type: object
     Meta:
       additionalProperties: false
@@ -1391,11 +1462,21 @@ components:
           format: uri
           readOnly: true
           type: string
+        adult_age:
+          description: From this age on a player signs up without a guardian
+          format: int64
+          type: integer
         max_clips:
+          format: int64
+          type: integer
+        max_need_age:
           format: int64
           type: integer
         max_player_seconds:
           description: All clips of one player together
+          format: int64
+          type: integer
+        max_signup_age:
           format: int64
           type: integer
         max_upload_bytes:
@@ -1404,8 +1485,12 @@ components:
         min_app_version:
           description: An older app must ask the user to update
           type: string
+        min_need_age:
+          description: The lowest min_age of a need
+          format: int64
+          type: integer
         min_signup_age:
-          description: Younger players are added by their guardian
+          description: By the date in Egypt
           format: int64
           type: integer
       required:
@@ -1414,6 +1499,10 @@ components:
         - max_player_seconds
         - max_upload_bytes
         - min_signup_age
+        - max_signup_age
+        - adult_age
+        - min_need_age
+        - max_need_age
       type: object
     Moment:
       additionalProperties: false
@@ -1478,8 +1567,11 @@ components:
           format: uri
           readOnly: true
           type: string
+        adult:
+          description: The player answers for themselves, and no guardian has a part in it
+          type: boolean
         birth_date:
-          description: "Only while open without a card: send exactly this with the card. The guardian may have corrected it"
+          description: "Only while open without a card: send exactly this with the card. The guardian or a reviewer may have corrected it"
           type: string
         can_correct:
           description: The guardian's phone can be corrected once
@@ -1489,8 +1581,11 @@ components:
           format: date-time
           type: string
         guardian_phone:
-          description: Mostly hidden. This and the rest only while waiting
+          description: Mostly hidden. This and the rest only while waiting. Left out if guardian_phone_needed, with everything about links and messages
           type: string
+        guardian_phone_needed:
+          description: "Waiting after a reviewer's decision, and nobody was asked yet: give the guardian's phone with /signup/guardian-phone"
+          type: boolean
         message_on_its_way:
           description: A message waits to be sent. It may take a while
           type: boolean
@@ -1502,11 +1597,14 @@ components:
           description: When another message may be asked for. Left out if none are left
           format: date-time
           type: string
+        own_yes_needed:
+          description: "The player is 18 or older and has to agree to open_own_account, with /signup/agree: they turned 18 under a guardian, or their own yes ran out. Until then the account stays shut"
+          type: boolean
         share_link:
           description: For the share button, so the player sends it from their own WhatsApp
           type: string
         state:
-          description: "held: a reviewer looks at the approval first. closed: the guardian's agreement ended or an account was stopped"
+          description: "held: a reviewer looks at the approval, or at an adult's sign-up, first. closed: the agreement ended or an account was stopped"
           enum:
             - waiting
             - held
@@ -1515,6 +1613,9 @@ components:
           type: string
       required:
         - state
+        - adult
+        - own_yes_needed
+        - guardian_phone_needed
         - can_correct
       type: object
     Need:
@@ -1543,12 +1644,12 @@ components:
           type: string
         max_age:
           format: int32
-          maximum: 17
+          maximum: 60
           minimum: 6
           type: integer
         min_age:
           format: int32
-          maximum: 17
+          maximum: 60
           minimum: 6
           type: integer
         min_height_cm:
@@ -1604,12 +1705,12 @@ components:
           type: string
         max_age:
           format: int32
-          maximum: 17
+          maximum: 60
           minimum: 6
           type: integer
         min_age:
           format: int32
-          maximum: 17
+          maximum: 60
           minimum: 6
           type: integer
         min_height_cm:
@@ -1694,6 +1795,29 @@ components:
         - question
         - save
         - decline
+      type: object
+    NeedsGuardianRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/NeedsGuardianRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        birth_date:
+          description: The right one, under 18. The player can't change it
+          format: date
+          type: string
+        note:
+          description: Why. Only reviewers read it, and it goes with the account
+          maxLength: 300
+          minLength: 1
+          type: string
+      required:
+        - birth_date
+        - note
       type: object
     NewPersonRequestBody:
       additionalProperties: false
@@ -1816,6 +1940,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        adult_player:
+          description: The player signed up as 18 or older, or agreed for themselves since
+          type: boolean
         id:
           format: uuid
           type: string
@@ -1852,6 +1979,7 @@ components:
         - verified
         - suspended
         - mandates
+        - adult_player
       type: object
     PersonDetails:
       additionalProperties: false
@@ -1870,9 +1998,15 @@ components:
           type:
             - array
             - "null"
+        adult_player:
+          description: The player signed up as 18 or older, or agreed for themselves since
+          type: boolean
+        birth_date:
+          description: Only for a player who signed up
+          type: string
         guardian:
           $ref: "#/components/schemas/PersonsGuardian"
-          description: Of a player who signed up, once somebody approved
+          description: Of a player who signed up, once somebody approved. Left out for an adult
         id:
           format: uuid
           type: string
@@ -1911,6 +2045,9 @@ components:
           type:
             - array
             - "null"
+        reviewer_note:
+          description: Why a reviewer last changed the birth date or sent the account back to wait
+          type: string
         suspended:
           type: boolean
         verified:
@@ -1926,6 +2063,7 @@ components:
         - verified
         - suspended
         - mandates
+        - adult_player
       type: object
     PersonsGuardian:
       additionalProperties: false
@@ -1943,11 +2081,15 @@ components:
             - mother
             - other
           type: string
+        same_device:
+          description: "Only a note: approved in a browser where a player signed up or is signed in"
+          type: boolean
       required:
         - id
         - name
         - phone
         - relation
+        - same_device
       type: object
     Player:
       additionalProperties: false
@@ -1959,6 +2101,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        adult:
+          description: "The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do"
+          type: boolean
         birth_date:
           description: Coaches only ever see the age
           format: date
@@ -2104,6 +2249,7 @@ components:
         - consents
         - videos
         - own_account
+        - adult
         - birth_date
         - first_name
         - category
@@ -2295,6 +2441,9 @@ components:
     PlayerToReview:
       additionalProperties: false
       properties:
+        adult:
+          description: "The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do"
+          type: boolean
         birth_date:
           description: Coaches only ever see the age
           format: date
@@ -2330,6 +2479,7 @@ components:
           type: string
         guardian:
           $ref: "#/components/schemas/CardGuardian"
+          description: The player themselves, if adult
         height_cm:
           description: null means not known
           format: int32
@@ -2443,6 +2593,7 @@ components:
         - consents
         - videos
         - own_account
+        - adult
         - birth_date
         - first_name
         - category
@@ -2639,6 +2790,7 @@ components:
           format: uuid
           type: string
         reason:
+          description: "looks_under_18 is only for an adult player: about the player_card, or about guardian in an invitation"
           enum:
             - money
             - changed_place
@@ -2646,6 +2798,7 @@ components:
             - behaviour
             - false_information
             - inappropriate_content
+            - looks_under_18
             - other
           type: string
       required:
@@ -2665,9 +2818,8 @@ components:
           minLength: 1
           type: string
         handover:
-          description: Who receives the player and hands them back
+          description: Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult
           maxLength: 200
-          minLength: 1
           type: string
         officer_name:
           type: string
@@ -2688,7 +2840,6 @@ components:
         - officer_name
         - starts_at
         - venue
-        - handover
         - cost_note
       type: object
     Response:
@@ -2875,10 +3026,11 @@ components:
           minLength: 1
           type: string
         guardian_phone:
+          description: "Needed under 18, by the date in Egypt: guardian_phone_needed without it. Not used from 18 on"
           pattern: ^\+201[0-9]{9}$
           type: string
         language:
-          description: Of the screen. The guardian's message uses it too
+          description: Of the screen, and of the text that was read. The guardian's message uses it too
           enum:
             - ar
             - en
@@ -2891,13 +3043,19 @@ components:
           description: From the answer to /signup/code
           format: uuid
           type: string
+        under_18_before:
+          description: A birth date under 18 was typed on this device in the last 90 days. An adult's sign-up then waits for a reviewer
+          type: boolean
+        version:
+          description: "Needed from 18 on: the version of the open_own_account text that the player read and agreed to"
+          format: int32
+          type: integer
       required:
         - phone
         - code
         - request_id
         - first_name
         - birth_date
-        - guardian_phone
         - language
         - client
       type: object
@@ -3067,6 +3225,9 @@ components:
     VideoToReview:
       additionalProperties: false
       properties:
+        adult:
+          description: Signed up as 18 or older. If the clip says otherwise, use needs-guardian
+          type: boolean
         age:
           format: int64
           type: integer
@@ -3112,6 +3273,7 @@ components:
         - player_id
         - first_name
         - age
+        - adult
         - id
         - status
         - duration_ms
@@ -3334,10 +3496,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      security:
-        - bearer: []
-        - cookie: []
-      summary: The current consent texts
+      summary: The current consent texts. open_own_account and show_own_profile are for adult players
       tags:
         - guardian
   /v1/guardian-requests/approve:
@@ -4367,7 +4526,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Change a card. A published card goes back to review. Another name, birth date or category may also need a new call, which calls off its invitations
+      summary: Change a card. A published card goes back to review. The birth date belongs to the guardian, and for an adult to a reviewer
       tags:
         - guardian
   /v1/players/{id}/consents:
@@ -4421,6 +4580,7 @@ paths:
           schema:
             enum:
               - show_profile
+              - show_own_profile
               - ask_previous_club
             type: string
       responses:
@@ -4435,7 +4595,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Withdraw a consent. Withdrawing show_profile hides the card at once, cancels invitations and erases the videos
+      summary: Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos
       tags:
         - guardian
   /v1/players/{id}/submit:
@@ -4460,7 +4620,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Send the card to the reviewer. Needs the show_profile consent
+      summary: "Send the card to the reviewer. Needs the consent to show it: show_profile, or show_own_profile from an adult"
       tags:
         - guardian
   /v1/players/{id}/videos:
@@ -4620,7 +4780,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: "After a call to the guardian: open the account, or erase it"
+      summary: Open the account, or erase it
       tags:
         - review
   /v1/review/clubs:
@@ -4899,6 +5059,68 @@ paths:
       summary: One account with its players and invitations
       tags:
         - review
+  /v1/review/people/{id}/birth-date:
+    put:
+      operationId: correct-birth-date
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorrectBirthDateRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Correct the birth date of a player's own account. An adult that is under 18 goes through needs-guardian instead
+      tags:
+        - review
+  /v1/review/people/{id}/needs-guardian:
+    post:
+      operationId: needs-guardian
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NeedsGuardianRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "A player's account that looks under 18, or has a false guardian: hide the card, cancel its invitations, and wait until a guardian approves"
+      tags:
+        - review
   /v1/review/people/{id}/suspend:
     post:
       operationId: suspend-person
@@ -5033,7 +5255,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Record that you called the guardian about this player. Says nothing about their identity
+      summary: Record that you called the guardian about this player. Not needed for publishing, and says nothing about their identity
       tags:
         - review
   /v1/review/players/{id}/hide:
@@ -5250,7 +5472,35 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Error
-      summary: "Player: open an account that waits for the guardian. Also signs in"
+      summary: "Player: open an account. Under 18 it waits for the guardian; an adult agrees to open_own_account here. Also signs in"
+      tags:
+        - sign-up
+  /v1/signup/agree:
+    post:
+      operationId: agree-myself
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgreeMyselfRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MySignUp"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Player of 18 or older: agree to open_own_account, after turning 18 or when the last yes ran out. The former guardian has no part in the account from then on"
       tags:
         - sign-up
   /v1/signup/code:
@@ -5303,7 +5553,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: "Player: correct the guardian's phone, once. The earlier links stop working"
+      summary: "Player: give the guardian's phone if guardian_phone_needed, or correct it, once. The earlier links stop working"
       tags:
         - sign-up
   /v1/signup/resend:

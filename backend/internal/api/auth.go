@@ -25,7 +25,11 @@ type Meta struct {
 	MaxClips         int    `json:"max_clips"`
 	MaxPlayerSeconds int    `json:"max_player_seconds" doc:"All clips of one player together"`
 	MaxUploadBytes   int64  `json:"max_upload_bytes"`
-	MinSignUpAge     int    `json:"min_signup_age" doc:"Younger players are added by their guardian"`
+	MinSignUpAge     int    `json:"min_signup_age" doc:"By the date in Egypt"`
+	MaxSignUpAge     int    `json:"max_signup_age"`
+	AdultAge         int    `json:"adult_age" doc:"From this age on a player signs up without a guardian"`
+	MinNeedAge       int    `json:"min_need_age" doc:"The lowest min_age of a need"`
+	MaxNeedAge       int    `json:"max_need_age"`
 }
 
 type CodeRequest struct {
@@ -67,7 +71,8 @@ type Me struct {
 	ReviewerStep  string    `json:"reviewer_step,omitempty" enum:"enrol,verify,done" doc:"Only for reviewers: what is left before the review pages open"`
 	Verified      bool      `json:"verified" doc:"A reviewer checked this person's identity"`
 	Mandates      []Mandate `json:"mandates" doc:"The clubs this person may act for now"`
-	PlayerAccount string    `json:"player_account,omitempty" enum:"waiting,held,open,closed" doc:"Only for a player who signed up. Until it is open, only /signup works"`
+	PlayerAccount string    `json:"player_account,omitempty" enum:"waiting,held,open,closed" doc:"Only for a player who signed up. Until it is open, only /signup works. Left out for an adult player whose account is open: they may do all a guardian may, for their own card"`
+	AdultPlayer   bool      `json:"adult_player" doc:"A player of 18 or older with an account of their own, and no guardian"`
 }
 
 type Mandate struct {
@@ -153,7 +158,7 @@ var (
 func (s *Server) authRoutes() {
 	handle(s, public, "account", "get-meta", "GET", "/meta", "Limits and versions the clients need",
 		func(context.Context, db.User, *Empty) (*Out[Meta], error) {
-			return out(Meta{s.cfg.MinAppVersion, s.cfg.MaxClips, s.cfg.MaxPlayerSeconds, s.cfg.MaxUploadBytes, s.cfg.Guardian.MinAge}), nil
+			return out(Meta{s.cfg.MinAppVersion, s.cfg.MaxClips, s.cfg.MaxPlayerSeconds, s.cfg.MaxUploadBytes, s.cfg.Guardian.MinAge, s.cfg.Guardian.MaxAge, guardian.Adult, minCardAge, maxNeedAge}), nil
 		})
 	handle(s, public, "account", "request-code", "POST", "/auth/code", "Send a login code", s.requestCode)
 	handle(s, public, "account", "login", "POST", "/auth/login", "Sign in with a code", s.login)
@@ -432,8 +437,16 @@ func (s *Server) showMe(ctx context.Context, u db.User) (Me, error) {
 	if err != nil {
 		return Me{}, err
 	}
-	if state != "adult" {
-		m.PlayerAccount = state
+	if state != notPlayer {
+		a, err := s.q.PlayerAccount(ctx, u.ID)
+		if err != nil {
+			return Me{}, err
+		}
+		m.AdultPlayer = a.GuardianID != nil && *a.GuardianID == u.ID
+		// Apps of before all ages let whoever has a player_account only read.
+		if !m.AdultPlayer || state != "open" {
+			m.PlayerAccount = state
+		}
 	}
 	if u.IsReviewer {
 		if m.ReviewerStep, err = s.reviewerStep(ctx, u); err != nil {
@@ -484,7 +497,7 @@ func (s *Server) eraseAdult(ctx context.Context, tx pgx.Tx, q *db.Queries, id uu
 			return err
 		}
 	}
-	players, err := q.PlayersOf(ctx, id)
+	players, err := q.CardsMadeBy(ctx, id) // not those of players who turned 18 and are about to agree for themselves
 	if err != nil {
 		return err
 	}
@@ -506,14 +519,18 @@ func (s *Server) erasing(tx pgx.Tx, q *db.Queries) jobs.Erasing {
 	return jobs.Erasing{Tx: tx, Q: q, Queue: s.jobs, Rules: s.cfg.Guardian}
 }
 
-// erasePlayerAccount erases a player's own account and tells the guardian, if one approved
+// erasePlayerAccount erases a player's own account and tells the guardian, if one answers for
 // it. Before that, it cancels the request.
 func (s *Server) erasePlayerAccount(ctx context.Context, tx pgx.Tx, q *db.Queries, id uuid.UUID) error {
 	a, err := jobs.LockAccount(ctx, q, id)
 	if err != nil {
 		return err
 	}
-	if a.GuardianID != nil {
+	birth, err := q.BirthOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	if a.GuardianID != nil && ageToday(birth) < guardian.Adult {
 		if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "player_account_erased"}); err != nil {
 			return err
 		}

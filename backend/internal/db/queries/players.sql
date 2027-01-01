@@ -7,13 +7,12 @@ RETURNING *;
 
 -- name: UpdatePlayer :one
 -- An edited card goes back to the reviewer before coaches see it again. With another name, birth
--- date or category it may be another child, whom nobody called about.
+-- date or category it may be another child, whom a call so far wasn't about.
 UPDATE players SET first_name = $2, birth_date = $3, category = $4, position = $5, second_position = $6,
     height_cm = $7, height_measured_on = $8, dominant_hand = $9, experience = $10, registration = $11,
     governorate = $12, travel = $13, training_days = $14, strengths = $15, improving = $16, stats = $17,
     source = $18, status = CASE WHEN status = 'published' THEN 'in_review' ELSE status END,
     guardian_called_at = CASE WHEN (first_name, birth_date, category) = ($2, $3, $4) THEN guardian_called_at END,
-    child_since = CASE WHEN (first_name, birth_date, category) = ($2, $3, $4) THEN child_since ELSE now() END,
     revision = revision + 1, updated_at = now()
 WHERE id = $1 RETURNING *;
 
@@ -27,9 +26,9 @@ SELECT * FROM players p WHERE @who::uuid IN (p.guardian_id, p.player_user_id) AN
 -- name: LockPlayersOf :many
 SELECT id FROM players WHERE @who::uuid IN (guardian_id, player_user_id) ORDER BY id FOR NO KEY UPDATE;
 
--- name: ReviewAgain :many
--- Published cards of this guardian that need a call now.
-UPDATE players SET status = 'in_review', updated_at = now() WHERE guardian_id = $1 AND status = 'published' AND call_needed(id) RETURNING id;
+-- name: CardsMadeBy :many
+-- Without those of players who signed up themselves.
+SELECT * FROM players WHERE guardian_id = $1 AND player_user_id IS NULL ORDER BY id;
 
 -- name: MyPlayer :one
 SELECT * FROM players p WHERE p.id = @id AND is_family(@who, p.guardian_id, p.player_user_id);
@@ -51,8 +50,8 @@ UPDATE players SET status = @status, review_note = @review_note, updated_at = no
 WHERE id = @id AND status = ANY(@from_status::text[]);
 
 -- name: PlayersInReview :many
-SELECT sqlc.embed(p), g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, call_needed(p.id)::bool AS call_needed,
-    coalesce(a.relation, '')::text AS relation
+SELECT sqlc.embed(p), g.name AS guardian_name, coalesce(g.phone, '')::text AS guardian_phone, coalesce(a.relation, '')::text AS relation,
+    coalesce(a.same_device, false)::bool AS same_device
 FROM players p JOIN users g ON g.id = p.guardian_id LEFT JOIN player_accounts a ON a.id = p.player_user_id
 WHERE p.status = 'in_review' ORDER BY p.updated_at LIMIT 100;
 
@@ -60,10 +59,11 @@ WHERE p.status = 'in_review' ORDER BY p.updated_at LIMIT 100;
 SELECT DISTINCT ON (kind) * FROM consent_texts ORDER BY kind, version DESC;
 
 -- name: GrantOpenAccount :one
+-- The kind is open_account from a guardian, or an adult's own open_own_account.
 INSERT INTO consents (account_id, kind, version, language, granted_by, expires_at)
 SELECT @account_id::uuid, t.kind, t.version, @language, @granted_by, now() + make_interval(days => t.valid_days)
 FROM consent_texts t
-WHERE t.kind = 'open_account' AND t.version = @version
+WHERE t.kind = @kind AND t.version = @version
   AND t.version = (SELECT max(version) FROM consent_texts l WHERE l.kind = t.kind)
 RETURNING *;
 
@@ -80,6 +80,10 @@ RETURNING *;
 
 -- name: WithdrawConsent :execrows
 UPDATE consents SET withdrawn_at = now() WHERE player_id = @player_id::uuid AND kind = @kind AND withdrawn_at IS NULL;
+
+-- name: WithdrawCardConsents :exec
+-- Without erasing the clips: the card waits for somebody else's yes.
+UPDATE consents SET withdrawn_at = now() WHERE player_id = @player_id::uuid AND withdrawn_at IS NULL;
 
 -- name: ConsentsOfPlayer :many
 SELECT * FROM consents WHERE player_id = @player_id::uuid ORDER BY id DESC;
@@ -123,7 +127,7 @@ DELETE FROM videos WHERE id = $1;
 DELETE FROM videos WHERE player_id = $1 RETURNING id;
 
 -- name: VideosInReview :many
-SELECT sqlc.embed(v), p.first_name, p.birth_date FROM videos v JOIN players p ON p.id = v.player_id
+SELECT sqlc.embed(v), p.first_name, p.birth_date, coalesce(p.player_user_id = p.guardian_id, false)::bool AS own_guardian FROM videos v JOIN players p ON p.id = v.player_id
 WHERE v.status = 'in_review' ORDER BY v.id LIMIT 100;
 
 -- name: AbandonedUploads :many
