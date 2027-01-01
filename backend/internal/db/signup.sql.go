@@ -403,7 +403,7 @@ func (q *Queries) CountMessage(ctx context.Context, id uuid.UUID) (time.Time, er
 }
 
 const deleteOldMarks = `-- name: DeleteOldMarks :exec
-DELETE FROM phone_marks WHERE created_at < now() - make_interval(days => CASE WHEN kind IN ('asked', 'asked_by', 'code_signup', 'code_shared', 'code_sent', 'code_after_no', 'code_pair') THEN 7 ELSE $1::int END)
+DELETE FROM phone_marks WHERE created_at < now() - make_interval(days => CASE WHEN kind IN ('asked', 'asked_by', 'code_signup', 'code_shared', 'code_sent', 'code_after_no', 'code_pair', 'reported') THEN 7 ELSE $1::int END)
 `
 
 func (q *Queries) DeleteOldMarks(ctx context.Context, declinedDays int32) error {

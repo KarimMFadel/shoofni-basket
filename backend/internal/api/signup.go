@@ -398,6 +398,9 @@ func (s *Server) correctPhone(ctx context.Context, me db.User, in *CorrectPhoneR
 		if err != nil {
 			return err
 		}
+		if err := q.KeepFromGuardian(ctx, me.ID); err != nil {
+			return err
+		}
 		_, err = jobs.AskGuardian(ctx, tx, q, s.jobs, rules, r, *me.Phone, guardian.Ask)
 		return err
 	})
@@ -557,6 +560,9 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*A
 			return err
 		}
 		if err := q.ApproveAccount(ctx, db.ApproveAccountParams{ID: account.ID, GuardianID: me.ID, Relation: b.Relation, Held: held}); err != nil {
+			return err
+		}
+		if err := q.KeepFromGuardian(ctx, account.ID); err != nil {
 			return err
 		}
 		if err := agree(ctx, q, account.ID, me.ID, b.Version, b.Language); err != nil {

@@ -217,15 +217,20 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	g := open.approve(nil)
 	id := open.addCard()
 	w.publish(open.device, g, id)
+	for _, p := range []signedUp{waiting, held} { // a report holds on to who sent it
+		p.do("POST", "/reports", obj{"about": "general", "reason": "other", "note": "x"}, 200, nil)
+	}
 	coach := w.signIn(seed.Coach)
 	var i invitation
 	coach.do("POST", "/invitations", with(with(trial("صالة ١"), "need_id", coach.need("center", nil)), "player_id", id), 200, &i)
 
 	// Coming from version 8: whom nobody called is called first, and who came by a link is remembered.
+	w.sql(part(t, "00012_reports_by_phone", "down"))
 	w.sql(part(t, "00010_calls_and_refusals", "down"))
 	w.sql(part(t, "00009_signup_review", "down"))
 	w.sql(part(t, "00009_signup_review", "up"))
 	w.sql(part(t, "00010_calls_and_refusals", "up"))
+	w.sql(part(t, "00012_reports_by_phone", "up"))
 	if n := w.count("SELECT count(*) FROM users WHERE by_link"); n != 2 {
 		t.Errorf("%d guardians came by a link", n)
 	}
@@ -233,6 +238,8 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 		t.Error("a card from before is shown without a call")
 	}
 	w.sql("UPDATE players SET status = 'published', guardian_called_at = now() WHERE id = $1", id)
+	w.sql(part(t, "00012_reports_by_phone", "down"))
+	w.sql(part(t, "00011_general_reports", "down"))
 	w.sql(part(t, "00010_calls_and_refusals", "down"))
 	w.sql(part(t, "00009_signup_review", "down"))
 	w.sql(part(t, "00008_player_accounts", "down"))
@@ -250,6 +257,8 @@ func TestGoingBackLeavesNoChildAsAnAdult(t *testing.T) {
 	w.sql(part(t, "00008_player_accounts", "up"))
 	w.sql(part(t, "00009_signup_review", "up"))
 	w.sql(part(t, "00010_calls_and_refusals", "up"))
+	w.sql(part(t, "00011_general_reports", "up"))
+	w.sql(part(t, "00012_reports_by_phone", "up"))
 	for _, p := range []signedUp{waiting, held, open} {
 		p.refused("GET", "/me", nil, 401, "signed_out")
 	}
@@ -833,4 +842,26 @@ func TestOnItsWayIsTrue(t *testing.T) {
 	if !q.signup().OnItsWay {
 		t.Fatal("the second message was forgotten")
 	}
+}
+
+func TestACardPublishedWhileTheApprovalWaited(t *testing.T) {
+	w := newWorld(t)
+	reviewer, coach, officer, g := w.signIn(seed.Reviewer), w.signIn(seed.Coach), w.signIn(seed.Officer), w.signIn(seed.Guardian2)
+	p := w.signUp(1, seed.Guardian2)
+	p.held()
+	id := coach.candidates(coach.need("center", nil))[0].ID
+	g.do("PUT", "/players/"+id, ownCard(), 200, nil)
+	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": w.revision(id)}, 204, nil)
+	i, _, _ := confirmedFor(coach, officer, id)
+	g.do("POST", "/invitations/"+i.ID+"/guardian-decision", obj{"revision": i.Revision, "accept": true, "share_phone": true}, 200, nil)
+
+	reviewer.do("POST", "/review/approvals/"+p.me().ID, obj{"approve": false}, 204, nil)
+	if n := w.count("SELECT count(*) FROM players WHERE id = $1 AND status = 'in_review' AND call_needed(id)", id); n != 1 {
+		t.Error("the card is hidden, and nobody can find out")
+	}
+	if n := w.count("SELECT count(*) FROM invitations WHERE id = $1 AND state = 'cancelled'", i.ID); n != 1 {
+		t.Error("the trial is still on")
+	}
+	reviewer.do("POST", "/review/players/"+id+"/guardian-called", obj{"revision": w.revision(id)}, 204, nil)
+	reviewer.do("POST", "/review/players/"+id, obj{"approve": true, "revision": w.revision(id)}, 204, nil)
 }

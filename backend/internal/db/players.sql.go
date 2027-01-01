@@ -932,6 +932,31 @@ func (q *Queries) ProcessingVideos(ctx context.Context) ([]ProcessingVideosRow, 
 	return items, nil
 }
 
+const reviewAgain = `-- name: ReviewAgain :many
+UPDATE players SET status = 'in_review', updated_at = now() WHERE guardian_id = $1 AND status = 'published' AND call_needed(id) RETURNING id
+`
+
+// Published cards of this guardian that need a call now.
+func (q *Queries) ReviewAgain(ctx context.Context, guardianID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, reviewAgain, guardianID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setPlayerStatus = `-- name: SetPlayerStatus :execrows
 UPDATE players SET status = $1, review_note = $2, updated_at = now()
 WHERE id = $3 AND status = ANY($4::text[])

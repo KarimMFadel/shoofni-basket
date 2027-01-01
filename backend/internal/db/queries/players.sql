@@ -27,6 +27,10 @@ SELECT * FROM players p WHERE @who::uuid IN (p.guardian_id, p.player_user_id) AN
 -- name: LockPlayersOf :many
 SELECT id FROM players WHERE @who::uuid IN (guardian_id, player_user_id) ORDER BY id FOR NO KEY UPDATE;
 
+-- name: ReviewAgain :many
+-- Published cards of this guardian that need a call now.
+UPDATE players SET status = 'in_review', updated_at = now() WHERE guardian_id = $1 AND status = 'published' AND call_needed(id) RETURNING id;
+
 -- name: MyPlayer :one
 SELECT * FROM players p WHERE p.id = @id AND is_family(@who, p.guardian_id, p.player_user_id);
 

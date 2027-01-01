@@ -1008,7 +1008,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reports, open ones first. One I am part of is left out */
+        /** Reports, open ones first and the oldest of them on top. One I am part of, or my own child sent, is left out */
         get: operations["list-reports"];
         put?: never;
         post?: never;

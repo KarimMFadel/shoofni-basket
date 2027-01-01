@@ -102,6 +102,18 @@ func (e Erasing) Refuse(ctx context.Context, a db.PlayerAccount) error {
 	if err := e.Q.RefuseUser(ctx, db.RefuseUserParams{ID: *a.GuardianID, ApprovedAt: *a.ApprovedAt}); err != nil {
 		return err
 	}
+	if _, err := e.Q.LockPlayersOf(ctx, *a.GuardianID); err != nil {
+		return err
+	}
+	cards, err := e.Q.ReviewAgain(ctx, *a.GuardianID) // changed and published while the approval waited
+	if err != nil {
+		return err
+	}
+	for _, card := range cards {
+		if err := RecheckInvitations(ctx, e.Q, &card); err != nil {
+			return err
+		}
+	}
 	return e.Q.InsertNotification(ctx, db.InsertNotificationParams{UserID: *a.GuardianID, Kind: "account_refused"})
 }
 

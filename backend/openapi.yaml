@@ -5112,7 +5112,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Reports, open ones first. One I am part of is left out
+      summary: Reports, open ones first and the oldest of them on top. One I am part of, or my own child sent, is left out
       tags:
         - review
   /v1/review/reports/{id}/close:

@@ -86,7 +86,14 @@ type CloseReportRequest struct {
 	}
 }
 
-const maxOpenReports = 10
+const (
+	maxOpenReports = 10
+	// From one phone in 7 days, also if the account was erased and opened again in between.
+	maxReports        = 20
+	maxReportsNotOpen = 10
+)
+
+var errTooManyReports = fail(http.StatusTooManyRequests, "too_many_reports", "the reviewer has to answer your earlier reports first")
 
 func (s *Server) reportRoutes() {
 	handle(s, anyAccount, "report", "create-report", "POST", "/reports", "Tell the reviewer about a person, a card, an invitation or anything else", s.createReport)
@@ -108,7 +115,7 @@ func (s *Server) reportRoutes() {
 				return found(q.DeleteBlock(ctx, db.DeleteBlockParams{ID: in.ID, GuardianID: me.ID}))
 			})
 		})
-	handle(s, reviewer, "review", "list-reports", "GET", "/review/reports", "Reports, open ones first. One I am part of is left out", s.listReports)
+	handle(s, reviewer, "review", "list-reports", "GET", "/review/reports", "Reports, open ones first and the oldest of them on top. One I am part of, or my own child sent, is left out", s.listReports)
 	handle(s, reviewer, "review", "close-report", "POST", "/review/reports/{id}/close", "Record what was decided", s.closeReport)
 }
 
@@ -121,12 +128,13 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 	if general && strings.TrimSpace(b.Note) == "" {
 		return nil, invalid("note_needed", "write what happened")
 	}
-	if !general {
-		switch ctx.Value(accountKey{}) {
-		case "waiting", "held":
-			return nil, errAwaiting
-		case "closed":
+	most := int32(maxReports)
+	if state := ctx.Value(accountKey{}); state == "waiting" || state == "held" || state == "closed" {
+		most = maxReportsNotOpen
+		if !general && state == "closed" {
 			return nil, errClosed
+		} else if !general {
+			return nil, errAwaiting
 		}
 	}
 	var report db.Report
@@ -147,7 +155,18 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 			return err
 		}
 		if open >= maxOpenReports {
-			return fail(http.StatusTooManyRequests, "too_many_reports", "the reviewer has to answer your earlier reports first")
+			return errTooManyReports
+		}
+		phone := s.cfg.Guardian.HidePhone(*me.Phone)
+		lately, err := q.CountMarks(ctx, db.CountMarksParams{Kind: "reported", PhoneHash: phone, Days: 7})
+		if err != nil {
+			return err
+		}
+		if lately >= most {
+			return errTooManyReports
+		}
+		if err := q.Mark(ctx, db.MarkParams{Kind: "reported", PhoneHash: phone}); err != nil {
+			return err
 		}
 		row := db.InsertReportParams{ReporterID: me.ID, About: b.About, Reason: b.Reason, Note: b.Note, InvitationID: b.InvitationID, Involved: []uuid.UUID{me.ID}}
 		switch b.About {
@@ -164,6 +183,12 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 			return err
 		}
 		if err := in.keep(ctx, q, me.ID, "report", report.ID); err != nil {
+			return err
+		}
+		if err := q.KeepFromGuardian(ctx, me.ID); err != nil {
+			return err
+		}
+		if report, err = q.ReportBy(ctx, db.ReportByParams{ID: report.ID, ReporterID: me.ID}); err != nil {
 			return err
 		}
 		told, err := q.NotifyReviewers(ctx, db.NotifyReviewersParams{Kind: "report_opened", ExceptIds: report.Involved})

@@ -249,3 +249,65 @@ func TestReportAboutAnything(t *testing.T) {
 	}
 	guardian.refused("POST", "/reports", body, 429, "too_many_reports")
 }
+
+func TestAGuardianNeverReadsTheirChildsReport(t *testing.T) {
+	w := newWorld(t)
+	other := w.signIn(seed.Reviewer)
+	w.sql("UPDATE users SET is_reviewer = true WHERE phone IN ($1, $2)", seed.Guardian, seed.Guardian2)
+	mother, father := w.signIn(seed.Guardian), w.signIn(seed.Guardian2)
+	w.sql("UPDATE sessions SET passkey_at = now()")
+	body := obj{"about": "general", "reason": "behaviour", "note": "محتاج مساعدة"}
+	kept := func(when string, d device, want int) {
+		t.Helper()
+		var list []report
+		d.do("GET", "/review/reports", nil, 200, &list)
+		if told := strings.Count(d.kinds(), "report_opened"); len(list) != want || told != want {
+			t.Fatalf("%s: %d reports, told %d times, want %d", when, len(list), told, want)
+		}
+	}
+
+	p := w.signUp(1, seed.Guardian)
+	p.do("POST", "/reports", body, 200, nil) // before the yes, only the phone says who it is
+	kept("waiting", mother, 0)
+	kept("waiting, somebody else", father, 1)
+	p.do("PUT", "/signup/guardian-phone", obj{"guardian_phone": seed.Guardian2}, 200, nil)
+	var list []report
+	if father.do("GET", "/review/reports", nil, 200, &list); len(list) != 0 {
+		t.Fatal("the phone was corrected to a reviewer, who still reads it")
+	}
+	p.approve(nil)
+	p.do("POST", "/reports", body, 200, nil)
+	if father.do("GET", "/review/reports", nil, 200, &list); len(list) != 0 {
+		t.Fatal("the guardian reads it after the yes")
+	}
+	kept("the other reviewer", other, 2)
+	other.do("GET", "/review/reports", nil, 200, &list)
+	father.refused("POST", "/review/reports/"+list[0].ID+"/close", obj{"outcome": "no_action"}, 403, "own_report")
+
+	p.do("DELETE", "/me", nil, 204, nil) // the link between the two goes, the rule stays
+	if father.do("GET", "/review/reports", nil, 200, &list); len(list) != 0 {
+		t.Fatal("the guardian reads it after the erasure")
+	}
+}
+
+func TestOnePhoneCannotFloodTheReviewer(t *testing.T) {
+	w := newWorld(t)
+	reviewer := w.signIn(seed.Reviewer)
+	body := obj{"about": "general", "reason": "other", "note": "x"}
+	w.signIn(seed.Guardian2).do("POST", "/reports", with(body, "note", "real"), 200, nil)
+	for range 2 {
+		p := w.signUp(1, stranger1)
+		for range 5 {
+			p.do("POST", "/reports", body, 200, nil)
+		}
+		p.do("DELETE", "/me", nil, 204, nil)
+	}
+	w.signUp(1, stranger1).refused("POST", "/reports", body, 429, "too_many_reports")
+
+	w.sql(`INSERT INTO reports (reporter_id, about, reason, note) SELECT id, 'general', 'other', 'x' FROM users, generate_series(1, 250) WHERE phone = $1`, seed.Guardian)
+	var list []report
+	reviewer.do("GET", "/review/reports", nil, 200, &list)
+	if list[0].Note != "real" {
+		t.Fatal("newer reports hide an older one")
+	}
+}

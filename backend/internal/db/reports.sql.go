@@ -105,9 +105,11 @@ func (q *Queries) CountOpenReportsBy(ctx context.Context, reporterID uuid.UUID) 
 }
 
 const countOpenReportsFor = `-- name: CountOpenReportsFor :one
+
 SELECT count(*)::int FROM reports WHERE closed_at IS NULL AND NOT $1::uuid = ANY(involved)
 `
 
+// the oldest open one first, so newer ones can't hide it
 func (q *Queries) CountOpenReportsFor(ctx context.Context, reviewerID uuid.UUID) (int32, error) {
 	row := q.db.QueryRow(ctx, countOpenReportsFor, reviewerID)
 	var column_1 int32
@@ -213,6 +215,21 @@ func (q *Queries) InsertReport(ctx context.Context, arg InsertReportParams) (Rep
 		&i.Involved,
 	)
 	return i, err
+}
+
+const keepFromGuardian = `-- name: KeepFromGuardian :exec
+UPDATE reports r SET involved = r.involved || g.id FROM users g
+WHERE r.reporter_id = $1 AND NOT g.id = ANY(r.involved)
+  AND (g.id = (SELECT a.guardian_id FROM player_accounts a WHERE a.id = $1)
+    OR g.phone = (SELECT q.guardian_phone FROM guardian_requests q WHERE q.account_id = $1))
+`
+
+// The guardian of the player who reported never handles it, also if they are a reviewer. Before
+// the approval only the phone that the player gave says who that is. Kept on the report, as
+// an erasure takes the link between the two away.
+func (q *Queries) KeepFromGuardian(ctx context.Context, reporterID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, keepFromGuardian, reporterID)
+	return err
 }
 
 const lockReport = `-- name: LockReport :one
@@ -337,7 +354,7 @@ func (q *Queries) ReportsBy(ctx context.Context, reporterID uuid.UUID) ([]Report
 
 const reportsForReviewer = `-- name: ReportsForReviewer :many
 SELECT id, reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, created_at, closed_at, closed_by, outcome, outcome_note, involved FROM reports WHERE NOT $1::uuid = ANY(involved)
-ORDER BY closed_at IS NOT NULL, id DESC LIMIT 200
+ORDER BY closed_at IS NOT NULL, CASE WHEN closed_at IS NULL THEN id END, id DESC LIMIT 200
 `
 
 // A reviewer never sees a report they are part of; another reviewer has to handle it.

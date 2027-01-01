@@ -137,9 +137,12 @@ With `SHOTS=folder` it also saves pictures of the screens.
   their account. `scouting reviewer +20... "name"` adds the first one, or another.
 - A guardian, a player, a coach or a club officer can report a person, a card or an
   invitation, or anything else with a written note. A player whose account isn't open
-  can do only the last. A reviewer who is named in the note isn't left out, as we can't tell. The person reported is never told. A report keeps the invitation's
-  details without the player. If the reporter erases their account, an open
-  report's note stays until the reviewer closes it, then goes too.
+  can do only the last. A reviewer who is named in the note isn't left out, as we can't tell, but the
+  guardian of the player who reports is. The person reported is never told. A report keeps the invitation's
+  details without the player. However the reporter's account is erased (by them, by a guardian's or a reviewer's no,
+  or because time ran out), an open report's note stays until a reviewer closes it, then goes too.
+- At most 10 open reports for one account, and in 7 days 20 from one phone, or 10 while its account isn't open.
+  A keyed hash of the phone stays for those 7 days.
 - A guardian can block a coach, or a club with everyone who coaches for it, also through
   another club. The coach stops seeing the players, and open invitations are cancelled without saying why.
 - The history records who changed what, never the values, so it holds no copy of

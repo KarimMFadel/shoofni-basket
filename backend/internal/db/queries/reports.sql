@@ -10,13 +10,22 @@ VALUES (@reporter_id, @about, sqlc.narg('about_id'), coalesce((SELECT name FROM 
         @reason, @note, sqlc.narg('player_id'), sqlc.narg('invitation_id'), @invitation, @involved)
 RETURNING *;
 
+-- name: KeepFromGuardian :exec
+-- The guardian of the player who reported never handles it, also if they are a reviewer. Before
+-- the approval only the phone that the player gave says who that is. Kept on the report, as
+-- an erasure takes the link between the two away.
+UPDATE reports r SET involved = r.involved || g.id FROM users g
+WHERE r.reporter_id = @reporter_id AND NOT g.id = ANY(r.involved)
+  AND (g.id = (SELECT a.guardian_id FROM player_accounts a WHERE a.id = @reporter_id)
+    OR g.phone = (SELECT q.guardian_phone FROM guardian_requests q WHERE q.account_id = @reporter_id));
+
 -- name: ReportsBy :many
 SELECT * FROM reports WHERE reporter_id = $1 ORDER BY id DESC LIMIT 100;
 
 -- name: ReportsForReviewer :many
 -- A reviewer never sees a report they are part of; another reviewer has to handle it.
 SELECT * FROM reports WHERE NOT @reviewer_id::uuid = ANY(involved)
-ORDER BY closed_at IS NOT NULL, id DESC LIMIT 200;
+ORDER BY closed_at IS NOT NULL, CASE WHEN closed_at IS NULL THEN id END, id DESC LIMIT 200; -- the oldest open one first, so newer ones can't hide it
 
 -- name: CountOpenReportsFor :one
 SELECT count(*)::int FROM reports WHERE closed_at IS NULL AND NOT @reviewer_id::uuid = ANY(involved);
