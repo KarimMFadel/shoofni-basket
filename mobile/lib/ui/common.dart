@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -378,12 +377,12 @@ Future<void> call(BuildContext context, String phone) async {
 /// deleting an account are only there, so that an installed app never shows an old text.
 Uri sitePage(String base, String path) => Uri.parse(base).replace(path: path, queryParameters: {'lang': t('ar', 'en')});
 
-Future<void> openSitePage(BuildContext context, String path) async {
-  if (apiUrl.isEmpty) return context.say(t('الصفحة دي على الموقع، والنسخة دي للتجربة من غير موقع.', 'This page is on the website, and this trial version has none.'));
+Future<void> openSitePage(BuildContext context, String path, {String site = apiUrl}) async {
+  if (site.isEmpty) return context.say(t('الصفحة دي على الموقع، والنسخة دي للتجربة من غير موقع.', 'This page is on the website, and this trial version has none.'));
   var opened = false;
   try {
-    opened = await launchUrl(sitePage(apiUrl, path), mode: LaunchMode.externalApplication);
-  } on PlatformException {
+    opened = await launchUrl(sitePage(site, path), mode: LaunchMode.externalApplication);
+  } on Exception {
     // Said below.
   }
   if (!opened && context.mounted) context.say(t('ما قدرناش نفتح الصفحة.', "We couldn't open the page."));

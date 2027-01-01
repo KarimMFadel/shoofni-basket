@@ -6,7 +6,7 @@ import { lang, t } from '../lang';
 import { say, sure } from '../ui/ask';
 import { NotFound, Page, useSession } from '../ui/page';
 import { Act, Box, Facts, Field, Form, Go, showFirstProblem, Submit, Tag } from '../ui/parts';
-import { accountStates, accountTones, relations } from '../words';
+import { accountStates, accountTones, relations, consentLasts } from '../words';
 
 export const AccountTag = ({ of: a }: { of: PlayerAccount }) => <Tag tone={accountTones[a.state]}>{accountStates[a.state]}</Tag>;
 
@@ -47,9 +47,12 @@ export function PlayerAccountPage() {
 
   const newer = !!text && text.version !== a.agreed.version,
     renew = text && (
-      <Act look="main wide" does={agree}>
-        {t('قريت وموافق من جديد', 'I have read this and agree again')}
-      </Act>
+      <>
+        <p>{consentLasts(text.valid_days)}</p>
+        <Act look="main wide" does={agree}>
+          {t('قريت وموافق من جديد', 'I have read this and agree again')}
+        </Act>
+      </>
     );
 
   async function agree() {

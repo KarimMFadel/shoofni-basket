@@ -17,19 +17,20 @@ function read(key: string) {
 function fromAddress() {
   if (typeof location === 'undefined') return;
   const here = new URL(location.href),
-    asked = here.searchParams.get('lang');
-  if (asked !== 'ar' && asked !== 'en') return;
+    wanted = here.searchParams.get('lang');
+  if (wanted !== 'ar' && wanted !== 'en') return;
   here.searchParams.delete('lang');
   history.replaceState(history.state, '', here);
   try {
-    localStorage.setItem('lang', asked);
+    localStorage.setItem('lang', wanted);
   } catch {
     // See read().
   }
-  return asked;
+  return wanted;
 }
 
-export const lang: Lang = fromAddress() ?? (read('lang') === 'en' ? 'en' : 'ar');
+const asked = fromAddress();
+export const lang: Lang = asked ?? (read('lang') === 'en' ? 'en' : 'ar');
 
 /** The same words in both languages, side by side, so neither can be forgotten. */
 export const t = <const A, const E>(arabic: A, english: E): A | E => (lang === 'ar' ? arabic : english);
@@ -65,7 +66,7 @@ export function followAccount(me: { id: string; language?: Lang }, save: (langua
       () => chosen && localStorage.removeItem('lang-chosen'),
       () => {}, // Tried again when the site opens next.
     );
-  } else setLang(me.language);
+  } else if (!asked) setLang(me.language); // A page opened from the app stays in the app's language until it loads again.
 }
 
 if (typeof document !== 'undefined') Object.assign(document.documentElement, { lang: t('ar-EG', 'en'), dir: t('rtl', 'ltr') });

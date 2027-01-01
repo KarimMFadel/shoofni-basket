@@ -142,6 +142,16 @@ const page = <M,>(from: () => Promise<M>, name: keyof M) => ({
 
 export const router = createBrowserRouter([
   {
+    // These ask the server nothing, so they open also while it is unwell.
+    Component: Root,
+    HydrateFallback: () => <div className="loading" />,
+    ErrorBoundary: Problem,
+    children: [
+      { path: 'privacy', lazy: page(legal, 'Privacy') },
+      { path: 'terms', lazy: page(legal, 'Terms') },
+    ],
+  },
+  {
     id: 'root',
     loader: load(session, true),
     Component: Root,
@@ -154,9 +164,7 @@ export const router = createBrowserRouter([
       { path: 'login', lazy: page(account, 'Login') },
       { path: 'signup', lazy: page(signUp, 'SignUp') },
       { path: 'approve', lazy: page(() => import('./pages/approve'), 'Approve') },
-      // Open to everybody, signed in or not. The stores hold links to these addresses, so they stay as they are.
-      { path: 'privacy', lazy: page(legal, 'Privacy') },
-      { path: 'terms', lazy: page(legal, 'Terms') },
+      // The stores hold links to this address and the two above, so they stay as they are.
       { path: 'delete-account', lazy: page(legal, 'DeleteAccount') },
       {
         Component: SignedIn,

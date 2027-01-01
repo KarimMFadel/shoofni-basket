@@ -17,6 +17,10 @@ export const operator = {
   messages: '',
   /** How long a backup keeps what was erased. */
   backups: '',
+  /** How long reports, the history and what a coach wrote are kept. The code has no limit today. */
+  records: '',
+  /** That these companies protect the data as well as the policy promises. Apple asks for it. */
+  protection: '',
   /** The day the texts start to count, such as 2027-03-01. */
   inForce: '',
 };
@@ -30,6 +34,14 @@ export const gaps: Record<keyof typeof operator, string> = {
   hosting: t('شركة الاستضافة والبلد', 'hosting company and country'),
   messages: t('شركة الرسايل', 'messaging company'),
   backups: t('مدة النسخ الاحتياطية', 'how long backups are kept'),
+  records: t(
+    'البلاغات وسجل التغييرات وكلام المدربين بيفضلوا قد إيه. دلوقتي مالهمش مدة',
+    'how long reports, the history and what coaches wrote are kept. There is no limit today',
+  ),
+  protection: t(
+    'تأكيد إن الشركات دي بتحمي البيانات بنفس المستوى المكتوب هنا',
+    'confirmation that these companies protect the data as well as this policy says',
+  ),
   inForce: t('تاريخ السريان', 'start date'),
 };
 

@@ -1,4 +1,5 @@
 /** Every word the server sends as a name, in Egyptian Arabic and English. The app has the same in labels.dart. */
+import { digits } from './format';
 import { t } from './lang';
 import { PasskeyProblem } from './passkey';
 import {
@@ -133,6 +134,8 @@ export const reportAbout: Record<ReportAbout, string> = {
   player_card: t('كارت لاعب', 'A player card'),
   general: t('بلاغ عام', 'General report'),
 };
+export const consentLasts = (n: number) =>
+  t(`الموافقة سارية ${digits(n)} يوم، وتقدر تسحبها في أي وقت.`, `Your consent lasts ${n} days, and you can withdraw it at any time.`);
 /** Said before an account is erased by the person themselves. */
 export const reportStays = t(' لو بعت بلاغ، بيفضل عند المراجعين لحد ما يتقفل.', ' If you sent a report, it stays with the reviewers until it is closed.');
 export const reportReasons: Record<ReportReason, string> = {

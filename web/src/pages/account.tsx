@@ -6,11 +6,12 @@ import { lang, setLang, t } from '../lang';
 import { mode, setMode } from '../mode';
 import { eraseDraft, keepDraft, readDraft } from '../drafts';
 import { leave } from '../leave';
-import { say, sure } from '../ui/ask';
+import { say } from '../ui/ask';
 import { Icon, type IconName } from '../ui/icon';
+import { Erase } from '../ui/erase';
 import { Brand, Open, Page, useSession } from '../ui/page';
 import { Act, Box, Empty, Facts, Field, Form, Go, Line, Note, Phone, Pick, Submit, Tag } from '../ui/parts';
-import { errorText, mandateKinds, modes, notices, reportStays } from '../words';
+import { errorText, mandateKinds, modes, notices } from '../words';
 import { siteName } from '../name';
 import { CodeField, RequestClosed } from './signup';
 
@@ -144,59 +145,6 @@ export function Login() {
         </div>
       </div>
     </Open>
-  );
-}
-
-/** Erases the account of whoever is signed in, after saying what goes with it. */
-export function Erase({ look = 'text bad', to }: { look?: string; to?: string }) {
-  const me = useSession().me!,
-    works = me.is_reviewer || !!me.mandates?.length,
-    coach = me.mandates?.some((m) => m.kind === 'coach'),
-    asked = me.player_account === 'waiting' || me.player_account === 'held';
-  async function erase() {
-    const yes = await sure(
-      t('تمسح حسابك؟', 'Delete your account?'),
-      asked
-        ? t(
-            'الطلب هيتلغي، واللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. مفيش رجوع بعد كده.' + reportStays,
-            "Your request is cancelled, your guardian's link stops working and your details are erased. This can't be undone." + reportStays,
-          )
-        : me.player_account
-          ? t(
-              'هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وولي أمرك هيعرف. مفيش رجوع بعد كده.' + reportStays,
-              "We'll delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone." + reportStays,
-            )
-          : !works
-            ? t(
-                'هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم وحساباتهم، ودعواتهم هتتلغي. مفيش رجوع بعد كده.' + reportStays,
-                "We'll delete your account, the players' cards, videos and accounts, and cancel their invitations. This can't be undone." + reportStays,
-              )
-            : coach
-              ? t(
-                  'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
-                  "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards or accounts of yours are deleted too. This can't be undone." +
-                    reportStays,
-                )
-              : me.mandates?.some((m) => m.kind === 'officer')
-                ? t(
-                    'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' +
-                      reportStays,
-                    "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards or accounts of yours are deleted too. This can't be undone." +
-                      reportStays,
-                  )
-                : t(
-                    'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.' + reportStays,
-                    "We'll delete your account, and you can't do your work here any more. Any player cards or accounts of yours are deleted too. This can't be undone." +
-                      reportStays,
-                  ),
-      t('امسح كل حاجة', 'Delete everything'),
-    );
-    if (yes) await leave(api.deleteMe, true, to);
-  }
-  return (
-    <Act look={look} does={erase}>
-      {t('امسح حسابي', 'Delete my account')}
-    </Act>
   );
 }
 

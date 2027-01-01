@@ -9,7 +9,7 @@ import { say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
 import { useSession } from '../ui/page';
 import { Act, Box, Check, Field, Form, Go, Note, Pick, showFirstProblem, Submit } from '../ui/parts';
-import { errorText, relations } from '../words';
+import { consentLasts, errorText, relations } from '../words';
 import { playersPhone } from '../waiting';
 import { CodeField, Narrow } from './signup';
 
@@ -56,7 +56,7 @@ function Question({ token }: { token: string }) {
 
   if (done === 'no')
     return (
-      <Narrow title={t('رفضت الطلب', 'You declined')}>
+      <Narrow erase={false} title={t('رفضت الطلب', 'You declined')}>
         <div className="box">
           <h1>{t('تمام، رفضت الطلب', 'Done, you declined')}</h1>
           <p>
@@ -70,7 +70,7 @@ function Question({ token }: { token: string }) {
     );
   if (done === 'over')
     return (
-      <Narrow title={t('اللينك خلص', 'This link is over')}>
+      <Narrow erase={false} title={t('اللينك خلص', 'This link is over')}>
         <div className="box">
           <h1>{t('اللينك ده خلص', 'This link is over')}</h1>
           <p>
@@ -93,7 +93,7 @@ function Question({ token }: { token: string }) {
     );
   if (done === 'yes')
     return (
-      <Narrow title={t('وصلتنا موافقتك', 'We have your answer')}>
+      <Narrow erase={false} title={t('وصلتنا موافقتك', 'We have your answer')}>
         <div className="box">
           <h1>{t('شكرًا، وصلتنا موافقتك', 'Thank you, we have your answer')}</h1>
           <p>
@@ -107,7 +107,7 @@ function Question({ token }: { token: string }) {
     );
   if (!whole)
     return (
-      <Narrow title={t('اللينك ناقص', 'The link is incomplete')}>
+      <Narrow erase={false} title={t('اللينك ناقص', 'The link is incomplete')}>
         <div className="box">
           <h1>{t('اللينك ناقص', 'The link is incomplete')}</h1>
           <p>{t('افتحه تاني من الرسالة نفسها، أو خلي اللاعب يبعته لك من جديد.', 'Open it again from the message itself, or ask the player to send it again.')}</p>
@@ -116,7 +116,7 @@ function Question({ token }: { token: string }) {
     );
   if (problem && !q)
     return (
-      <Narrow title={t('حصلت مشكلة', 'Something went wrong')}>
+      <Narrow erase={false} title={t('حصلت مشكلة', 'Something went wrong')}>
         <div className="box">
           <h1>{errorText(problem)}</h1>
           <Act does={ask}>{t('جرّب تاني', 'Try again')}</Act>
@@ -125,7 +125,7 @@ function Question({ token }: { token: string }) {
     );
   if (!q)
     return (
-      <Narrow title={t('طلب موافقة', 'A request for your approval')}>
+      <Narrow erase={false} title={t('طلب موافقة', 'A request for your approval')}>
         <p className="quiet center" role="status">
           {t('بنفتح الطلب', 'Opening the request')}
         </p>
@@ -252,7 +252,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
   }
 
   return (
-    <Narrow title={t('طلب موافقة', 'A request for your approval')}>
+    <Narrow erase={false} title={t('طلب موافقة', 'A request for your approval')}>
       <div>
         <h1>{t(`محتاجين موافقتك على حساب ${q.first_name}`, `We need your approval for ${q.first_name}'s account`)}</h1>
         <p className="quiet">
@@ -301,6 +301,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
           </Box>
           <Box title={t('الموافقة', 'What you agree to')}>
             <p className="lines">{t(q.text.body, q.text.body_en)}</p>
+            <p>{consentLasts(q.text.valid_days)}</p>
             <p className="quiet">
               {t('التفاصيل في ', 'The details are in the ')}
               <Link to="/privacy">{t('سياسة الخصوصية', 'privacy policy')}</Link>

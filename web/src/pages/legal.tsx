@@ -1,13 +1,15 @@
-import { type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { digits, wireDay } from '../format';
 import { t } from '../lang';
 import { siteName } from '../name';
 import { gaps, keeps, operator } from '../operator';
+import { api } from '../api';
+import { leave } from '../leave';
+import { Erase, erased } from '../ui/erase';
 import { Icon } from '../ui/icon';
 import { Brand, Open, useSession } from '../ui/page';
-import { Box, Go, Note } from '../ui/parts';
-import { Erase } from './account';
+import { Act, Box, Note } from '../ui/parts';
 
 /**
  * The privacy policy, the terms and the page for deleting an account. Every sentence says what
@@ -89,7 +91,7 @@ function Legal({ title, lead, contents, children }: { title: string; lead: React
               <ul>
                 {contents.map(([id, name]) => (
                   <li key={id}>
-                    <Link to={`#${id}`} replace>
+                    <Link to={`#${id}`} replace onClick={() => document.getElementById(id)?.focus({ preventScroll: true })}>
                       {name}
                     </Link>
                   </li>
@@ -98,7 +100,7 @@ function Legal({ title, lead, contents, children }: { title: string; lead: React
             </nav>
           )}
           {contents?.map(([id, name, body]) => (
-            <section key={id} id={id} className="stack tight">
+            <section key={id} id={id} tabIndex={-1} className="stack tight">
               <h2>{name}</h2>
               {body}
             </section>
@@ -134,7 +136,7 @@ const privacy: Part[] = [
           "A player who signs up: their mobile number, first name and date of birth, and their guardian's number. Before they enter the code we sent, we keep only their number, for about a day.",
         ),
         t(
-          'ولي الأمر: اسمه، ورقم موبايله، وصلته باللاعب، وموافقاته: على أنهي نص، وبأنهي لغة، وإمتى، ولحد إمتى. وإن حد مننا كلّمه، لو حصل.',
+          'ولي الأمر: اسمه، ورقم موبايله، وصلته باللاعب، وموافقاته: على أنهي نص، وبأنهي لغة، وإمتى، ولحد إمتى. وبنسجّل لو كنا كلّمناه.',
           'The guardian: their name, mobile number and relation to the player, and their consents: to which text, in which language, when, and until when. Also that one of us called them, if we did.',
         ),
         t(
@@ -142,11 +144,11 @@ const privacy: Part[] = [
           "The player's card: first name, date of birth, boy or girl, position, height, main hand, where they played, registration, governorate, how far they can travel, suitable days, strengths and what they work on, and statistics.",
         ),
         t(
-          'الفيديو: بنعمل منه نسخ أصغر من غير مكان التصوير وبيانات الموبايل، وبعدها بنمسح الملف الأصلي.',
-          'Video: we make smaller copies without the place of filming or data about the phone, and then erase the original file.',
+          'الفيديو: بنعمل منه نسخ أصغر من غير مكان التصوير وبيانات الموبايل، وبعدها بنمسح الملف الأصلي. وبنحفظ معاه الصوت، ورقم القميص ولونه، واتصوّر إمتى، وماتش ولا تمرين، واللحظات اللي علّمت عليها.',
+          'Video: we make smaller copies without the place of filming or data about the phone, and then erase the original file. With it we keep the sound, the shirt number and colour, when it was filmed, game or practice, and the moments you marked.',
         ),
         t(
-          'المدرب وإداري النادي: الاسم، ورقم الموبايل، والنادي والصفة ومدتها، وإن حد مننا راجع هويته. وكمان الاحتياجات والردود والملاحظات والدعوات اللي بيكتبوها.',
+          'المدرب وإداري النادي: الاسم، ورقم الموبايل، والنادي والصفة ومدتها، وإننا راجعنا هويته. وكمان الاحتياجات والردود والملاحظات والدعوات اللي بيكتبوها.',
           'Coaches and club officers: name, mobile number, club, role and how long it lasts, and that one of us checked their identity. Also the needs, answers, notes and invitations they write.',
         ),
         t(
@@ -155,8 +157,8 @@ const privacy: Part[] = [
         ),
         t('البلاغات والحظر: كتبت إيه، وعن مين، واتعمل فيها إيه.', 'Reports and blocks: what you wrote, about whom, and what was done.'),
         t(
-          'لحماية الحسابات: عنوان الإنترنت اللي اتطلب منه الكود، وسجل بمين غيّر إيه وإمتى من غير المحتوى نفسه، ومين اتفتح له أنهي فيديو.',
-          'To protect accounts: the internet address a code was asked from, a history of who changed what and when without the content itself, and who was given access to which video.',
+          'لحماية الحسابات: عنوان الإنترنت (IP) اللي اتطلب منه الكود، وسجل بمين غيّر إيه وإمتى من غير المحتوى نفسه، ومين اتفتح له أنهي فيديو.',
+          'To protect accounts: the internet (IP) address a code was asked from, a history of who changed what and when without the content itself, and who was given access to which video.',
         ),
       ]}
     />,
@@ -187,8 +189,8 @@ const privacy: Part[] = [
       </p>
       <p>
         {t(
-          'الأساس هو موافقة ولي الأمر. فيه موافقة على فتح حساب اللاعب اللي سجّل بنفسه، وموافقة تانية منفصلة على إن المدربين يشوفوا الكارت، وموافقة اختيارية إن المدرب يسأل عنه في ناديه السابق. كل موافقة ليها مدة مكتوبة قدامك وانت بتوافق.',
-          "The basis is the guardian's consent. There is one to open the account of a player who signed up alone, a separate one for coaches to see the card, and an optional one for a coach to ask about the player at their previous club. Each lasts for the time shown when you agree.",
+          'الأساس هو موافقة ولي الأمر. فيه موافقة على فتح حساب اللاعب اللي سجّل بنفسه، وموافقة تانية منفصلة على إن المدربين يشوفوا الكارت، وموافقة اختيارية إن المدرب يسأل عنه في ناديه السابق. كل موافقة ليها مدة مكتوبة قدامك وانت بتوافق. قبل رد ولي الأمر بنحفظ بيانات الطلب بس، عشان نقدر نسأله.',
+          "The basis is the guardian's consent. There is one to open the account of a player who signed up alone, a separate one for coaches to see the card, and an optional one for a coach to ask about the player at their previous club. Each lasts for the time shown when you agree. Before the guardian answers, we keep only the details of the request, so that we can ask them.",
         )}
       </p>
     </>,
@@ -207,15 +209,15 @@ const privacy: Part[] = [
           'A coach: the card and videos, the age but not the date of birth, and no phone number. Only if we checked their identity and club role, their need fits the player, and the guardian agreed.',
         ),
         t(
-          'إداري النادي: اسم اللاعب الأول وسنه ومركزه وطوله وقيده ومحافظته، لو فيه دعوة لناديه. ورقم ولي الأمر بس لو ولي الأمر وافق يشاركه، وبيختفي بعد ميعاد التمرينة بيوم.',
-          "A club officer: the player's first name, age, position, height, registration and governorate, if their club has an invitation. The guardian's number only if the guardian agrees to share it, and it goes a day after the tryout.",
+          'إداري النادي: اسم اللاعب الأول وولد ولا بنت وسنه ومركزه وطوله وقيده ومحافظته، لو فيه دعوة لناديه. ورقم ولي الأمر بس لو ولي الأمر وافق يشاركه، وبيختفي بعد ميعاد التمرينة بيوم.',
+          "A club officer: the player's first name, boy or girl, age, position, height, registration and governorate, if their club has an invitation. The guardian's number only if the guardian agrees to share it, and it goes a day after the tryout.",
         ),
         t(
           'المراجع عندنا: كل اللي فوق، وأرقام الموبايلات، وتاريخ الميلاد، والبلاغات. ولازم يدخل بخطوة تأمين تانية غير الكود.',
           'Our reviewers: all of the above, mobile numbers, dates of birth and reports. They need a second security step besides the code.',
         ),
         t(
-          'اللاعب وولي أمره، لو فيه دعوة: اسم المدرب والنادي، واسم الإداري اللي أكد وصفته. ومش بيشوفوا أرقامهم، ورقم النادي الرسمي بيظهر لولي الأمر بس.',
+          'اللاعب وولي أمره، لو فيه دعوة: اسم المدرب والنادي، واسم الإداري اللي أكد الدعوة ووظيفته في النادي. ومش بيشوفوا رقم المدرب ولا الإداري، ورقم النادي الرسمي بيظهر لولي الأمر بس.',
           "The player and guardian, if there is an invitation: the coach's name, the club, and the name and role of the officer who confirmed. Not their numbers. Only the guardian sees the club's official number.",
         ),
         t('اللي بلّغت عنه مش بنقول له مين بلّغ.', "We don't tell the person you report who reported them."),
@@ -243,6 +245,9 @@ const privacy: Part[] = [
         ]}
       />
       <p>
+        <Known of="protection" />
+      </p>
+      <p>
         {t(
           'لو اللاعب بعت اللينك لولي أمره من واتساب أو أي تطبيق تاني، التطبيق ده بيتعامل مع الرسالة بسياسته هو.',
           'If the player sends their guardian the link through WhatsApp or another app, that app handles the message under its own policy.',
@@ -257,8 +262,8 @@ const privacy: Part[] = [
     <List
       of={[
         t(
-          'الحساب والكارت والفيديوهات: لحد ما تمسحهم أو ولي الأمر يسحب موافقته.',
-          'The account, card and videos: until you delete them or the guardian withdraws consent.',
+          'الحساب والكارت والفيديوهات: لحد ما تمسحهم. لو ولي الأمر سحب موافقته على حساب اللاعب، كله بيتمسح. ولو سحب موافقته على ظهور الكارت بس، الفيديوهات بتتمسح والكارت بيختفي من عند المدربين، بس بيفضل محفوظ لحد ما تمسحه.',
+          "The account, card and videos: until you delete them. If the guardian withdraws consent to the player's account, all of it is erased. If they withdraw only the consent to show the card, the videos are erased and coaches stop seeing the card, but it stays stored until you delete it.",
         ),
         t(
           `طلب اللاعب اللي ولي أمره ما ردش عليه: ${days(keeps.guardianWait)} وبيتمسح. ولو رفض، بيتمسح على طول. ولو الموافقة مستنية مكالمة مننا: ${days(keeps.held)} بالكتير.`,
@@ -273,8 +278,8 @@ const privacy: Part[] = [
           'When the consent to show the card runs out, coaches stop seeing it, but the card and videos stay stored until you delete them.',
         ),
         t(
-          `علامة مشفّرة بدل رقم الموبايل، عشان نمنع الإزعاج: لحد ${days(keeps.declined)}. الرقم نفسه مش مكتوب فيها.`,
-          `A coded mark in place of a mobile number, to prevent unwanted messages: up to ${days(keeps.declined)}. The number itself is not in it.`,
+          `كود سري بنعمله من رقم الموبايل، عشان ما نزعجش حد رفض، ونمنع سوء الاستخدام زي إن حساب وقفناه يتفتح من تاني: لحد ${days(keeps.declined)}. الرقم نفسه مش مكتوب فيه.`,
+          `A secret code made from the mobile number, so that we don't bother someone who said no and to prevent misuse, such as a stopped account being opened again: up to ${days(keeps.declined)}. The number itself is not in it.`,
         ),
         t(`مين اتفتح له أنهي فيديو: ${days(keeps.links)}.`, `Who was given access to which video: ${days(keeps.links)}.`),
         t('أكواد الدخول وعنوان الإنترنت اللي طلبها: حوالي يوم.', 'Login codes and the internet address that asked for them: about a day.'),
@@ -282,6 +287,7 @@ const privacy: Part[] = [
           {t('النسخ الاحتياطية: ', 'Backups: ')}
           <Known of="backups" />
         </>,
+        <Known key="records" of="records" />,
         <>
           {t('اللي بيفضل بعد مسح الحساب مكتوب في ', 'What stays after an account is deleted is listed under ')}
           <Link to="/delete-account">{t('صفحة مسح الحساب', 'deleting an account')}</Link>.
@@ -296,11 +302,14 @@ const privacy: Part[] = [
       <p>{t('اللاعب وولي أمره، وأي حد عندنا بياناته، يقدر:', 'The player, their guardian and anyone whose data we hold can:')}</p>
       <List
         of={[
-          t('يعرف إيه المحفوظ عنه ومين شافه، وياخد نسخة.', 'know what is kept about them and who saw it, and get a copy;'),
+          t(
+            'يعرف إيه المحفوظ عنه ومين اتفتح له فيديوهاته في آخر سنة، وياخد نسخة.',
+            'know what is kept about them and who was given access to their videos in the last year, and get a copy;',
+          ),
           t('يصلّح أي معلومة غلط.', 'correct anything wrong;'),
           t(
-            'يسحب الموافقة في أي وقت. ولي الأمر بيعمل ده من صفحة اللاعب في حسابه.',
-            "withdraw consent at any time. The guardian does this on the player's page in their account;",
+            'يسحب الموافقة في أي وقت. ولي الأمر بيعمل ده من صفحة كارت اللاعب أو صفحة حسابه.',
+            "withdraw consent at any time. The guardian does this on the page of the player's card or account;",
           ),
           <>
             {t('يمسح بياناته، من ', 'erase their data, from ')}
@@ -312,8 +321,8 @@ const privacy: Part[] = [
       />
       <p>
         {t(
-          'اللي مش موجود له زرار في الموقع، اطلبه من وسيلة التواصل اللي فوق. هنرد خلال ٦ أيام عمل. وتقدر تشتكي لمركز حماية البيانات الشخصية.',
-          'For anything without a button on the site, ask through the contact above. We answer within 6 working days. You can also complain to the Personal Data Protection Centre.',
+          'اللي مش موجود له زرار في الموقع، اطلبه مننا بوسيلة التواصل المكتوبة في أول الصفحة. القانون بيدّينا ٦ أيام عمل للرد. وتقدر تشتكي لمركز حماية البيانات الشخصية.',
+          'For anything without a button on the site, ask through the contact at the top of this page. The law gives us 6 working days to answer. You can also complain to the Personal Data Protection Centre.',
         )}
       </p>
     </>,
@@ -393,8 +402,8 @@ const terms: Part[] = [
       </p>
       <p>
         {t(
-          'وجود كارت مش معناه إن مدرب هيشوفه أو إن فيه دعوة أو مكان في فريق. ومعلومات الكارت من كلام اللاعب وأهله، وإحنا ما راجعناش الأرقام.',
-          "Having a card doesn't mean a coach will see it, or that there will be an invitation or a place in a team. What the card says comes from the player and family, and we haven't checked the numbers.",
+          'وجود كارت مش معناه إن مدرب هيشوفه أو إن فيه دعوة أو مكان في فريق. ومعلومات الكارت من كلام اللاعب وأهله، وإحنا ما اتأكدناش من الطول ولا الإحصائيات.',
+          "Having a card doesn't mean a coach will see it, or that there will be an invitation or a place in a team. What the card says comes from the player and family, and we have not verified the height or statistics.",
         )}
       </p>
       <p>{t('الموقع مجاني في فترة التجربة.', 'The site is free during the trial.')}</p>
@@ -406,8 +415,8 @@ const terms: Part[] = [
     <List
       of={[
         t(
-          'اللاعب من ١٣ لـ١٧ سنة يقدر يفتح حساب بنفسه، ومش بيشتغل غير لما ولي أمره يوافق. الأصغر من كده ولي أمره هو اللي بيعمل الكارت.',
-          'A player aged 13 to 17 can open an account, which works only once their guardian agrees. For a younger player, the guardian makes the card.',
+          'اللاعب من ١٣ لـ١٧ سنة يقدر يفتح حساب بنفسه، ومش بيشتغل غير لما ولي أمره يوافق. الأصغر من كده ولي أمره هو اللي بيعمل الكارت، بعد ما نضيف حسابه.',
+          'A player aged 13 to 17 can open an account, which works only once their guardian agrees. For a younger player, the guardian makes the card, after we add their account.',
         ),
         t('اللي بيوافق لازم يكون ولي أمر اللاعب فعلًا.', "Whoever agrees must really be the player's guardian."),
         t(
@@ -434,8 +443,8 @@ const terms: Part[] = [
         ),
         t('ممنوع أي محتوى جنسي أو عنيف أو مهين، أو حاجة مش من حقك تنشرها.', 'No sexual, violent or degrading content, and nothing you have no right to share.'),
         t(
-          'الفيديو بيفضل بتاعكم. بتسمحوا لنا بس نحفظه ونجهّزه ونعرضه للمدربين المسموح لهم، لحد ما تمسحوه أو تسحبوا الموافقة. مش هنستخدمه في إعلان.',
-          'The video stays yours. You only let us store it, prepare it and show it to the coaches allowed to see it, until you delete it or withdraw consent. We will not use it in advertising.',
+          'الفيديو بيفضل بتاعك. بتسمح لنا بس نحفظه ونجهّزه ونعرضه للمدربين المسموح لهم، لحد ما تمسحه أو ولي الأمر يسحب الموافقة. مش هنستخدمه في إعلان.',
+          'The video stays yours. You only let us store it, prepare it and show it to the coaches allowed to see it, until you delete it or the guardian withdraws consent. We will not use it in advertising.',
         ),
         t(
           'حد مننا بيراجع كل كارت وفيديو قبل ما يظهر لأي مدرب، وممكن نرفضه أو نوقفه.',
@@ -550,28 +559,96 @@ export const Terms = () => (
   />
 );
 
+/** Nobody but this tab, where an account was erased, says that one was. */
+function wasErased() {
+  try {
+    return sessionStorage.getItem(erased) === '1';
+  } catch {
+    return false;
+  }
+}
+
+const Stays = () => (
+  <section className="stack tight" id="stays">
+    <h2>{t('إيه اللي بيفضل', 'What stays')}</h2>
+    <List
+      of={[
+        t(
+          'البلاغ اللي بعته: كلامك بيفضل لحد ما المراجع يقفل البلاغ، وبعدها بيتمسح. نوع البلاغ ونتيجته بيفضلوا من غير اسمك.',
+          'A report you sent: your words stay until a reviewer closes it, and are then erased. Its kind and outcome stay without your name.',
+        ),
+        t(
+          'لو حد بلّغ عنك، أو عن دعوة إنت المدرب أو الإداري فيها: اسمك وتفاصيل الدعوة بيفضلوا في البلاغ، عشان حماية الأطفال.',
+          "If someone reported you, or an invitation in which you were the coach or officer: your name and the invitation's details stay in that report, to protect children.",
+        ),
+        t(
+          'الاحتياجات والملاحظات والدعوات اللي كتبها المدرب، وصفة المدرب أو الإداري في النادي ومدتها، من غير اسم صاحب الحساب ورقمه. ولو فيه اسم مكتوب جوه الكلام نفسه، بيفضل.',
+          "The needs, notes and invitations a coach wrote, and a coach's or officer's club role and its dates, without the account's name and number. A name written inside the text itself stays.",
+        ),
+        t(
+          'سجل بالتغييرات وتاريخها، من غير المحتوى. فيه رقم داخلي بدل اسمك وموبايلك.',
+          'A history of changes and their dates, without the content. It has an internal number in place of your name and mobile number.',
+        ),
+        t(
+          `سجل بمين قدر يفتح كل فيديو، بأرقام داخلية: ${days(keeps.links)}.`,
+          `A record of who could open which video, by internal numbers: ${days(keeps.links)}.`,
+        ),
+        t(
+          `كود سري معمول من رقم الموبايل، في حالات زي رفض ولي الأمر أو حساب كنا وقفناه: لحد ${days(keeps.declined)}.`,
+          `A secret code made from the mobile number, in cases such as a guardian's no or an account we had stopped: up to ${days(keeps.declined)}.`,
+        ),
+        <>
+          {t('النسخ الاحتياطية: ', 'Backups: ')}
+          <Known of="backups" />
+        </>,
+        <Known key="records" of="records" />,
+      ]}
+    />
+  </section>
+);
+
 /** The stores ask for an address where anyone can delete an account without the app. */
 export function DeleteAccount() {
   const { me } = useSession(),
-    done = useSearchParams()[0].has('done') && !me;
+    done = useSearchParams()[0].has('done') && !me && wasErased();
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), [done]);
+  if (done)
+    return (
+      <Open title={`${t('حسابك اتمسح', 'Your account is deleted')} • ${siteName}`} look="narrow" start={<Brand />}>
+        <div className="in">
+          <div className="legal stack">
+            <h1 ref={title} tabIndex={-1}>
+              {t('حسابك اتمسح', 'Your account is deleted')}
+            </h1>
+            <p>
+              {t(
+                'خرّجناك من كل الأجهزة. ملفات الفيديو بتتمسح في الخلفية، وده بياخد دقايق في العادي.',
+                'You are signed out everywhere. Video files are erased in the background, which usually takes minutes.',
+              )}
+            </p>
+            <Stays />
+          </div>
+        </div>
+      </Open>
+    );
   return (
     <Legal
       title={t('مسح الحساب', 'Delete an account')}
-      lead={t(
-        `من هنا تمسح حسابك في ${siteName} وكل اللي عليه، من غير ما تحتاج التطبيق.`,
-        `Delete your ${siteName} account and everything on it here. You don't need the app.`,
-      )}
+      lead={
+        <>
+          {t(
+            `من هنا تمسح حسابك في ${siteName}، من غير ما تحتاج التطبيق. المسح مفيش رجوع فيه، وفيه `,
+            `Delete your ${siteName} account here, without the app. It can't be undone, and `,
+          )}
+          <Link to="#stays" replace>
+            {t('حاجات قليلة بتفضل', 'a few things stay')}
+          </Link>
+          .
+        </>
+      }
     >
-      {done ? (
-        <Box title={t('حسابك اتمسح', 'Your account is deleted')}>
-          <p>
-            {t(
-              'خرّجناك من كل الأجهزة. ملفات الفيديو بتتمسح في الخلفية، وده بياخد دقايق في العادي.',
-              'You are signed out everywhere. Video files are erased in the background, which usually takes minutes.',
-            )}
-          </p>
-        </Box>
-      ) : me ? (
+      {me ? (
         <Box title={t('امسح حسابك', 'Delete your account')}>
           <p>
             {t('إنت داخل باسم ', 'You are signed in as ')}
@@ -579,6 +656,9 @@ export function DeleteAccount() {
             {t('. هنسألك مرة أخيرة قبل المسح.', ". We'll ask once more before deleting.")}
           </p>
           <Erase look="bad" to="/delete-account?done=1" />
+          <Act look="text" does={() => leave(() => api.logout(false), false, '/login?next=/delete-account')}>
+            {t('مش إنت؟ اخرج وادخل برقمك', 'Not you? Sign out and use your own number')}
+          </Act>
         </Box>
       ) : (
         <Box title={t('امسح حسابك', 'Delete your account')}>
@@ -588,23 +668,29 @@ export function DeleteAccount() {
               'Sign in with your mobile number first, so we know that the account is yours. Then you come back here and press "Delete my account".',
             )}
           </p>
-          <Go to="/login?next=/delete-account" look="main">
+          {/* Replaces this page, or "back" would lead to the same one after signing in. */}
+          <Link to="/login?next=/delete-account" replace className="btn main">
             {t('ادخل عشان تمسح', 'Sign in to delete')}
             <Icon name="go" />
-          </Go>
+          </Link>
         </Box>
       )}
       <section className="stack tight">
         <h2>{t('من التطبيق', 'From the app')}</h2>
-        <p>{t('افتح «حسابي»، وانزل لآخر الصفحة، ودوس «امسح حسابي».', 'Open "Account", go to the end of the page and press "Delete my account".')}</p>
+        <p>
+          {t(
+            'افتح «حسابي»، وانزل لآخر الصفحة، ودوس «امسح حسابي». لو طلبك لسه مستني الموافقة، دوس «الغي الطلب».',
+            'Open "Account", go to the end of the page and press "Delete my account". If your request is still waiting for approval, press "Cancel the request".',
+          )}
+        </p>
       </section>
       <section className="stack tight">
         <h2>{t('إيه اللي بيتمسح', 'What is deleted')}</h2>
         <List
           of={[
             t(
-              'حساب اللاعب: اسمه ورقمه وكارته وفيديوهاته وموافقاته ودعواته. وولي أمره بيوصله إن الحساب اتمسح.',
-              "A player's account: name, number, card, videos, consents and invitations. The guardian is told that it was deleted.",
+              'حساب اللاعب: اسمه ورقمه وكارته وفيديوهاته وموافقاته ودعواته. ولو ولي أمره كان وافق، بيوصله إن الحساب اتمسح.',
+              "A player's account: name, number, card, videos, consents and invitations. If the guardian had approved it, they are told.",
             ),
             t(
               'حساب ولي الأمر: اسمه ورقمه، ومعاه كروت وحسابات كل اللاعيبة اللي تحته وفيديوهاتهم.',
@@ -616,49 +702,21 @@ export function DeleteAccount() {
             ),
           ]}
         />
-        <p>{t('المسح بيحصل على طول، ومفيش رجوع فيه.', "Deletion happens at once and can't be undone.")}</p>
+        <p>{t('المسح بيحصل على طول، وملفات الفيديو بتاخد دقايق في العادي.', 'Deletion happens at once. Video files usually take some minutes.')}</p>
       </section>
-      <section className="stack tight">
-        <h2>{t('إيه اللي بيفضل', 'What stays')}</h2>
-        <List
-          of={[
-            t(
-              'البلاغ اللي بعته: كلامك بيفضل لحد ما المراجع يقفل البلاغ، وبعدها بيتمسح. نوع البلاغ ونتيجته بيفضلوا من غير اسمك.',
-              'A report you sent: your words stay until a reviewer closes it, and are then erased. Its kind and outcome stay without your name.',
-            ),
-            t('لو حد بلّغ عنك، اسمك بيفضل في البلاغ، عشان حماية الأطفال.', 'If someone reported you, your name stays in that report, to protect children.'),
-            t(
-              'سجل برقم داخلي من غير اسم ولا موبايل: إيه اتغيّر وإمتى، من غير المحتوى.',
-              'A history under an internal number, without a name or mobile number: what changed and when, without the content.',
-            ),
-            t('الاحتياجات والملاحظات اللي كتبها المدرب، من غير اسمه.', "The needs and notes a coach wrote, without the coach's name."),
-            t(
-              `مين اتفتح له أنهي فيديو، بأرقام داخلية: ${days(keeps.links)}.`,
-              `Who was given access to which video, by internal numbers: ${days(keeps.links)}.`,
-            ),
-            t(
-              `علامة مشفّرة بدل رقم الموبايل، في حالات زي رفض ولي الأمر أو حساب كنا وقفناه: لحد ${days(keeps.declined)}.`,
-              `A coded mark in place of a mobile number, in cases such as a guardian's no or an account we had stopped: up to ${days(keeps.declined)}.`,
-            ),
-            <>
-              {t('النسخ الاحتياطية: ', 'Backups: ')}
-              <Known of="backups" />
-            </>,
-          ]}
-        />
-      </section>
+      <Stays />
       <section className="stack tight">
         <h2>{t('عايز تمسح حاجة واحدة بس؟', 'Want to delete only one thing?')}</h2>
         <List
           of={[
-            t('فيديو واحد: من صفحة اللاعب.', "One video: on the player's page."),
+            t('فيديو واحد: من كارت اللاعب.', "One video: on the player's page."),
             t(
               'كارت لاعب واحد: ولي الأمر يمسحه من صفحة اللاعب، وحسابه هو بيفضل. لو اللاعب مسجّل بنفسه، حساب اللاعب بيتمسح مع الكارت.',
               "One player's card: the guardian deletes it on the player's page and keeps their own account. If the player signed up themselves, their account goes with the card.",
             ),
             t(
-              'ظهور الكارت للمدربين: ولي الأمر يسحب الموافقة، فالكارت يختفي والفيديوهات تتمسح.',
-              'Showing the card to coaches: the guardian withdraws consent, so the card is hidden and the videos are erased.',
+              'ظهور الكارت للمدربين: ولي الأمر يسحب الموافقة، فالكارت يختفي من عندهم والفيديوهات تتمسح، بس الكارت نفسه بيفضل محفوظ.',
+              'Showing the card to coaches: the guardian withdraws consent, so the card is hidden and the videos are erased, but the card itself stays stored.',
             ),
           ]}
         />

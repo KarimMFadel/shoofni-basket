@@ -46,11 +46,11 @@ function useMain() {
 }
 
 /** On every page a visitor sees, so that nobody gives us anything before they can read these. */
-export const LegalLinks = () => (
+export const LegalLinks = ({ erase = true }: { erase?: boolean }) => (
   <nav className="legal-links" aria-label={t('الخصوصية والشروط', 'Privacy and terms')}>
     <Link to="/privacy">{t('سياسة الخصوصية', 'Privacy policy')}</Link>
     <Link to="/terms">{t('شروط الاستخدام', 'Terms of use')}</Link>
-    <Link to="/delete-account">{t('مسح الحساب', 'Delete an account')}</Link>
+    {erase && <Link to="/delete-account">{t('مسح الحساب', 'Delete an account')}</Link>}
   </nav>
 );
 
@@ -61,6 +61,8 @@ export function Open({
   start,
   end,
   foot,
+  /** False where deleting could be taken for an answer to the question on the page. */
+  erase,
   children,
 }: {
   title: string;
@@ -68,6 +70,7 @@ export function Open({
   start: ReactNode;
   end?: ReactNode;
   foot?: ReactNode;
+  erase?: boolean;
   children: ReactNode;
 }) {
   const main = useMain();
@@ -98,7 +101,7 @@ export function Open({
       {foot ?? (
         <footer>
           <div className="in">
-            <LegalLinks />
+            <LegalLinks erase={erase} />
           </div>
         </footer>
       )}

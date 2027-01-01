@@ -43,9 +43,9 @@ export function CodeField({ value, onChange, dev }: { value: string; onChange: (
 }
 
 /** A narrow page for one thing, for people who aren't signed in or can't do more yet. */
-export function Narrow({ title, end, children }: { title: string; end?: ReactNode; children: ReactNode }) {
+export function Narrow({ title, end, erase, children }: { title: string; end?: ReactNode; erase?: boolean; children: ReactNode }) {
   return (
-    <Open title={`${title} • ${siteName}`} look="narrow" start={<Brand />} end={end}>
+    <Open title={`${title} • ${siteName}`} look="narrow" start={<Brand />} end={end} erase={erase}>
       <div className="in">
         <div className="auth stack">{children}</div>
       </div>
