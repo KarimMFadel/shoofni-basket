@@ -264,8 +264,8 @@ const errors: Words = {
   nobody_to_report: t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
   own_side: t('ما ينفعش تبلّغ عن نفسك.', "You can't report yourself."),
   too_many_reports: t(
-    'عندك ١٠ بلاغات مفتوحة. استنى المراجع يرد عليهم. لو فيه خطر، كلّم ١٦٠٠٠.',
-    'You have 10 open reports. Wait for the reviewer to answer them. If there is danger, call 16000.',
+    'بعت بلاغات كتير. استنى المراجعين يردوا عليها، وجرّب تاني بعدين. لو فيه خطر، كلّم ١٦٠٠٠.',
+    'You have sent many reports. Wait for the reviewers to answer them, and try again later. If there is danger, call 16000.',
   ),
   note_needed: t('اكتب اللي حصل.', 'Write what happened.'),
   already_closed: t('البلاغ ده اتقفل قبل كده.', 'This report was already closed.'),

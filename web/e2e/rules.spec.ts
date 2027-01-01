@@ -213,6 +213,25 @@ test('a tab left open never saves the words of one person under another', async 
   await other.goto('/players/new');
   await expect(other.getByLabel('الاسم الأول')).toHaveValue('');
 
+  // Nor a report, which asks before it is left, but not when somebody else is here.
+  const write = async (page: Page) => {
+    await page.goto('/reports');
+    await page.getByRole('link', { name: 'بلّغ عن مشكلة' }).click();
+    await page.getByLabel('تصرف مش مناسب').check();
+    await page.getByLabel('إيه اللي حصل').fill('كلام اللي قبله');
+  };
+  await write(other);
+  other.on('dialog', (dialog) => void dialog.dismiss()); // The browser's own question, answered with "stay".
+  await guardian.evaluate(() => localStorage.setItem('here', 'somebody else'));
+  await expect(other).toHaveURL('/players');
+  // Going back twice and then leaving.
+  await write(other);
+  await other.evaluate(() => history.back());
+  await expect(other.getByRole('dialog')).toBeVisible();
+  await other.evaluate(() => history.back());
+  await answer(other, 'اخرج');
+  await expect(other.getByLabel('إيه اللي حصل')).toHaveCount(0);
+
   // Two people, or two phones, on one card.
   const [card] = (await (await guardian.request.get('/v1/players')).json()) as { id: string }[];
   await guardian.goto(`/players/${card!.id}/edit`);

@@ -56,6 +56,7 @@ addEventListener('storage', (event) => {
   if (event.key === 'here' && whose && event.newValue && event.newValue !== whose) {
     eraseDrafts();
     uploads.stop();
+    unsaved.here = false; // Or the browser asks, and whoever stays keeps the words of the person before.
     location.replace('/');
   }
 });

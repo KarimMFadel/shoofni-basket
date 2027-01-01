@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker, useLoaderData, useParams, useRevalidator } from 'react-router';
 import { api, type Block, type Invitation, type MyReport, type ReportAbout, type ReportInput, type ReportReason } from '../api';
 import { digits, dayAndTime } from '../format';
@@ -79,9 +79,17 @@ function useAskBeforeLeaving(typed: boolean) {
     };
   }, [typed]);
   const blocker = useBlocker(() => unsaved.here);
+  // Going back again while the question is open makes another blocker. The one question is for the latest.
+  const latest = useRef(blocker);
+  useEffect(() => void (latest.current = blocker), [blocker]);
+  const blocked = blocker.state === 'blocked';
   useEffect(() => {
-    if (blocker.state === 'blocked') void mayLeave().then((yes) => (yes ? blocker.proceed() : blocker.reset()));
-  }, [blocker]);
+    if (!blocked) return;
+    void mayLeave().then((yes) => {
+      const now = latest.current;
+      if (now.state === 'blocked') (yes ? now.proceed : now.reset)();
+    });
+  }, [blocked]);
 }
 
 interface FormProps {

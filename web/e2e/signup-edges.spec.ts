@@ -360,6 +360,8 @@ test('the reviewer refuses after the call, and nobody is blamed', async ({ brows
   await player.getByRole('link', { name: 'رجوع' }).click();
   await answer(player, 'رجوع');
   await player.evaluate(() => history.back());
+  await expect(player.getByRole('dialog')).toBeVisible();
+  await player.evaluate(() => history.back()); // Impatient.
   await answer(player, 'رجوع');
   await player.locator('.tongue').click();
   await answer(player, 'رجوع');
