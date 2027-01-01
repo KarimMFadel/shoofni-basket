@@ -363,7 +363,8 @@ export function Over() {
   const missing = q?.text?.needed && !text.trim();
   return (
     <>
-      <dialog ref={box} aria-labelledby="question" onCancel={() => q?.answer(null)} onClose={() => q?.answer(null)}>
+      {/* The browser may tell of the close after the next question has opened. */}
+      <dialog ref={box} aria-labelledby="question" onCancel={() => q?.answer(null)} onClose={() => !box.current?.open && q?.answer(null)}>
         {q && (
           <form
             className="stack"

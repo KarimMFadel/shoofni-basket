@@ -239,14 +239,14 @@ export function SignUp() {
 }
 
 const ReportLink = () => (
-  <div>
+  <>
     <Link to="/report" className="btn text">
       {t('حصلت مشكلة؟ بلّغ عنها', 'Is something wrong? Report it')}
     </Link>
     <Link to="/reports" className="btn text">
       {t('بلاغاتي', 'My reports')}
     </Link>
-  </div>
+  </>
 );
 
 /** Where a player's account stands until it opens. The page asks again by itself. */

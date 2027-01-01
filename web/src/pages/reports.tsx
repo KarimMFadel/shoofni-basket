@@ -274,7 +274,7 @@ export function MyReports() {
         </Empty>
       )}
       <Go to="/report">{t('بلّغ عن مشكلة', 'Report a problem')}</Go>
-      {!!reports.length && <h2>{t('بلاغاتي', 'My reports')}</h2>}
+      {!!reports.length && !player && <h2>{t('بلاغاتي', 'My reports')}</h2>}
       {reports.map((r) => (
         <Box
           key={r.id}
