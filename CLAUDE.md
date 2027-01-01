@@ -90,6 +90,7 @@
 - Creating something goes through `once()` in `src/api.ts`: a repeat after a lost answer
   sends the same Idempotency-Key.
 - Player sign-up: `signup.tsx` (the player), `approve.tsx` (the guardian's page from the link, most often inside
-  WhatsApp's browser) and `player-account.tsx`. The link's secret stays after `#` and goes only to the API. An approval on
-  the player's own phone signs the guardian out again. A player's account that isn't open sees only `/waiting`.
+  WhatsApp's browser) and `player-account.tsx`. The link's secret stays after `#` and goes only to the API. On the
+  player's own phone the server signs no guardian in (`signed_in: false`). What happened stays in the address as `?done=`.
+  The kept answer holds the version of the text that was ticked; a new text needs a new yes. A player's account that isn't open sees only `/waiting`.
 - Times are shown and typed in Cairo time, wherever the device is (`src/format.ts`).

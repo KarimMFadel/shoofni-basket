@@ -13,7 +13,7 @@ import { Brand, Open, useSession } from '../ui/page';
 import { Act, Box, Field, Form, Go, Note, Phone, showFirstProblem, Submit } from '../ui/parts';
 
 const minute = 60_000;
-export const wholePhone = t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678');
+export const wholePhone = t('اكتب رقم موبايل مصري كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write a full Egyptian mobile number, for example 01012345678');
 
 /** The code in the development version, and the field for it. */
 export function CodeField({ value, onChange, dev }: { value: string; onChange: (value: string) => void; dev?: string }) {
@@ -89,7 +89,9 @@ export function SignUp() {
   const phone = phoneToWire(f.phone),
     guardian = phoneToWire(f.guardian);
   const wrong = {
-    first_name: !f.first_name.trim() && t('اكتب اسمك الأول', 'Write your first name'),
+    first_name: !f.first_name.trim()
+      ? t('اكتب اسمك الأول', 'Write your first name')
+      : !/^[\p{L}\p{M}' ’-]+$/u.test(f.first_name.trim()) && t('الاسم حروف بس', 'A name has letters only'), // It goes into our message to the guardian.
     birth_date: !f.birth_date
       ? t('اختار تاريخ ميلادك', 'Choose your date of birth')
       : (age < 0 || age > 17) && t('التسجيل للاعيبة تحت ١٨ سنة', 'Sign-up is for players under 18'),
@@ -171,8 +173,8 @@ export function SignUp() {
                   <Note title={t(`لسه أقل من ${digits(least)} سنة؟`, `Younger than ${digits(least)}?`)}>
                     <p>
                       {t(
-                        'في السن ده ولي الأمر هو اللي بيفتح الحساب ويعمل كارتك. وريه الصفحة دي.',
-                        'At this age your guardian opens the account and makes your card. Show them this page.',
+                        'في السن ده ولي الأمر هو اللي بيفتح الحساب ويعمل كارتك من حسابه هو. ودلوقتي في فترة التجربة حسابات أولياء الأمور بالدعوة بس، فما تقدروش تبدأوا من هنا.',
+                        "At this age your guardian opens the account and makes your card from their own. During the pilot guardians join by invitation only, so you can't start here.",
                       )}
                     </p>
                   </Note>
@@ -270,6 +272,17 @@ export function Waiting() {
     );
     if (yes) await leave(api.deleteMe);
   };
+  const erase = async () => {
+    const yes = await sure(
+      t('تمسح حسابك؟', 'Delete your account?'),
+      t(
+        'هنمسح حسابك وكارتك وفيديوهاتك، وولي أمرك هيعرف. مفيش رجوع بعد كده.',
+        "We'll delete your account, your card and your videos, and tell your guardian. This can't be undone.",
+      ),
+      t('امسح كل حاجة', 'Delete everything'),
+    );
+    if (yes) await leave(api.deleteMe);
+  };
 
   if (!s)
     return (
@@ -277,7 +290,7 @@ export function Waiting() {
         <div className="box">
           <h1>{t('مدة الطلب خلصت', 'The request ran out of time')}</h1>
           <p>{t('ولي أمرك ما ردش في الوقت. اتكلم معاه، وابدأ من جديد.', "Your guardian didn't answer in time. Talk to them, and start again.")}</p>
-          <Act look="main wide" does={() => leave(api.deleteMe)}>
+          <Act look="main wide" does={() => leave(api.deleteMe, false, '/signup')}>
             {t('ابدأ من جديد', 'Start again')}
           </Act>
         </div>
@@ -312,6 +325,9 @@ export function Waiting() {
             )}
           </p>
         </div>
+        <Act look="text bad" does={erase}>
+          {t('امسح حسابي', 'Delete my account')}
+        </Act>
       </Narrow>
     );
   return <Asked of={s} out={out} cancel={cancel} />;
@@ -361,7 +377,10 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
                 `We messaged them, ${dayAndTime(s.message_sent_at)}, on the number ending in ${end}.`,
               )
             : s.message_on_its_way
-              ? t(`بنبعت له رسالة على الرقم اللي آخره ${end}. ممكن تتأخر، فابعت له اللينك بنفسك كمان.`, `We are messaging them on the number ending in ${end}. It may take a while, so send them the link too.`)
+              ? t(
+                  `بنبعت له رسالة على الرقم اللي آخره ${end}. ممكن تتأخر، فابعت له اللينك بنفسك كمان.`,
+                  `We are messaging them on the number ending in ${end}. It may take a while, so send them the link too.`,
+                )
               : t(`ابعت له اللينك بنفسك. رقمه عندنا آخره ${end}.`, `Send them the link yourself. The number you wrote ends in ${end}.`)}
         </p>
         <Act look="main wide" does={share}>
@@ -377,7 +396,11 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
         </p>
       </Box>
       <Box title={t('ما وصلوش حاجة؟', 'Nothing arrived?')}>
-        {s.next_message_at &&
+        {s.message_sent_at && !s.next_message_at && (
+          <p className="quiet">{t('بعتنا كل الرسايل اللي نقدر نبعتها. ابعت له اللينك بنفسك.', 'We sent all the messages we can. Send them the link yourself.')}</p>
+        )}
+        {s.message_sent_at &&
+          s.next_message_at &&
           (later ? (
             <p className="quiet">
               {t(`تقدر تطلب رسالة تانية من ${dayAndTime(s.next_message_at)}.`, `You can ask for another message from ${dayAndTime(s.next_message_at)}.`)}
@@ -403,7 +426,12 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
             does={async () => {
               setTried(true);
               if (!wire) return showFirstProblem();
-              await api.correctGuardianPhone(wire);
+              try {
+                await api.correctGuardianPhone(wire);
+              } catch (error) {
+                // An earlier try whose answer was lost, or another tab.
+                if (!(error instanceof ApiError && ['already_corrected', 'same_guardian_phone'].includes(error.code)) || (await api.mySignUp())?.can_correct) throw error;
+              }
               setOpen(false);
               await revalidate();
               say(t('الرقم اتصلّح، واللينك القديم وقف.', 'The number is corrected, and the old link stopped working.'));
@@ -449,17 +477,17 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
   );
 }
 
-/** What remains of a request that was refused, or that nobody answered. The server says neither which nor whose. */
+/** What remains of a request that was refused or ran out, or of an account that was closed. The server says neither which nor whose. */
 export function RequestClosed() {
   const { closed } = useSession(),
     [seen, setSeen] = useState(false);
   if (!closed || seen) return null;
   return (
-    <Note title={t('الطلب ده اتقفل.', 'That request is closed.')}>
+    <Note title={t('حسابك مش مفتوح هنا دلوقتي.', "Your account isn't open here now.")}>
       <p>
         {t(
-          'يا إما ولي الأمر ما وافقش، يا إما المدة خلصت. اتكلم معاه، وتقدر تبدأ من جديد.',
-          "Either your guardian didn't agree, or time ran out. Talk to them. You can start again.",
+          'ممكن يكون الطلب اترفض، أو مدته خلصت، أو الحساب اتقفل، أو خرجت منه بس. جرّب تدخل برقمك. لو ما نفعش، اتكلم مع ولي أمرك وابدأ من جديد.',
+          "The request may have been declined or run out of time, the account may have been closed, or you were only signed out. Try signing in with your number. If that doesn't work, talk to your guardian and start again.",
         )}
       </p>
       <Link to="/signup" className="btn text">

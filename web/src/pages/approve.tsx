@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { api, ApiError, Offline, type GuardianQuestion, type Relation } from '../api';
-import { keepDraft, readDraft } from '../drafts';
+import { answerLasts, eraseDraft, keepDraft, readDraft } from '../drafts';
 import { shortDate, years } from '../format';
 import { lang, t } from '../lang';
 import { siteName } from '../name';
@@ -10,6 +10,7 @@ import { Icon } from '../ui/icon';
 import { useSession } from '../ui/page';
 import { Act, Box, Check, Field, Form, Go, Note, Pick, showFirstProblem, Submit } from '../ui/parts';
 import { errorText, relations } from '../words';
+import { playersPhone } from '../waiting';
 import { CodeField, Narrow } from './signup';
 
 /**
@@ -22,18 +23,28 @@ export function Approve() {
   return <Question key={token} token={token} />;
 }
 
+type Done = 'no' | 'yes' | 'over';
+const ended = (error: unknown) => error instanceof ApiError && error.code === 'link_over';
+
 function Question({ token }: { token: string }) {
   const [q, setQ] = useState<GuardianQuestion>(),
     [problem, setProblem] = useState<unknown>(),
-    [done, setDone] = useState<'no' | 'elsewhere'>();
+    [done, setDone] = useState(() => (token ? undefined : (new URLSearchParams(location.search).get('done') as Done | null)));
+  /** The secret is of no more use, so it leaves the address. What happened stays there, for when the page loads again. */
+  const finish = useCallback((how: Done) => {
+    eraseDraft('approve');
+    history.replaceState(null, '', `/approve?done=${how}`);
+    setDone(how);
+  }, []);
   const ask = useCallback(async () => {
     try {
       setQ(await api.openRequest(token));
       setProblem(undefined);
     } catch (error) {
-      setProblem(error);
+      if (ended(error) || (error instanceof ApiError && error.code === 'invalid_request')) finish('over');
+      else setProblem(error);
     }
-  }, [token]);
+  }, [token, finish]);
   const whole = /^[\w-]{43}$/.test(token);
   useEffect(() => {
     if (whole) void ask();
@@ -53,7 +64,22 @@ function Question({ token }: { token: string }) {
         </div>
       </Narrow>
     );
-  if (done)
+  if (done === 'over')
+    return (
+      <Narrow title={t('اللينك خلص', 'This link is over')}>
+        <div className="box">
+          <h1>{t('اللينك ده خلص', 'This link is over')}</h1>
+          <p>
+            {t(
+              'الطلب اترد عليه، أو اتلغى، أو مدته خلصت. لو رفضت، فالرفض وصل. لو كنت وافقت، ادخل على حسابك برقمك وهتلاقي حساب اللاعب.',
+              "The request was answered or cancelled, or its time ran out. If you declined, that is done. If you agreed, sign in with your number and you'll find the player's account.",
+            )}
+          </p>
+          <Go to="/login">{t('دخول', 'Sign in')}</Go>
+        </div>
+      </Narrow>
+    );
+  if (done === 'yes')
     return (
       <Narrow title={t('وصلتنا موافقتك', 'We have your answer')}>
         <div className="box">
@@ -76,43 +102,38 @@ function Question({ token }: { token: string }) {
         </div>
       </Narrow>
     );
-  if (problem && !q) {
-    const over = problem instanceof ApiError && ['link_over', 'invalid_request'].includes(problem.code);
+  if (problem && !q)
     return (
-      <Narrow title={over ? t('اللينك خلص', 'This link is over') : t('حصلت مشكلة', 'Something went wrong')}>
+      <Narrow title={t('حصلت مشكلة', 'Something went wrong')}>
         <div className="box">
-          <h1>{over ? t('اللينك ده خلص', 'This link is over') : errorText(problem)}</h1>
-          {over ? (
-            <>
-              <p>
-                {t(
-                  'الطلب اترد عليه، أو اتلغى، أو مدته خلصت. لو كنت وافقت، ادخل على حسابك برقمك وهتلاقي حساب اللاعب.',
-                  "The request was answered or cancelled, or its time ran out. If you agreed, sign in with your number and you'll find the player's account.",
-                )}
-              </p>
-              <Go to="/login">{t('دخول', 'Sign in')}</Go>
-            </>
-          ) : (
-            <Act does={ask}>{t('جرّب تاني', 'Try again')}</Act>
-          )}
+          <h1>{errorText(problem)}</h1>
+          <Act does={ask}>{t('جرّب تاني', 'Try again')}</Act>
         </div>
       </Narrow>
     );
-  }
-  if (!q) return <div className="loading" />;
-  return <Answer key={q.text.version} token={token} q={q} again={ask} done={setDone} />;
+  if (!q)
+    return (
+      <Narrow title={t('طلب موافقة', 'A request for your approval')}>
+        <p className="quiet center" role="status">
+          {t('بنفتح الطلب', 'Opening the request')}
+        </p>
+      </Narrow>
+    );
+  return <Answer key={q.text.version} token={token} q={q} again={ask} done={finish} />;
 }
 
-const minute = 60_000;
+/** The accounts this guardian has here, or none when nobody, or a player, is signed in. */
+const accountsNow = async () => (await api.playerAccounts().catch(() => [])).map((a) => a.id);
 
-function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion; again: () => Promise<void>; done: (how: 'no' | 'elsewhere') => void }) {
+function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion; again: () => Promise<void>; done: (how: Done) => void }) {
   const { me } = useSession(),
-    onPlayersPhone = !!me?.player_account;
+    onPlayersPhone = !!me?.player_account || playersPhone();
   const nothing = {
     link: token.slice(0, 8), // Another link starts from the beginning.
     name: '',
     relation: undefined as Relation | undefined,
     agreed: false,
+    version: 0, // The text that was on the screen for all this.
     request: '',
     devCode: undefined as string | undefined,
     at: 0,
@@ -121,16 +142,18 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
   // The person leaves for their messages to read the code, and WhatsApp's browser may load the page again.
   const [f, setF] = useState(() => {
     const kept = readDraft('approve', start);
-    return kept && Date.now() - kept.at < 15 * minute ? kept : start;
+    if (!kept || Date.now() - kept.at > answerLasts) return start;
+    // A new text needs a new yes. A name can stay.
+    return kept.version === q.text.version ? kept : { ...kept, agreed: false, request: '', devCode: undefined };
   });
   useEffect(() => keepDraft('approve', start, f), [f, start]);
   const [code, setCode] = useState(''),
     [tried, setTried] = useState(false),
-    lost = useRef(false),
+    before = useRef<string[]>(undefined),
     agreed = useRef<'here' | 'elsewhere'>(undefined);
   const at = <K extends 'name' | 'relation' | 'agreed'>(key: K) => ({
     value: f[key],
-    onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, at: Date.now() })),
+    onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, version: q.text.version, at: Date.now() })),
   });
   const wrong = {
     name: !f.name.trim() && t('اكتب اسمك', 'Write your name'),
@@ -144,8 +167,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
     keepDraft('approve', start, start);
     if (where === 'elsewhere') {
       // The server signs nobody in on the player's phone: that would hand over the guardian's account.
-      history.replaceState(null, '', '/approve');
-      return done('elsewhere');
+      return done('yes');
     }
     location.replace('/players?agreed=1');
   }
@@ -157,12 +179,13 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
       setCode('');
       setF((now) => ({ ...now, request: request_id, devCode: dev_code, at: Date.now() }));
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'link_over') await again();
+      if (ended(error)) return done('over');
       throw error;
     }
   }
   async function agree() {
     if (agreed.current) return answered(agreed.current);
+    const had = before.current ?? (await accountsNow());
     try {
       const { signed_in } = await api.approve({
         token,
@@ -176,10 +199,13 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
       });
       answered(signed_in ? 'here' : 'elsewhere');
     } catch (error) {
-      if (error instanceof Offline || (error instanceof ApiError && error.status >= 500)) lost.current = true;
+      if (error instanceof Offline || (error instanceof ApiError && error.status >= 500)) before.current = had;
+      if (ended(error)) {
+        // The answer to an earlier try may have been lost. Then the link is over because it worked, and there is an account more than before.
+        if (before.current && (await accountsNow()).some((id) => !had.includes(id))) return answered('here');
+        return done('over');
+      }
       if (error instanceof ApiError) {
-        // The answer to an earlier try may have been lost. Then the link is over because it worked.
-        if (error.code === 'link_over' && lost.current && (await api.playerAccounts().catch(() => [])).length) return answered('here');
         if (error.code === 'consent_text_changed') {
           say(errorText(error));
           setF((now) => ({ ...now, agreed: false, request: '', devCode: undefined }));
@@ -200,11 +226,9 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
       await api.decline(token, not_my_child);
     } catch (error) {
       // Over already: by an earlier try whose answer was lost, by the other parent, or by time. The account is closed or was agreed to.
-      if (error instanceof ApiError && error.code === 'link_over') await again();
+      if (ended(error)) return done('over');
       throw error;
     }
-    keepDraft('approve', start, start);
-    history.replaceState(null, '', '/approve');
     done('no');
   }
 
@@ -214,7 +238,11 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
         <h1>{t(`محتاجين موافقتك على حساب ${q.first_name}`, `We need your approval for ${q.first_name}'s account`)}</h1>
         <p className="quiet">
           {q.first_name}
-          {t('،', ',')} {years(q.age)}. {t('كتب رقمك كولي أمره، وعايز حساب لاعب سلة.', 'They gave your number as their guardian, and want a basketball player account.')}
+          {t('،', ',')} {years(q.age)}.{' '}
+          {t(
+            'وصلنا طلب حساب لاعب سلة بالاسم ده، ورقمك مكتوب كولي الأمر.',
+            'We received a request for a basketball player account in this name, with your number as the guardian.',
+          )}
         </p>
       </div>
       {onPlayersPhone && (

@@ -22,8 +22,8 @@ export const accountNote = (a: PlayerAccount) =>
       : a.player_id
         ? t('الحساب مفتوح.', 'The account is open.')
         : t(
-            'الحساب مفتوح. لما اللاعب يعمل كارته هنبعتلك، عشان تقرر يتعرض على المدربين ولا لأ.',
-            "The account is open. When the player makes their card we'll tell you, and you decide if coaches may see it.",
+            'الحساب مفتوح. لما اللاعب يعمل كارته هتلاقيه هنا وفي الإشعارات، عشان تقرر يتعرض على المدربين ولا لأ.',
+            "The account is open. When the player makes their card you'll find it here and in your notifications, and you decide if coaches may see it.",
           );
 
 const month = 30 * 86_400_000;
@@ -44,6 +44,13 @@ export function PlayerAccountPage() {
   const age = birth ? ageOn(birth) : -1,
     wrong = (age < least || age > 17) && t(`السن لازم يكون من ${years(least)} لـ ${years(17)}`, `The age must be from ${least} to 17`);
   const again = a.state === 'closed' || Date.parse(a.agreed_until) - Date.now() < month;
+
+  const newer = !!text && text.version !== a.agreed.version,
+    renew = text && (
+      <Act look="main wide" does={agree}>
+        {t('قريت وموافق من جديد', 'I have read this and agree again')}
+      </Act>
+    );
 
   async function agree() {
     try {
@@ -91,6 +98,7 @@ export function PlayerAccountPage() {
               await api.setBirthDate(a.id, birth);
               setEditing(false);
               await revalidate();
+              say(t('تاريخ الميلاد اتصلّح.', 'The date of birth is corrected.'));
             }}
           >
             {(busy) => (
@@ -109,14 +117,14 @@ export function PlayerAccountPage() {
           </Form>
         )}
       </Box>
-      {text && (
-        <Box title={t('اللي وافقت عليه', 'What you agreed to')}>
+      <Box title={t('اللي وافقت عليه', 'What you agreed to')}>
+        <p className="lines">{t(a.agreed.body, a.agreed.body_en)}</p>
+        {again && !newer && renew}
+      </Box>
+      {again && newer && text && (
+        <Box title={t('النص الجديد', 'The new text')}>
           <p className="lines">{t(text.body, text.body_en)}</p>
-          {again && (
-            <Act look="main wide" does={agree}>
-              {t('قريت وموافق من جديد', 'I have read this and agree again')}
-            </Act>
-          )}
+          {renew}
         </Box>
       )}
       <Act look="text bad" does={withdraw}>

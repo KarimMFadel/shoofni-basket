@@ -21,7 +21,8 @@ import {
 import { ageOn, digits, dayAndTime, height, minutes, shortDate, wireDate, years } from '../format';
 import { lang, t } from '../lang';
 import { uploads, type UploadState } from '../uploads';
-import { sure } from '../ui/ask';
+import { leave } from '../leave';
+import { say, sure } from '../ui/ask';
 import { useDraft } from '../ui/draft';
 import { CourtPick, Face } from '../ui/art';
 import { Icon, type IconName } from '../ui/icon';
@@ -93,6 +94,15 @@ export function Players() {
           'This is your own account. Sign in at any time with your number. You can withdraw your agreement here.',
         )}
       </p>
+      <p>
+        {t(
+          'لو ده موبايل اللاعب أو حد تاني، اخرج من هنا عشان حسابك يفضل معاك إنت بس.',
+          "If this is the player's phone, or somebody else's, sign out here so that your account stays yours alone.",
+        )}
+      </p>
+      <Act look="small" does={() => leave(() => api.logout(false))}>
+        {t('خروج', 'Sign out')}
+      </Act>
     </Note>
   );
   if (!players.length && accounts.length)
@@ -351,7 +361,7 @@ export function PlayerPage() {
                       : t('اقرا الموافقة على عرض الكارت والفيديو', 'Read the consent to showing the card and video'),
                 ],
                 videos.some(playable) ? ['ok', t('فيه فيديو', 'It has a video')] : ['plus', t('ضيف فيديو لو عندك (اختياري)', 'Add a video if you have one (optional)')],
-                ['clock', t('ابعت الكارت للمراجعة', 'Send the card for review')],
+                ['clock', mine ? t('بعدها الكارت يتراجع', 'Then the card is reviewed') : t('ابعت الكارت للمراجعة', 'Send the card for review')],
               ] as [IconName, string][]
             ).map(([icon, text]) => (
               <li key={text} className={icon === 'ok' ? '' : 'todo'}>
@@ -469,6 +479,7 @@ export function ConsentPage() {
   const text = texts.find((t) => t.kind === kind),
     here = `/players/${player.id}`,
     then = query.get('then');
+  if (useSession().me!.player_account) return <Navigate to={here} replace />; // Only the guardian decides.
   if (!text || !kind)
     return (
       <Page title={t('الموافقة', 'Consent')} back={here}>
@@ -521,12 +532,13 @@ export function EditPlayer() {
 /** `birth` is the date the guardian agreed to, which a player can't change. */
 function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
   const navigate = useNavigate(),
+    { revalidate } = useRevalidator(),
     today = new Date(),
     me = useSession().me!,
     mine = !!me.player_account;
   const draft = useDraft(old ? `card:${old.id}` : 'card', {
     first_name: old?.first_name ?? (mine ? me.name : ''),
-    birth_date: old?.birth_date ?? birth ?? '',
+    birth_date: mine ? '' : (old?.birth_date ?? ''), // A player's is never part of what they write.
     category: old?.category,
     position: old?.position,
     second_position: old?.second_position,
@@ -544,7 +556,8 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     travel: old?.travel ?? '',
     training_days: old?.training_days ?? [],
   });
-  const { value: f, setValue: setF } = draft;
+  const { setValue: setF } = draft,
+    f = mine ? { ...draft.value, birth_date: old?.birth_date ?? birth ?? '' } : draft.value;
   // Somebody may have changed the same card on another device since this form opened.
   const [base, setBase] = useState(old?.revision),
     [changed, setChanged] = useState(false);
@@ -606,7 +619,15 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
         return;
       }
     }
-    const saved = await (old ? api.changePlayer(old.id, card) : api.createPlayer(card));
+    let saved: Player;
+    try {
+      saved = await (old ? api.changePlayer(old.id, card) : api.createPlayer(card));
+    } catch (error) {
+      if (!(mine && error instanceof ApiError && error.code === 'guardian_only')) throw error;
+      // The guardian corrected the date of birth meanwhile.
+      await revalidate();
+      return say(t('ولي أمرك صلّح تاريخ الميلاد، وجبناه هنا. راجع واحفظ تاني.', 'Your guardian corrected the date of birth, and it is here now. Check, and save again.'));
+    }
     draft.forget();
     await navigate(`/players/${saved.id}`, { replace: true });
   }

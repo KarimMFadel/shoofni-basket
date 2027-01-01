@@ -19,7 +19,7 @@ async function forget(to: string) {
  * answer may have been lost, so this still counts as leaving. If it was
  * more than signing out here, the sign-in page asks to check.
  */
-export async function leave(work: () => Promise<unknown>, more = false) {
+export async function leave(work: () => Promise<unknown>, more = false, to = '/login') {
   let unsure = false;
   try {
     await work();
@@ -33,7 +33,7 @@ export async function leave(work: () => Promise<unknown>, more = false) {
   } catch {
     // Storage may be off. The other tabs find out when they next ask the server.
   }
-  await forget(unsure ? '/login?unsure=1' : '/login');
+  await forget(unsure ? '/login?unsure=1' : to);
 }
 
 let whose: string | undefined;

@@ -15,16 +15,21 @@ const port = process.env.E2E_PORT ?? '8091';
 const shots = process.env.SHOTS;
 
 const main = process.env.DATABASE_URL ?? 'postgres://scouting:dev@localhost:5433/scouting';
-/** A phone may ask for three codes in 15 minutes, and the tests together ask for more. */
-export function forgetCodes() {
-  const sql = "UPDATE login_codes SET created_at = created_at - interval '1 hour'",
-    name = `scouting_e2e_${port}`;
+/** Straight to this run's own database, for what takes days or another person in real life. */
+export function sql(query: string) {
+  const name = `scouting_e2e_${port}`;
   try {
-    execFileSync('psql', ['-q', main.replace(/[^/]*$/, name), '-c', sql], { stdio: 'pipe' });
+    return execFileSync('psql', ['-qAt', main.replace(/[^/]*$/, name), '-c', query], { stdio: 'pipe', encoding: 'utf8' }).trim();
   } catch {
-    execFileSync('docker', ['compose', 'exec', '-T', 'db', 'psql', '-q', '-U', 'scouting', '-d', name, '-c', sql], { cwd: '../backend', stdio: 'pipe' });
+    return execFileSync('docker', ['compose', 'exec', '-T', 'db', 'psql', '-qAt', '-U', 'scouting', '-d', name, '-c', query], {
+      cwd: '../backend',
+      stdio: 'pipe',
+      encoding: 'utf8',
+    }).trim();
   }
 }
+/** A phone may ask for three codes in 15 minutes, and one address for a number a day. The tests together ask for more. */
+export const forgetCodes = () => void sql("UPDATE login_codes SET created_at = created_at - interval '2 days'");
 
 /** The phone and its code, on the sign-in page. */
 export async function enter(page: Page, phone: string) {

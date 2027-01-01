@@ -14,6 +14,14 @@ export function readDraft<T extends object>(key: string, start: T): T | undefine
   }
 }
 
+export function eraseDraft(key: string) {
+  try {
+    sessionStorage.removeItem(prefix + key);
+  } catch {
+    // See keepDraft().
+  }
+}
+
 export function keepDraft<T extends object>(key: string, start: T, now: T) {
   try {
     if (pack(now) === pack(start)) sessionStorage.removeItem(prefix + key);
@@ -23,11 +31,22 @@ export function keepDraft<T extends object>(key: string, start: T, now: T) {
   }
 }
 
+/** How long a guardian's half-given answer is kept. */
+export const answerLasts = 15 * 60_000;
+function fresh(value: string | null) {
+  try {
+    return Date.now() - (JSON.parse(value ?? '') as { now: { at: number } }).now.at < answerLasts;
+  } catch {
+    return false;
+  }
+}
+
 /** Erases every draft, or those of everybody but one person. A guardian's answer to a link belongs to the link, not to who is signed in. */
 export function eraseDrafts(butOf?: string) {
   try {
     for (const key of Object.keys(sessionStorage))
-      if (key.startsWith(prefix) && !(butOf && (key === `${prefix}approve` || key.startsWith(`${prefix}${butOf}:`)))) sessionStorage.removeItem(key);
+      if (key.startsWith(prefix) && !(butOf && (key.startsWith(`${prefix}${butOf}:`) || (key === `${prefix}approve` && fresh(sessionStorage.getItem(key))))))
+        sessionStorage.removeItem(key);
   } catch {
     // See keepDraft().
   }

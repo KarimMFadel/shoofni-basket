@@ -15,7 +15,7 @@ import {
   type Report,
   type VideoToReview,
 } from '../api';
-import { addMonths, ageOn, comma, digits, dayAndTime, height, phoneToWire, remaining, shortDate, wireDate, wireDay, years } from '../format';
+import { addMonths, ageOn, comma, digits, dayAndTime, height, latinDigits, phoneToWire, remaining, shortDate, wireDate, wireDay, years } from '../format';
 import { t } from '../lang';
 import { askText, say, sure } from '../ui/ask';
 import { Icon } from '../ui/icon';
@@ -38,6 +38,8 @@ import {
   heldReasons,
   playerStatuses,
   playerTones,
+  accountStates,
+  accountTones,
   relations,
   invitationTones,
   type Words,
@@ -454,7 +456,15 @@ function PersonTags({ of: p }: { of: Person }) {
     <div className="wrap">
       {p.suspended && <Tag tone="bad">{t('موقوف', 'Suspended')}</Tag>}
       {p.is_reviewer && <Tag>{t('مراجع', 'Reviewer')}</Tag>}
-      {p.verified ? <Tag tone="good">{t('هويته اتراجعت', 'Identity checked')}</Tag> : <Tag tone="wait">{t('هويته لسه', 'Identity not checked')}</Tag>}
+      {p.player_account ? (
+        <Tag tone={accountTones[p.player_account]}>
+          {t(`لاعب، الحساب ${accountStates[p.player_account]}`, `Player, account ${accountStates[p.player_account].toLowerCase()}`)}
+        </Tag>
+      ) : p.verified ? (
+        <Tag tone="good">{t('هويته اتراجعت', 'Identity checked')}</Tag>
+      ) : (
+        <Tag tone="wait">{t('هويته لسه', 'Identity not checked')}</Tag>
+      )}
       {p.mandates?.map((m) => (
         <Tag key={m.id}>
           {mandateKinds[m.kind]} {t('في', 'at')} {m.club_name}
@@ -543,6 +553,7 @@ export function NewPerson() {
 export function PersonPage() {
   const { person: p, clubs } = useLoaderData<{ person: PersonDetails; clubs: Club[] }>();
   const { revalidate } = useRevalidator(),
+    navigate = useNavigate(),
     me = useSession().me!;
   const then = async (work: Promise<unknown>) => {
     await work;
@@ -553,7 +564,7 @@ export function PersonPage() {
       <Box>
         <Facts of={[[t('الموبايل', 'Mobile'), <Phone>{digits(p.phone)}</Phone>]]} />
         <PersonTags of={p} />
-        {!p.verified && (
+        {!p.verified && !p.player_account && (
           <Act
             does={async () => {
               const yes = await askText({
@@ -569,6 +580,27 @@ export function PersonPage() {
         )}
         <Go to={`/history/${p.id}`}>{t('سجل الحساب', 'Account history')}</Go>
       </Box>
+      {p.guardian && (
+        <Box title={t('ولي الأمر', 'Guardian')}>
+          <Facts
+            of={[
+              [t('الاسم', 'Name'), <Link to={`/people/${p.guardian.id}`}>{p.guardian.name}</Link>],
+              [t('الصلة', 'Relation'), relations[p.guardian.relation]],
+              [t('الموبايل', 'Mobile'), <Phone>{digits(p.guardian.phone)}</Phone>],
+            ]}
+          />
+        </Box>
+      )}
+      {!!p.accounts?.length && (
+        <Box title={t('حسابات لاعيبة وافق عليها', 'Player accounts they approved')}>
+          {p.accounts.map((a) => (
+            <div key={a.id} className="wrap spread">
+              <Link to={`/people/${a.id}`}>{a.first_name}</Link>
+              <Tag tone={accountTones[a.state]}>{accountStates[a.state]}</Tag>
+            </div>
+          ))}
+        </Box>
+      )}
       {!!p.players?.length && (
         <Box title={t('الكروت', 'Cards')}>
           {p.players.map((c) => (
@@ -638,7 +670,7 @@ export function PersonPage() {
           </Act>
         </Box>
       ))}
-      {!p.suspended && <NewMandate key={p.mandates?.length} person={p} clubs={clubs} done={revalidate} />}
+      {!p.suspended && !p.player_account && <NewMandate key={p.mandates?.length} person={p} clubs={clubs} done={revalidate} />}
 
       {p.suspended ? (
         <Act does={() => then(api.unsuspendPerson(p.id))}>{t('رجّع الحساب', 'Restore the account')}</Act>
@@ -663,6 +695,30 @@ export function PersonPage() {
             {t('وقّف الحساب', 'Suspend the account')}
           </Act>
         )
+      )}
+      {!p.is_reviewer && (
+        <Act
+          look="text bad"
+          does={async () => {
+            const typed = await askText({
+              title: t(`تمسح حساب ${p.name} نهائي؟`, `Erase ${p.name}'s account for good?`),
+              body: t(
+                'ده بس لو صاحب الحساب طلب ومش قادر يمسحه بنفسه. الكروت والفيديوهات وحسابات اللاعيبة اللي وافق عليها بتتمسح معاه، ومفيش رجوع.',
+                "Only if the person asked and can't do it themselves. The cards, videos and player accounts they approved are erased with it. This can't be undone.",
+              ),
+              yes: t('امسح نهائي', 'Erase for good'),
+              text: { hint: t('اكتب آخر ٤ أرقام من موبايله للتأكيد', 'Type the last 4 digits of their mobile to confirm'), needed: true, max: 4 },
+              bad: true,
+            });
+            if (typed === null) return;
+            if (latinDigits(typed) !== p.phone.slice(-4))
+              return say(t('الأرقام مش زي الموبايل. ما مسحناش حاجة.', "The digits don't match the mobile. Nothing was erased."));
+            await api.erasePerson(p.id);
+            await navigate('/people', { replace: true });
+          }}
+        >
+          {t('امسح الحساب نهائي', 'Erase the account for good')}
+        </Act>
       )}
     </Page>
   );

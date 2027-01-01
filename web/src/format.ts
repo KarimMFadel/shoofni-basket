@@ -80,7 +80,7 @@ export function phoneToWire(typed: string) {
   let p = latinDigits(typed).replace(/[\s()-]/g, '');
   if (p.startsWith('00')) p = `+${p.slice(2)}`;
   if (/^01[0-9]{9}$/.test(p)) p = `+2${p}`;
-  return /^\+[1-9][0-9]{7,14}$/.test(p) ? p : undefined;
+  return /^\+201[0-9]{9}$/.test(p) ? p : undefined; // Only Egyptian mobiles, as on the server.
 }
 
 /** Only addresses of this site, so a link can't send anyone elsewhere after signing in. */

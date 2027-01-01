@@ -4,7 +4,7 @@ import { api, ApiError, type Notice } from '../api';
 import { digits, dayAndTime, phoneToWire, safeNext, shortDate } from '../format';
 import { lang, setLang, t } from '../lang';
 import { mode, setMode } from '../mode';
-import { keepDraft, readDraft } from '../drafts';
+import { eraseDraft, keepDraft, readDraft } from '../drafts';
 import { leave } from '../leave';
 import { say, sure } from '../ui/ask';
 import { Icon, type IconName } from '../ui/icon';
@@ -51,6 +51,7 @@ export function Login() {
       if (!(error instanceof ApiError && error.code === 'wrong_code' && (await api.me().catch(() => null)))) throw error;
     }
     keepDraft('login', nothingSent, nothingSent);
+    eraseDraft('approve'); // It may be another person's.
     await revalidate();
   }
 
@@ -181,17 +182,17 @@ export function Account() {
                         )
                       : coach
                         ? t(
-                            'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                            "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards of yours are deleted too. This can't be undone.",
+                            'هنمسح حسابك، وصفتك في النادي هتقف، والدعوات اللي بعتها هتتلغي. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                            "We'll delete your account, end your role at the club and cancel the invitations you sent. Any player cards or accounts of yours are deleted too. This can't be undone.",
                           )
                         : me.mandates?.some((m) => m.kind === 'officer')
                           ? t(
-                              'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                              "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards of yours are deleted too. This can't be undone.",
+                              'هنمسح حسابك، والتمرينات الجاية اللي أكدتها هترجع للنادي يأكدها من تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                              "We'll delete your account, and upcoming tryouts you confirmed go back to the club to be confirmed again. Any player cards or accounts of yours are deleted too. This can't be undone.",
                             )
                           : t(
-                              'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
-                              "We'll delete your account, and you can't do your work here any more. Any player cards of yours are deleted too. This can't be undone.",
+                              'هنمسح حسابك، ومش هتقدر تعمل شغلك من هنا تاني. لو ليك كروت أو حسابات لاعيبة هتتمسح كمان. مفيش رجوع بعد كده.',
+                              "We'll delete your account, and you can't do your work here any more. Any player cards or accounts of yours are deleted too. This can't be undone.",
                             ),
                   t('امسح كل حاجة', 'Delete everything'),
                 );
@@ -247,8 +248,8 @@ export function Account() {
               {t('لو إنت ولي أمر كمان', "If you're a parent too")}
             </Line>
           )}
-          <Line to="/reports" icon="flag" title={t('بلاغاتي والحظر', 'My reports and blocks')}>
-            {t('اللي بلّغت عنه واللي حظرته', 'What you reported and who you blocked')}
+          <Line to="/reports" icon="flag" title={me.player_account ? t('بلاغاتي', 'My reports') : t('بلاغاتي والحظر', 'My reports and blocks')}>
+            {me.player_account ? t('اللي بلّغت عنه', 'What you reported') : t('اللي بلّغت عنه واللي حظرته', 'What you reported and who you blocked')}
           </Line>
           {me.reviewer_step === 'done' && (
             <Line to="/passkeys" icon="lock" title={t('مفاتيح الدخول', 'Passkeys')}>

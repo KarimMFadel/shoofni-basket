@@ -33,7 +33,7 @@ async function session(): Promise<Session> {
     eraseDrafts(me.id);
     void uploads.resume(me.id);
     followAccount(me, api.setLanguage);
-    noteWaiting(me.player_account === 'waiting' || me.player_account === 'held');
+    noteWaiting(!!me.player_account);
   }
   return { meta, me, closed: !me && wasWaiting() };
 }
@@ -76,7 +76,8 @@ type Id = { id: string };
  * what it shows, so a weak line never takes away a half-filled form.
  */
 function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
-  let last: { url: string; data: T; whose?: string } | undefined;
+  let last: { url: string; data: T; whose?: string } | undefined,
+    told = 0;
   return async ({ params, request: { url } }: LoaderFunctionArgs) => {
     try {
       const data = await get(params as Id);
@@ -99,7 +100,9 @@ function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
       const passing = error instanceof Offline || (error instanceof ApiError && error.status >= 500);
       // A page may have loaded a moment before the answer about who is here.
       if (passing && last && (last.whose ?? whose) === whose && (sameEverywhere || last.url === url) && url === location.href.split('#')[0]) {
-        say(errorText(error));
+        // A page that asks again by itself doesn't repeat this every time.
+        if (Date.now() - told > 120_000) say(errorText(error));
+        told = Date.now();
         return last.data;
       }
       throw error;

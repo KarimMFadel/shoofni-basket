@@ -260,22 +260,24 @@ test('a no erases everything, and the player hears it in neutral words', async (
   await parent.getByRole('button', { name: 'ما أعرفش اللاعب ده' }).click();
   await answer(parent, 'أيوه، ما أعرفوش');
   await expect(parent.getByRole('heading', { name: 'تمام، رفضت الطلب' })).toBeVisible();
+  await parent.reload(); // WhatsApp's browser does it by itself.
+  await expect(parent.getByRole('heading', { name: 'تمام، رفضت الطلب' })).toBeVisible();
   await comeBack(child);
   await expect(child).toHaveURL(/login/);
-  await expect(child.getByText('الطلب ده اتقفل')).toBeVisible();
+  await expect(child.getByText('حسابك مش مفتوح هنا')).toBeVisible();
   await look(child, '74-closed');
   const kept = await child.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
   expect(kept).not.toMatch(/مروان|190000010/);
   await child.getByRole('button', { name: 'تمام' }).click();
   await child.reload();
-  await expect(child.getByText('الطلب ده اتقفل')).toHaveCount(0);
+  await expect(child.getByText('حسابك مش مفتوح هنا')).toHaveCount(0);
 
   // The player can also call it off. That needs no explanation afterwards.
   await signUp(child, 'مروان', '01900000107', '01900000108');
   await child.getByRole('button', { name: 'الغي الطلب وامسح بياناتي' }).click();
   await answer(child, 'الغي الطلب');
   await expect(child).toHaveURL('/login');
-  await expect(child.getByText('الطلب ده اتقفل')).toHaveCount(0);
+  await expect(child.getByText('حسابك مش مفتوح هنا')).toHaveCount(0);
 });
 
 test('the guardian withdraws, and the player is out', async () => {
@@ -287,6 +289,7 @@ test('the guardian withdraws, and the player is out', async () => {
   await expect(guardian.getByText('لسه مفيش لاعيبة')).toBeVisible();
   await player.goto('/players');
   await expect(player).toHaveURL(/login/);
+  await expect(player.getByText('حسابك مش مفتوح هنا')).toBeVisible();
 });
 
 test('sign-up, waiting and the approval in English', async ({ browser }) => {

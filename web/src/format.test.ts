@@ -8,7 +8,7 @@ test('digits go both ways', () => {
 
 test('phones typed in the usual ways', () => {
   for (const typed of ['01900000005', '٠١٩٠٠٠٠٠٠٠٥', '019 0000-0005', '+201900000005', '00201900000005']) expect(phoneToWire(typed)).toBe('+201900000005');
-  for (const typed of ['', '0190000000', 'abc', '1234567']) expect(phoneToWire(typed)).toBeUndefined();
+  for (const typed of ['', '0190000000', 'abc', '1234567', '+966512345678']) expect(phoneToWire(typed)).toBeUndefined();
 });
 
 test('age changes on the birthday', () => {

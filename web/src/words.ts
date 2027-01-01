@@ -110,12 +110,13 @@ export const relations: Record<Relation, string> = {
   mother: t('الأم', 'Mother'),
   other: t('ولي أمر تاني', 'Another guardian'),
 };
-export const accountStates: Record<PlayerAccount['state'], string> = {
+export const accountStates: Record<PlayerAccount['state'] | 'waiting', string> = {
+  waiting: t('مستني ولي الأمر', 'Waiting for the guardian'),
   held: t('مستني مكالمة', 'Waiting for a call'),
   open: t('مفتوح', 'Open'),
   closed: t('مقفول', 'Closed'),
 };
-export const accountTones: Record<PlayerAccount['state'], Tone> = { held: 'wait', open: 'good', closed: 'bad' };
+export const accountTones: Record<PlayerAccount['state'] | 'waiting', Tone> = { waiting: 'wait', held: 'wait', open: 'good', closed: 'bad' };
 /** Why an approval waits for a reviewer. */
 export const heldReasons: Words = {
   club_or_reviewer: t('ولي الأمر مدرب أو إداري أو مراجع عندنا', 'The guardian is a coach, a club officer or a reviewer here'),
