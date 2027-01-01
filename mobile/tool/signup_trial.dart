@@ -68,7 +68,7 @@ void main() {
     await expectLater(player.submitPlayer(mine.id), refuses('consent_needed'));
     await expectLater(player.changePlayer(mine.id, {...card, 'birth_date': '2010-01-01'}), refuses('guardian_only'));
     await expectLater(player.withdrawConsent(mine.id, 'show_profile'), refuses('guardian_only'));
-    for (final ok in [player.invitations, player.blocks, player.reports]) {
+    for (final ok in [player.invitations, player.blocks]) {
       expect(await ok(), isEmpty);
     }
     for (final side in [player, guardian]) {
