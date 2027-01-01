@@ -184,8 +184,8 @@ const privacy: Part[] = [
         t('الكارت مش بيظهر لزوار مالهمش حساب، ولا في محركات البحث.', "Visitors without an account don't see the card, and it is not in search engines."),
         t('مش بندّي اللاعب درجات ولا تقييم.', "We don't give players scores or ratings."),
         t(
-          'لحد النهارده مش بنستخدم صورة أو فيديو أو كارت لاعب في التسويق. الشروط فيها بند عن ده، وقبل ما نبدأ هنغيّر نص الموافقة ونطلبها من جديد.',
-          "So far we use no player's photo, video or card in marketing. The terms have a point about it, and before we start we will change the consent text and ask for it again.",
+          'لحد النهارده مش بنستخدم صورة أو فيديو أو كارت لاعب في التسويق. الشروط فيها بند عن ده، ومش هنبدأ من غير موافقة على نص بيقول التسويق بوضوح.',
+          "So far we use no player's photo, video or card in marketing. The terms have a point about it, and we won't start without a yes to a text that clearly names marketing.",
         ),
       ]}
     />,
@@ -542,8 +542,8 @@ const terms: Part[] = [
     <List
       of={[
         t(
-          'البند ده لسه ما اشتغلش. مش هنبدأ قبل ما الشروط تتقبل وقت التسجيل، ونص الموافقة نفسه يقول التسويق بوضوح ونطلبه منك.',
-          "This point doesn't apply yet. We won't start before the terms are accepted at sign-up, and the consent text itself clearly names marketing and we ask you for it.",
+          'لسه ما بدأناش نستخدم حاجة في التسويق. ولما نبدأ، هنستخدم بس اللي صاحبه، أو ولي أمره لو تحت ١٨، قبل الشروط دي ووافق على نص موافقة بيقول التسويق بوضوح.',
+          "We haven't started using anything in marketing. When we do, we use only what comes from a player who accepted these terms, or whose guardian did if the player is under 18, and who agreed the same way to a consent text that clearly names marketing.",
         ),
         t(
           'الموقع خدمة مجانية، وفي المقابل بتسمح لنا نستخدم الصور والفيديوهات وبيانات الكارت اللي بترفعها في التسويق للموقع، زي صفحاتنا على السوشيال ميديا وإعلاناتنا، ومن غير مقابل مادي. مش هنبيعها ولا نديها لحد يسوّق بيها لنفسه.',
@@ -562,8 +562,8 @@ const terms: Part[] = [
           'In marketing we never publish a phone number, the date of birth, or the current club of a player under 18.',
         ),
         t(
-          'لو الموافقة اتسحبت أو الحساب اتمسح، بنوقّف الاستخدام ونشيل اللي على صفحاتنا. اللي ناس تانية نسخته قبلها مش هنقدر نرجّعه.',
-          "If consent is withdrawn or the account is deleted, we stop using them and take them off our own pages. We can't take back what others copied before that.",
+          'لو الموافقة اتسحبت أو مدتها خلصت، أو اللاعب تم ١٨ سنة ولسه ما وافقش بنفسه، أو الحساب اتمسح، بنوقّف الاستخدام ونشيل اللي على صفحاتنا. اللي ناس تانية نسخته قبلها مش هنقدر نرجّعه. وتقدر كمان تطلب مننا نوقّف التسويق لوحده، والكارت يفضل زي ما هو.',
+          "If consent is withdrawn or runs out, if the player turns 18 and hasn't agreed for themselves yet, or if the account is deleted, we stop using them and take them off our own pages. We can't take back what others copied before that. You can also ask us to stop marketing alone, and the card stays as it is.",
         ),
       ]}
     />,
