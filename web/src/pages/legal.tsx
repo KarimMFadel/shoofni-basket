@@ -341,8 +341,8 @@ const privacy: Part[] = [
           'When the consent to show the card runs out, nobody else sees it and open invitations are cancelled, but the card, photo and videos stay stored until you delete them.',
         ),
         t(
-          `بصمة مشفّرة بنعملها من رقم الموبايل، عشان ما نزعجش حد رفض، ونعرف لو رقم كتب سن تحت ١٨ وبعدها كتب ١٨ أو أكتر، حتى لو ما كمّلش التسجيل، ونمنع سوء الاستخدام زي إن حساب وقفناه يتفتح من تاني: لحد ${days(keeps.declined)}. الرقم نفسه مش مكتوب فيها.`,
-          `A scrambled fingerprint made from the mobile number, so that we don't bother someone who said no, to notice a number that gave an age under 18 and then 18 or over, even if they never finished signing up, and to prevent misuse, such as a stopped account being opened again: up to ${days(keeps.declined)}. The number itself is not in it.`,
+          `بصمة مشفّرة بنعملها من رقم الموبايل، عشان ما نزعجش حد رفض، ونعرف لو رقم كتب سن تحت ١٨ وبعدها كتب ١٨ أو أكتر، حتى لو ما كمّلش التسجيل، ونمنع سوء الاستخدام زي إن حساب وقفناه يتفتح من تاني: لحد ${days(keeps.declined)}. الرقم نفسه مش مكتوب فيها. ولو الحساب اللي اتمسح كنا قافلين عنه الكروت أو أسرة حظرته أو حظرت ناديه، أي حساب جديد على نفس الرقم في المدة دي مش بيشوف كروت غيره قبل ما مراجع يوافق.`,
+          `A scrambled fingerprint made from the mobile number, so that we don't bother someone who said no, to notice a number that gave an age under 18 and then 18 or over, even if they never finished signing up, and to prevent misuse, such as a stopped account being opened again: up to ${days(keeps.declined)}. The number itself is not in it. If we had shut the erased account out of the cards, or a family had blocked it or its club, a new account on the same number in that time sees no other family's cards until a reviewer agrees.`,
         ),
         t(
           `مين فتح أنهي كارت، ومين اتفتح له أنهي صورة أو فيديو: ${days(keeps.links)}.`,
@@ -757,8 +757,8 @@ const Stays = () => (
           `A record of who opened which card and who could see which photo and video, by internal numbers: ${days(keeps.links)}.`,
         ),
         t(
-          `بصمة مشفّرة معمولة من رقم الموبايل، في حالات زي رفض ولي الأمر أو سن تحت ١٨ أو حساب كنا وقفناه: لحد ${days(keeps.declined)}.`,
-          `A scrambled fingerprint made from the mobile number, in cases such as a guardian's no, an age under 18 or an account we had stopped: up to ${days(keeps.declined)}.`,
+          `بصمة مشفّرة معمولة من رقم الموبايل، في حالات زي رفض ولي الأمر أو سن تحت ١٨ أو حساب كنا وقفناه أو قفلنا عنه الكروت أو أسرة حظرته أو حظرت ناديه: لحد ${days(keeps.declined)}.`,
+          `A scrambled fingerprint made from the mobile number, in cases such as a guardian's no, an age under 18, or an account that we had stopped or shut out of the cards or that a family had blocked, itself or its club: up to ${days(keeps.declined)}.`,
         ),
         <>
           {t('النسخ الاحتياطية: ', 'Backups: ')}
