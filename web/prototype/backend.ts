@@ -361,7 +361,7 @@ export class Backend {
       second_position: p.other_positions?.[0],
       height_cm: p.height_cm,
       height_measured_in: p.height_measured_on?.slice(0, 7),
-      weight_kg: p.weight_kg,
+      weight_kg: p.weight_kg ?? undefined,
       dominant_hand: p.dominant_hand,
       governorate: p.governorate,
       registration: p.registration,
