@@ -902,7 +902,8 @@ func TestSameDeviceNoLongerHolds(t *testing.T) {
 	w.sql(part(t, "00019_all_ages_review", "up"))
 	w.sql(part(t, "00020_terms_and_marketing", "up"))
 	w.sql(part(t, "00021_invitation_messages", "up"))
-	w.sql("INSERT INTO terms_accepted (user_id, version, language) SELECT id, 1, 'ar' FROM users")
+	w.sql(part(t, "00022_terms_2", "up"))
+	w.sql("INSERT INTO terms_accepted (user_id, version, language) SELECT id, $1, 'ar' FROM users", liveTerms)
 	if p.signup().State != "open" || q.signup().State != "held" {
 		t.Fatalf("%+v %+v", p.signup(), q.signup())
 	}

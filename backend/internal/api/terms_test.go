@@ -2,12 +2,16 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
 	"scouting/internal/jobs"
 	"scouting/internal/seed"
 )
+
+// The newest version in the migrations.
+const liveTerms = 2
 
 func (w *world) newTerms() {
 	w.sql("INSERT INTO terms (version, text_ar, text_en) SELECT max(version) + 1, 'شروط', 'terms' FROM terms")
@@ -23,18 +27,18 @@ func TestNoAccountWithoutTheTerms(t *testing.T) {
 		}
 		device{w: w}.refused("POST", "/signup", adult, 422, code)
 	}
-	device{w: w}.refused("POST", "/signup", with(adult, "terms_version", 2), 409, "terms_changed")
+	device{w: w}.refused("POST", "/signup", with(adult, "terms_version", liveTerms+1), 409, "terms_changed")
 	p := w.signUp(2, stranger1)
 	// A child's word is not taken for it.
-	p.refused("POST", "/terms/accept", obj{"version": 1, "language": "ar"}, 403, "guardian_only")
+	p.refused("POST", "/terms/accept", obj{"version": liveTerms, "language": "ar"}, 403, "guardian_only")
 	page := w.approval(p.shared())
 	delete(page, "terms_version")
 	device{w: w}.refused("POST", "/guardian-requests/approve", page, 422, "terms_needed")
 	if p.signup().State != "waiting" || w.count("SELECT count(*) FROM users WHERE phone = $1", stranger1) != 0 {
 		t.Fatal("something was kept")
 	}
-	device{w: w}.do("POST", "/guardian-requests/approve", with(with(page, "terms_version", 1), "language", "en"), 200, nil)
-	if w.count("SELECT count(*) FROM terms_accepted t JOIN users u ON u.id = t.user_id WHERE u.phone = $1 AND t.version = 1 AND t.language = 'en'", stranger1) != 1 {
+	device{w: w}.do("POST", "/guardian-requests/approve", with(with(page, "terms_version", liveTerms), "language", "en"), 200, nil)
+	if w.count("SELECT count(*) FROM terms_accepted t JOIN users u ON u.id = t.user_id WHERE u.phone = $1 AND t.version = $2 AND t.language = 'en'", stranger1, liveTerms) != 1 {
 		t.Fatal("the guardian's acceptance wasn't kept as it was given")
 	}
 	if p.signup().State != "open" || w.count("SELECT count(*) FROM terms_accepted WHERE user_id = $1", p.me().ID) != 0 {
@@ -45,7 +49,7 @@ func TestNoAccountWithoutTheTerms(t *testing.T) {
 		TextAr  string `json:"text_ar"`
 	}
 	device{w: w}.do("GET", "/terms", nil, 200, &live)
-	if live.Version != 1 || !strings.Contains(live.TextAr, "التسويق") || !strings.Contains(device{w: w}.reads("/meta"), `"terms_version":1`) {
+	if live.Version != liveTerms || !strings.Contains(live.TextAr, "التسويق") || !strings.Contains(device{w: w}.reads("/meta"), fmt.Sprintf(`"terms_version":%d`, liveTerms)) {
 		t.Fatalf("version %d", live.Version)
 	}
 }
@@ -64,8 +68,8 @@ func TestNewTermsAreAskedForAndLetPeopleLeave(t *testing.T) {
 	p.do("GET", "/players", nil, 200, nil) // the player under 18 isn't asked
 	reviewer.do("GET", "/review/queue", nil, 200, nil)
 	device{w: w}.do("GET", "/terms?version=1", nil, 200, nil)
-	coach.refused("POST", "/terms/accept", obj{"version": 1, "language": "ar"}, 409, "terms_changed")
-	coach.do("POST", "/terms/accept", obj{"version": 2, "language": "ar"}, 204, nil)
+	coach.refused("POST", "/terms/accept", obj{"version": liveTerms, "language": "ar"}, 409, "terms_changed")
+	coach.do("POST", "/terms/accept", obj{"version": liveTerms + 1, "language": "ar"}, 204, nil)
 	coach.do("GET", "/cards", nil, 200, nil)
 	// The ways out.
 	g.do("POST", "/reports", obj{"about": "general", "reason": "other", "note": "x"}, 200, nil)
@@ -116,7 +120,7 @@ func TestWhenMarketingIsAllowed(t *testing.T) {
 	}
 	w.newTerms()
 	may("old terms", 0)
-	g.do("POST", "/terms/accept", obj{"version": 2, "language": "ar"}, 204, nil)
+	g.do("POST", "/terms/accept", obj{"version": liveTerms + 1, "language": "ar"}, 204, nil)
 	may("new terms", 1)
 	g.do("DELETE", "/players/"+card+"/consents/show_profile", nil, 204, nil)
 	may("withdrawn", 0)

@@ -241,3 +241,32 @@ test('a guardian reads both texts in the middle of answering and loses nothing',
   }
   await agree(guardian);
 });
+
+test('the terms on the page are the ones that the server keeps', async ({ browser }) => {
+  // Lines of both, without what only marks a heading, a point or a gap.
+  const lines = (text: string) =>
+    text
+      .split('\n')
+      .map((l) =>
+        l
+          .replace(/^(#+|-) /, '')
+          .replace(/[[\]]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      )
+      .filter(Boolean);
+  const kept = (await (await (await open(browser)).request.get('/v1/terms')).json()) as { version: number; text_ar: string; text_en: string };
+  for (const language of ['ar', 'en'] as const) {
+    const page = await open(browser);
+    if (language === 'en') await page.addInitScript(() => localStorage.setItem('lang', 'en'));
+    await page.goto('/terms');
+    await expect(page.locator('.version')).toHaveText(
+      language === 'ar' ? `النسخة ${kept.version}`.replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]!) : `Version ${kept.version}`,
+    );
+    const shown = await page.locator('.legal').evaluate((all) => {
+      all.querySelectorAll('.contents, .version').forEach((e) => e.remove());
+      return (all as HTMLElement).innerText;
+    });
+    expect(lines(shown)).toEqual(lines(language === 'ar' ? kept.text_ar : kept.text_en));
+  }
+});

@@ -47,3 +47,9 @@ export const keeps = {
   ended: 90,
   links: 365,
 };
+
+/**
+ * The version of the terms in pages/legal.tsx. The server keeps the same text in its table `terms`, and
+ * e2e/legal.spec.ts compares them. Whoever changes a word of the terms adds a version to both.
+ */
+export const termsVersion = 2;

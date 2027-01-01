@@ -19,7 +19,7 @@ func (w *world) adultBody(phone string) obj {
 	w.t.Helper()
 	body := w.signUpBody(phone, "")
 	delete(body, "guardian_phone")
-	return with(with(with(body, "birth_date", day(bornToday(20))), "version", 2), "terms_version", 1)
+	return with(with(with(body, "birth_date", day(bornToday(20))), "version", 2), "terms_version", liveTerms)
 }
 
 func (w *world) adult(n int) signedUp {
@@ -147,9 +147,9 @@ func TestUnder18NeedsAGuardianWhateverIsSent(t *testing.T) {
 	}
 	// A child can't agree for themselves later either.
 	p := w.signUp(7, stranger2)
-	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 403, "guardian_only")
+	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": liveTerms}, 403, "guardian_only")
 	p.approve(nil)
-	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 403, "guardian_only")
+	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": liveTerms}, 403, "guardian_only")
 }
 
 func TestAChildWhoThenSays18IsHeld(t *testing.T) {
@@ -284,7 +284,7 @@ func TestLooksUnder18(t *testing.T) {
 
 	// Everything is shut and hidden, and nothing is erased.
 	p.refused("GET", "/players/"+id, nil, 403, "guardian_approval_needed")
-	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 403, "guardian_only")
+	p.refused("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": liveTerms}, 403, "guardian_only")
 	p.refused("POST", "/signup/resend", nil, 422, "guardian_phone_needed")
 	if s := p.signup(); s.State != "waiting" || s.Adult || !s.PhoneNeeded || s.GuardianPhone != "" || s.ShareLink != "" || s.NextMessageAt != nil {
 		t.Fatalf("%+v", s)
@@ -446,8 +446,8 @@ func TestTurning18(t *testing.T) {
 				t.Fatalf("%+v", s)
 			}
 
-			p.refused("POST", "/signup/agree", obj{"version": 3, "language": "ar", "terms_version": 1}, 409, "consent_text_changed")
-			p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
+			p.refused("POST", "/signup/agree", obj{"version": 3, "language": "ar", "terms_version": liveTerms}, 409, "consent_text_changed")
+			p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": liveTerms}, 200, nil)
 			if s := p.signup(); s.State != "open" || !s.Adult || s.OwnYesNeeded {
 				t.Fatalf("%+v", s)
 			}
@@ -471,7 +471,7 @@ func TestTurning18(t *testing.T) {
 			if s := p.signup(); s.State != "closed" || !s.OwnYesNeeded || sees(coach, need, id) {
 				t.Fatalf("%+v", s)
 			}
-			p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
+			p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": liveTerms}, 200, nil)
 			if !sees(coach, need, id) {
 				t.Fatal("not shown after renewing")
 			}
@@ -488,7 +488,7 @@ func TestAFormerGuardianLeaves(t *testing.T) {
 	w.born(p.device, bornToday(18))
 	g.do("DELETE", "/me", nil, 204, nil)
 	w.cleanUp()
-	p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
+	p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": liveTerms}, 200, nil)
 	p.do("GET", "/players/"+id, nil, 200, nil)
 
 	// 18 while nobody had answered yet.
@@ -499,7 +499,7 @@ func TestAFormerGuardianLeaves(t *testing.T) {
 	if s := q.signup(); s.State != "waiting" || !s.OwnYesNeeded || s.ShareLink != "" {
 		t.Fatalf("%+v", s)
 	}
-	q.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
+	q.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": liveTerms}, 200, nil)
 	if s := q.signup(); s.State != "open" || !s.Adult {
 		t.Fatalf("%+v", s)
 	}

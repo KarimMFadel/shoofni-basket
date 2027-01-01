@@ -153,7 +153,7 @@ func TestWhoSeesCards(t *testing.T) {
 	allow(reviewer, r.device, true)
 	w.born(r.device, bornToday(18))
 	nothing(r.device, "account_closed")
-	r.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
+	r.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": liveTerms}, 200, nil)
 	r.seesCard(card, video, false)
 	// And an adult's yes doesn't last when they turn out to be a child.
 	allow(reviewer, r.device, true)

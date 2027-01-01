@@ -111,7 +111,7 @@ func (w *world) approval(secret string) obj {
 	var c code
 	device{w: w}.do("POST", "/guardian-requests/code", obj{"token": secret}, 200, &c)
 	return obj{"token": secret, "code": c.DevCode, "request_id": c.RequestID, "name": "ولي أمر", "relation": "mother",
-		"version": 2, "terms_version": 1, "language": "ar", "client": "app"}
+		"version": 2, "terms_version": liveTerms, "language": "ar", "client": "app"}
 }
 
 // approve returns the guardian's device.
@@ -418,7 +418,7 @@ func TestOldLinksDoNothing(t *testing.T) {
 		for path, body := range map[string]obj{
 			"open": {"token": secret}, "code": {"token": secret}, "decline": {"token": secret},
 			"approve": {"token": secret, "code": "123456", "request_id": "00000000-0000-0000-0000-000000000000", "name": "x",
-				"relation": "father", "version": 2, "terms_version": 1, "language": "ar", "client": "app"},
+				"relation": "father", "version": 2, "terms_version": liveTerms, "language": "ar", "client": "app"},
 		} {
 			device{w: w}.refused("POST", "/guardian-requests/"+path, body, 404, "link_over")
 		}

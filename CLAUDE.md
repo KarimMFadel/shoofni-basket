@@ -102,4 +102,5 @@
   The kept answer holds the version of the text that was ticked; a new text needs a new yes. A player's account that isn't open sees only `/waiting`.
 - `legal.tsx` says what is kept, who sees it, for how long and what stays after deletion. Whoever changes one of these in
   the code changes the page too, in both languages. Gaps are filled only with what Karim settled, in `operator.ts`.
+  A changed word in the terms is a new version: a row in `terms` in a migration of its own, and `termsVersion`. An e2e test compares them, and everybody is asked again.
 - Times are shown and typed in Cairo time, wherever the device is (`src/format.ts`).

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { digits, wireDay } from '../format';
 import { t } from '../lang';
 import { siteName } from '../name';
-import { gaps, keeps, operator } from '../operator';
+import { gaps, keeps, operator, termsVersion } from '../operator';
 import { api } from '../api';
 import { erased, leave } from '../leave';
 import { Erase } from '../ui/erase';
@@ -54,7 +54,7 @@ const Contact = () => (
   />
 );
 
-function Legal({ title, lead, contents, children }: { title: string; lead: ReactNode; contents?: Part[]; children?: ReactNode }) {
+function Legal({ title, lead, contents, version, children }: { title: string; lead: ReactNode; contents?: Part[]; version?: number; children?: ReactNode }) {
   const navigate = useNavigate();
   return (
     <Open
@@ -74,6 +74,7 @@ function Legal({ title, lead, contents, children }: { title: string; lead: React
         <div className="legal stack">
           <h1>{title}</h1>
           <p>{lead}</p>
+          {version && <p className="quiet version">{t(`النسخة ${digits(version)}`, `Version ${version}`)}</p>}
           {operator.inForce ? (
             <p className="quiet">{t(`سارية من ${wireDay(operator.inForce)}.`, `In force from ${wireDay(operator.inForce)}.`)}</p>
           ) : (
@@ -140,12 +141,12 @@ const privacy: Part[] = [
           'The guardian: their name, mobile number and relation to the player. Also that a reviewer called them, if one did.',
         ),
         t(
-          'الموافقات، من ولي الأمر أو من اللاعب اللي عنده ١٨ سنة أو أكتر: على أنهي نص، وبأنهي لغة، وإمتى، ولحد إمتى.',
-          'Consents, from the guardian or from a player of 18 or over: to which text, in which language, when, and until when.',
+          'الموافقات، من ولي الأمر أو من اللاعب اللي عنده ١٨ سنة أو أكتر: على أنهي نص، وبأنهي لغة، وإمتى، ولحد إمتى. وكمان أنهي نسخة من الشروط اتقبلت، وبأنهي لغة، وإمتى. ولو حد طلب نوقّف التسويق، بنسجّل ده.',
+          'Consents, from the guardian or from a player of 18 or over: to which text, in which language, when, and until when. Also which version of the terms was accepted, in which language and when. If someone asks us to stop marketing, we record that.',
         ),
         t(
-          'كارت اللاعب: الاسم الأول، وتاريخ الميلاد، وولد ولا بنت، والمركز، والطول، والوزن، والإيد الأساسية، ولعب فين، والأندية اللي لعب فيها بسنينها وفرقها وإنجازاتها، والقيد، والمحافظة، ويقدر يسافر لحد فين، والأيام المناسبة، ونقط القوة واللي بيشتغل عليه، والإحصائيات. الأندية والوزن اختياريين.',
-          "The player's card: first name, date of birth, boy or girl, position, height, weight, main hand, where they played, the clubs they played for with years, teams and achievements, registration, governorate, how far they can travel, suitable days, strengths and what they work on, and statistics. The clubs and the weight are optional.",
+          'كارت اللاعب: الاسم الأول، وتاريخ الميلاد، وولد ولا بنت، والمركز، والطول، والوزن، والإيد الأساسية، ولعب فين، والأندية اللي لعب فيها بسنينها وفرقها وإنجازاتها، والقيد، والمحافظة، ويقدر يسافر لحد فين، والأيام المناسبة، ونقط القوة واللي بيشتغل عليه، والإحصائيات. الأندية والوزن اختياريين، وكمان حسابات السوشيال ميديا لو كتبتها.',
+          "The player's card: first name, date of birth, boy or girl, position, height, weight, main hand, where they played, the clubs they played for with years, teams and achievements, registration, governorate, how far they can travel, suitable days, strengths and what they work on, and statistics. The clubs and the weight are optional, and so are social media accounts if you enter them.",
         ),
         t(
           'الصورة، وهي اختيارية: صورة واحدة للاعب، بعد ما الحساب يفتح. بنعمل منها نسختين أصغر من غير مكان التصوير ووقته، ومش بنحفظ الملف الأصلي.',
@@ -196,14 +197,14 @@ const privacy: Part[] = [
     <>
       <p>
         {t(
-          'عشان المدربين يلاقوا لاعيبة ويبعتوا لهم دعوات تمرين، واللاعيبة يشوفوا بعض، واللاعب أو ولي أمره يقرر. وعشان نراجع الكروت والصور والفيديوهات، ونتابع الدعوات، ونتصل لو احتجنا نتأكد، ونحقق في البلاغات، ونمنع سوء الاستخدام.',
-          'So that coaches can find players and invite them to tryouts, players can see each other, and the player or guardian can decide. Also to review cards, photos and videos, to follow the invitations, to call if we need to check something, to look into reports and to prevent misuse.',
+          'عشان المدربين يلاقوا لاعيبة ويبعتوا لهم دعوات تمرين، واللاعيبة يشوفوا بعض، واللاعب أو ولي أمره يقرر. وعشان نراجع الكروت والصور والفيديوهات، ونتابع الدعوات، ونتصل لو احتجنا نتأكد، ونحقق في البلاغات، ونمنع سوء الاستخدام. ولما نبدأ التسويق للموقع، هنستخدم فيه الصور والفيديوهات وبيانات الكارت زي ما مكتوب في الشروط.',
+          'So that coaches can find players and invite them to tryouts, players can see each other, and the player or guardian can decide. Also to review cards, photos and videos, to follow the invitations, to call if we need to check something, to look into reports and to prevent misuse. Once we start marketing the site, we use photos, videos and card details for it, as the terms say.',
         )}
       </p>
       <p>
         {t(
-          'الأساس هو الموافقة: من ولي الأمر للي تحت ١٨ سنة، ومن اللاعب نفسه من ١٨ سنة. فيه موافقة على فتح حساب اللاعب، وموافقة تانية منفصلة على ظهور الكارت والصورة والفيديوهات لكل اللي عندهم حساب مفتوح، وموافقة اختيارية إن المدرب يسأل عنه في ناديه السابق. كل موافقة ليها مدة مكتوبة قدامك وانت بتوافق. قبل رد ولي الأمر بنحفظ بيانات الطلب بس، عشان نقدر نسأله.',
-          "The basis is consent: the guardian's for a player under 18, and the player's own from 18. There is one to open the player's account, a separate one to show the card, photo and videos to everyone with an open account, and an optional one for a coach to ask about the player at their previous club. Each lasts for the time shown when you agree. Before the guardian answers, we keep only the details of the request, so that we can ask them.",
+          'الأساس هو الموافقة: من ولي الأمر للي تحت ١٨ سنة، ومن اللاعب نفسه من ١٨ سنة. فيه موافقة على فتح حساب اللاعب، وموافقة تانية منفصلة على ظهور الكارت والصورة والفيديوهات لكل اللي عندهم حساب مفتوح، والنص الجديد منها فيه التسويق كمان، وموافقة اختيارية إن المدرب يسأل عنه في ناديه السابق. كل موافقة ليها مدة مكتوبة قدامك وانت بتوافق. قبل رد ولي الأمر بنحفظ بيانات الطلب بس، عشان نقدر نسأله.',
+          "The basis is consent: the guardian's for a player under 18, and the player's own from 18. There is one to open the player's account, a separate one to show the card, photo and videos to everyone with an open account, whose new text also covers marketing, and an optional one for a coach to ask about the player at their previous club. Each lasts for the time shown when you agree. Before the guardian answers, we keep only the details of the request, so that we can ask them.",
         )}
       </p>
     </>,
@@ -224,6 +225,10 @@ const privacy: Part[] = [
         t(
           'كل اللي عنده حساب مفتوح، يعني المدربين واللاعيبة التانيين وأولياء الأمور وإداريين الأندية: الاسم الأول، والسن، وولد ولا بنت، والمركز، والطول، والوزن، والإيد الأساسية، والقيد، والمحافظة، ونقط القوة، ولعب فين، والأندية، والصورة، والفيديوهات. وده بس بعد مراجعتنا، وبعد الموافقة على ظهور الكارت.',
           'Everyone with an open account, which means coaches, other players, guardians and club officers: the first name, age, boy or girl, position, height, weight, main hand, registration, governorate, strengths, where they played, clubs, photo and videos. Only after our review, and after consent to show the card.',
+        ),
+        t(
+          'حسابات السوشيال ميديا، لو كتبتها، بتظهر للي يقدروا يشوفوا الكارت، وبس بعد الموافقة على نص بيقول ده. بيقدروا يوصلوا للاعب منها بره الموقع. إحنا مش بنستخدمها، ولا في التسويق.',
+          'Social media accounts, if you enter them, are shown to those who may see the card, and only after a yes to a text that says so. They can reach the player there, outside the site. We don’t use them, not in marketing either.',
         ),
         t(
           'خد بالك: لو كتبت النادي الحالي، كل دول هيعرفوا اللاعب بيتمرن فين. تقدر تسيبه فاضي.',
@@ -279,8 +284,8 @@ const privacy: Part[] = [
             {t('الأكواد والرسايل بتتبعت عن طريق: ', 'Codes and messages are sent through: ')}
             <Known of="messages" />
             {t(
-              '. بيوصلها رقم الموبايل ونص الرسالة، وفيه أحيانًا اسم اللاعب الأول.',
-              ". They get the mobile number and the message, which sometimes has the player's first name.",
+              '. بيوصلها رقم الموبايل ونص الرسالة، وفيه أحيانًا اسم اللاعب الأول. رسالة الدعوة فيها لينك بس، من غير اسم ولا ميعاد ولا مكان.',
+              ". They get the mobile number and the message, which sometimes has the player's first name. A message about an invitation has only a link, and no name, time or place.",
             )}
           </>,
         ]}
@@ -316,16 +321,16 @@ const privacy: Part[] = [
           `A player's request without an answer from the guardian: erased after ${days(keeps.guardianWait)}. If they decline, at once. If the request waits for a reviewer to look at it: at most ${days(keeps.held)}.`,
         ),
         t(
-          `حساب اللاعب اللي مدة الموافقة عليه خلصت: بيتقفل، ولو ما اتجددتش بيتمسح بعد ${days(keeps.ended)}.`,
-          `A player's account whose consent ran out: it closes, and is erased after ${days(keeps.ended)} unless renewed.`,
+          `حساب اللاعب اللي مدة الموافقة عليه خلصت: بيتقفل، ولو ما اتجددتش بيتمسح بعد ${days(keeps.ended)}. لو اللاعب الكبير ولي أمر لاعب تحت ١٨، حسابه بيفضل طول ما حساب اللاعب ده موجود.`,
+          `A player's account whose consent ran out: it closes, and is erased after ${days(keeps.ended)} unless renewed. The account of an adult player who is the guardian of a player under 18 stays as long as that player's account does.`,
         ),
         t(
           `لما اللاعب يتم ١٨ سنة، موافقة ولي أمره بتنتهي، ودعوات التمرين المفتوحة بتتلغي، والكارت بيختفي لحد ما اللاعب يوافق بنفسه. لو ما وافقش على الحساب في ${days(keeps.ended)}، كله بيتمسح.`,
           `When a player turns 18, the guardian's consent ends, open invitations are cancelled and the card is hidden until the player agrees for themselves. Without their yes to the account in ${days(keeps.ended)}, all of it is erased.`,
         ),
         t(
-          'الكارت اللي ولي الأمر عمله من غير حساب للاعب بيختفي لما اللاعب يتم ١٨، وبيفضل محفوظ لحد ما ولي الأمر يمسحه.',
-          'A card that a guardian made, without an account for the player, is hidden when the player turns 18 and stays stored until the guardian deletes it.',
+          `الكارت اللي ولي الأمر عمله من غير حساب للاعب بيختفي لما اللاعب يتم ١٨، وبيتمسح بعدها بـ ${days(keeps.ended)}.`,
+          `A card that a guardian made, without an account for the player, is hidden when the player turns 18 and erased ${days(keeps.ended)} later.`,
         ),
         t(
           `اللي سجّل إن سنه ١٨ وطلع أصغر، أو اللي وافق عليه مش ولي أمره: المراجع بيرجّع الحساب لانتظار ولي الأمر. الكارت بيختفي، والموافقات والدعوات بتتلغي، والصورة والفيديوهات بيفضلوا محفوظين من غير ما حد غير المراجع يشوفهم. ولو ولي أمره ما وافقش في ${days(keeps.held)}، كله بيتمسح.`,
@@ -412,7 +417,10 @@ const privacy: Part[] = [
           'تحت ١٨، موافقات التمرينات ومشاركة الرقم والحظر في إيد ولي الأمر بس.',
           'Under 18, agreeing to tryouts, sharing the number and blocking are for the guardian only.',
         ),
-        t('مفيش شات بين المدربين واللاعيبة.', 'There is no chat between coaches and players.'),
+        t(
+          'مفيش شات جوه الموقع بين المدربين واللاعيبة. بس حسابات السوشيال ميديا، لو اتكتبت، بتخلّي الناس تكلّم اللاعب مباشرة بره الموقع.',
+          'There is no chat on the site between coaches and players. But social media accounts, if entered, let people write to the player directly, outside the site.',
+        ),
       ]}
     />,
   ],
@@ -521,8 +529,16 @@ const terms: Part[] = [
         ),
         t('لو فيه أطفال تانيين باينين في الفيديو، لازم أهلهم يكونوا موافقين.', 'If other children can be recognised in the video, their parents must agree.'),
         t(
-          'ما تحطش في الكارت أو الصورة أو الفيديو رقم تليفون أو عنوان أو اسم مدرسة أو حساب سوشيال ميديا.',
-          'Put no phone number, address, school name or social media account in the card, photo or video.',
+          'ما تحطش في الكارت أو الصورة أو الفيديو رقم تليفون أو عنوان أو اسم مدرسة. وحسابات السوشيال ميديا تتكتب في خاناتها بس.',
+          'Put no phone number, address or school name in the card, photo or video. Social media accounts go only in their own fields.',
+        ),
+        t(
+          'البيانات اللي بتضيفها بتشاركها على مسؤوليتك الشخصية. ولو اللاعب تحت ١٨، المسؤولية دي على ولي أمره. فكّر قبل ما تكتب أي حاجة الناس هتشوفها.',
+          'The details you add, you share on your own responsibility. If the player is under 18, that responsibility is their guardian’s. Think before you write anything that people will see.',
+        ),
+        t(
+          'حسابات السوشيال ميديا اختيارية. لو كتبتها، اللي بيشوف الكارت يقدر يوصل للاعب منها بره الموقع، وإحنا مش بنشوف الكلام ده ولا بنراجعه. الموقع نفسه مش هيستخدم الحسابات دي.',
+          'Social media accounts are optional. If you enter them, whoever sees the card can reach the player there, outside the site, and we neither see nor check what is said. The site itself does not use these accounts.',
         ),
         t('ممنوع أي محتوى جنسي أو عنيف أو مهين، أو حاجة مش من حقك تنشرها.', 'No sexual, violent or degrading content, and nothing you have no right to share.'),
         t(
@@ -558,8 +574,8 @@ const terms: Part[] = [
           'If the player is under 18, the permission comes from their guardian, who accepts these terms, also when the player did the uploading. It is part of the terms for everyone, not a separate choice.',
         ),
         t(
-          'مش هننشر في التسويق رقم تليفون ولا تاريخ الميلاد ولا النادي الحالي للاعب تحت ١٨.',
-          'In marketing we never publish a phone number, the date of birth, or the current club of a player under 18.',
+          'مش هننشر في التسويق رقم تليفون ولا تاريخ الميلاد ولا حسابات السوشيال ميديا، ولا النادي الحالي للاعب تحت ١٨.',
+          'In marketing we never publish a phone number, the date of birth, social media accounts, or the current club of a player under 18.',
         ),
         t(
           'لو الموافقة اتسحبت أو مدتها خلصت، أو اللاعب تم ١٨ سنة ولسه ما وافقش بنفسه، أو الحساب اتمسح، بنوقّف الاستخدام ونشيل اللي على صفحاتنا. اللي ناس تانية نسخته قبلها مش هنقدر نرجّعه. وتقدر كمان تطلب مننا نوقّف التسويق لوحده، والكارت يفضل زي ما هو.',
@@ -581,7 +597,10 @@ const terms: Part[] = [
           'ممنوع تطلب من اللاعب أو أهله فلوس أو هدايا مقابل تمرينة أو مكان في الفريق. لو التمرينة ليها تكلفة، اكتبها في الدعوة.',
           'Never ask a player or family for money or gifts in return for a tryout or a place in the team. If a tryout costs something, write it in the invitation.',
         ),
-        t('ممنوع تتواصل مع لاعب تحت ١٨ من ورا ولي أمره.', "Never contact a player under 18 behind their guardian's back."),
+        t(
+          'ممنوع تتواصل مع لاعب تحت ١٨ من ورا ولي أمره، ولا حتى على السوشيال ميديا.',
+          "Never contact a player under 18 behind their guardian's back, not on social media either.",
+        ),
         t(
           'دعوة التمرينة بتوصل للاعب على طول، وتحت ١٨ ولي الأمر هو اللي بيرد. التمرينة في الميعاد والمكان المكتوبين، وأي تغيير محتاج موافقة جديدة. وإداري النادي والمراجع عندنا بيوصلهم إشعار ويقدروا يلغوها.',
           'An invitation to a tryout goes to the player at once, and under 18 the guardian answers. The tryout is at the time and place written, and any change needs a new yes. The club officer and our reviewers are told, and can call it off.',
@@ -603,8 +622,8 @@ const terms: Part[] = [
           "Don't record, download or publish another person's card, photo or video outside the site.",
         ),
         t(
-          'ممنوع تستخدم اللي شفته عشان توصل للاعب أو تضايقه. المدرب اللي عايز لاعب يبعت دعوة من هنا.',
-          "Don't use what you saw to find or bother a player. A coach who wants a player sends an invitation here.",
+          'ممنوع تستخدم اللي شفته عشان تضايق لاعب، أو توصل له بطريقة مش مكتوبة في كارته. المدرب اللي عايز لاعب يبعت دعوة من هنا.',
+          "Don't use what you saw to bother a player, or to reach them in a way that is not on their card. A coach who wants a player sends an invitation here.",
         ),
       ]}
     />,
@@ -686,6 +705,7 @@ export const Terms = () => (
       `The rules of the ${siteName} website and app, for players, guardians, coaches and clubs.`,
     )}
     contents={terms}
+    version={termsVersion}
   />
 );
 
@@ -727,6 +747,10 @@ const Stays = () => (
         t(
           'سجل بالتغييرات وتاريخها، من غير المحتوى. فيه رقم داخلي بدل اسمك وموبايلك.',
           'A history of changes and their dates, without the content. It has an internal number in place of your name and mobile number.',
+        ),
+        t(
+          'أنهي نسخة من الشروط اتقبلت، وبأنهي لغة وإمتى، برقم داخلي بدل اسمك.',
+          'Which version of the terms was accepted, in which language and when, with an internal number in place of your name.',
         ),
         t(
           `سجل بمين فتح كل كارت، ومين قدر يشوف كل صورة وفيديو، بأرقام داخلية: ${days(keeps.links)}.`,
@@ -835,8 +859,8 @@ export function DeleteAccount() {
               "A player's account: name, number, card, photo, videos, consents and invitations. If they are under 18 and the guardian had approved it, the guardian is told. If the player is a guardian of players under 18, those accounts, cards, photos and videos are erased too.",
             ),
             t(
-              'حساب ولي الأمر: اسمه ورقمه، وحسابات اللاعيبة تحت ١٨ اللي هو ولي أمرهم، والكروت اللي عملها، بصورهم وفيديوهاتهم.',
-              "A guardian's account: name and number, the accounts of players under 18 they answer for, and the cards they made, with their photos and videos.",
+              'حساب ولي الأمر: اسمه ورقمه، وحسابات اللاعيبة تحت ١٨ اللي هو ولي أمرهم، والكروت اللي عملها، بصورهم وفيديوهاتهم. لو المراجع لسه بيراجع موافقته على حساب، الحساب ده مش بيتمسح، وبيرجع يستنى ولي أمر.',
+              "A guardian's account: name and number, the accounts of players under 18 they answer for, and the cards they made, with their photos and videos. An account whose approval a reviewer is still checking isn't erased. It goes back to waiting for a guardian.",
             ),
             t(
               'حساب المدرب أو إداري النادي: اسمه ورقمه، وصفته في النادي بتقف، ودعوات المدرب اللي لسه ما خلصتش بتتلغي.',
