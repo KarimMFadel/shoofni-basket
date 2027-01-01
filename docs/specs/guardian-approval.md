@@ -105,9 +105,11 @@ On the birthday, by the date in Egypt, the guardian's yes no longer covers the p
 Home page, the guardian's page ("under 18"), age errors, the promise "we call you", "a reviewer calls first" on held pages, the privacy policy and terms, demo data.
 
 **Must be tested**
-Under 18 can't get an account without a guardian, whatever the client sends; an adult never meets a guardian step; birthdays at 6 and 18 by the date in Egypt; the held case after an earlier under 18 date; "looks under 18" closes what it should; a card is published with no call and a coach sees it; a coach's phone as guardian is still held; turning 18 hides the card until the player's own yes; adults and children don't see each other's cards; installed 0.5.x apps keep working.
+Under 18 can't get an account without a guardian, whatever the client sends; an adult never meets a guardian step; birthdays at 6 and 18 by the date in Egypt; the held case after an earlier under 18 date; "looks under 18" closes what it should; a card is published with no call and a coach sees it; a coach's phone as guardian is still held; turning 18 hides the card until the player's own yes; installed 0.5.x apps keep working.
 Then Karim's attack review.
 
 **Lawyer, later, as Karim chose**: turning 18, and a child who claims to be 18. Real people's data, real messages and publishing still wait for Karim's explicit word.
 
 **Order (Karim, 2027-01-01 22:36 Cairo):** backend and website now. The app's part of version 2 waits. The new name and look are separate work, not part of this change.
+
+**Who sees cards** is settled in `who-sees-cards.md`: everyone with an open account.
