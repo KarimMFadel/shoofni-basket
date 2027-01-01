@@ -94,7 +94,7 @@ Map<String, String> get notices => {
   'invitation_cancelled': t('دعوة اتلغت', 'An invitation was cancelled'),
   'answers_due': t('وقت الرد قرّب، وفيه لاعيبة لسه ما رديتش عليهم', 'Time to answer is running out, and some players still have no answer'),
   'invitation_needs_confirming_again': t('دعوة محتاجة النادي يأكدها من تاني', 'An invitation needs the club to confirm it again'),
-  'account_opened': t('حساب اللاعب اتفتح', "The player's account is open"),
+  'account_opened': t('الحساب اتفتح', 'The account is open'),
   'account_held': t('موافقة ولي الأمر عند المراجع', "The reviewer has the guardian's approval"),
   'account_refused': t('المراجع ما فتحش حساب اللاعب، وبياناته اتمسحت', "The reviewer didn't open the player's account, and its details are erased"),
   'approval_held': t('موافقة ولي أمر مستنية المراجعة على الموقع', "A guardian's approval waits for review on the website"),
@@ -133,13 +133,17 @@ const governorates = {
   'شمال سيناء': 'North Sinai',
   'جنوب سيناء': 'South Sinai',
 };
+/// Before a child writes or films something that other people will see.
+String get keepSafe => t('ما تكتبش وما تصوّرش عنوانك أو مدرستك أو أرقام تليفونات، وما تركزش على وش ولاد تانيين.',
+    "Don't write or film a home address, a school or phone numbers, and don't focus on other children's faces.");
+
 String placeName(String governorate) => t(governorate, governorates[governorate] ?? governorate);
 
 Map<String, String> get _errors => {
   'wrong_code': t('الكود غلط أو وقته خلص. اطلب كود جديد لو محتاج.', 'The code is wrong or has expired. Ask for a new one if you need it.'),
   'too_many_codes': t('طلبت أكواد كتير. استنى ربع ساعة وجرّب تاني.', 'Too many codes requested. Wait 15 minutes and try again.'),
   'signed_out': t('سجّل دخولك من تاني.', 'Please sign in again.'),
-  'consent_needed': t('لازم توافق على عرض الكارت الأول.', 'You need to agree to showing the card first.'),
+  'consent_needed': t('لازم ولي الأمر يوافق على عرض الكارت الأول.', 'The guardian needs to agree to showing the card first.'),
   'consent_text_changed': t('نص الموافقة اتغيّر. اقرا النص الجديد ووافق عليه.', 'The consent text has changed. Read the new one and agree to it.'),
   'key_reused': t('حصل لخبطة في الطلب. جرّب تاني.', 'That request got mixed up. Try again.'),
   'too_many_clips': t('وصلت لأقصى عدد فيديوهات. امسح واحد الأول.', 'You have the most videos allowed. Delete one first.'),
@@ -158,9 +162,10 @@ Map<String, String> get _errors => {
   'account_closed': t('الحساب مقفول دلوقتي. اتكلم مع ولي أمرك.', 'The account is closed for now. Talk to your guardian.'),
   'guardian_only': t('ولي الأمر بس اللي يقدر يعمل ده.', 'Only the guardian can do this.'),
   'guardian_must_start': t('في السن ده ولي الأمر هو اللي بيعمل الحساب ويضيف اللاعب.', 'At this age the guardian opens the account and adds the player.'),
+  'request_over': t('وقت الطلب خلص من غير رد. اتكلم مع ولي أمرك، وتقدر تبدأ من جديد.', 'The request ran out without an answer. Talk to your guardian, and you can start again.'),
   'same_phone': t('رقم ولي الأمر لازم يكون غير رقمك.', "The guardian's number must be different from yours."),
   'phone_taken': t('الرقم ده ليه حساب. ارجع وسجّل دخولك بيه.', 'This number already has an account. Go back and sign in with it.'),
-  'signup_refused': t('مش هينفع تفتح حساب بالرقم ده دلوقتي. خلي ولي أمرك يكلّمنا.', "An account can't be opened with this number now. Ask your guardian to contact us."),
+  'signup_refused': t('مش هينفع تفتح حساب بالرقم ده دلوقتي.', "An account can't be opened with this number now."),
   'not_waiting': t('الحساب ده ما بقاش مستني رد. اسحب الصفحة لتحت عشان تتحدّث.', 'This account is no longer waiting. Pull the page down to refresh it.'),
   'already_corrected': t('الرقم اتصحح مرة قبل كده. الغي الطلب وابدأ من جديد.', 'The number was already corrected once. Cancel the request and start again.'),
   'too_soon': t('استنى شوية قبل ما تطلب رسالة تانية.', 'Wait a while before asking for another message.'),

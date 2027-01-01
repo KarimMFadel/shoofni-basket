@@ -18,8 +18,8 @@ String _myReports(BuildContext context) => context.session.me!.isPlayer ? t('ب�
 /// The state's child helpline, day and night.
 const _helpline = '16000';
 
-class _Danger extends StatelessWidget {
-  const _Danger();
+class Danger extends StatelessWidget {
+  const Danger({super.key});
 
   @override
   Widget build(BuildContext context) => Note(
@@ -99,7 +99,7 @@ class _ReportScreenState extends State<ReportScreen> {
         body: Screen(key: const ValueKey('sent'), children: [
           Text(t('المراجع هيقراه، وهيوصلك إشعار لما يخلّص مراجعته. $_whoKnows', 'The reviewer will read it, and you will get a notification when they finish. $_whoKnows')),
           if (_block != null) Text(t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'They are blocked too, and open invitations with them are cancelled.')),
-          const _Danger(),
+          const Danger(),
           OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: Text(_myReports(context))),
         ]),
       );
@@ -109,7 +109,7 @@ class _ReportScreenState extends State<ReportScreen> {
       body: Screen(
         bottom: ActionButton(t('ابعت البلاغ', 'Send report'), _send),
         children: [
-          const _Danger(),
+          const Danger(),
           Text(_whoKnows),
           Box(children: [
             if (widget.abouts.length > 1)
@@ -204,13 +204,18 @@ class MyReportsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(_myReports(context))),
         body: Loader<(List<MyReport>, List<Block>)>(
-          load: (api) => (api.reports(), api.blocks()).wait,
+          load: (api) async {
+            final a = api.reports(), b = api.blocks();
+            await Future.wait([a, b]);
+            return (await a, await b);
+          },
           builder: (context, data, reload) {
             final (reports, blocks) = data;
             if (reports.isEmpty && blocks.isEmpty) {
-              return Empty(title: context.session.me!.isPlayer ? t('مفيش بلاغات', 'No reports') : t('مفيش بلاغات ولا حظر', 'No reports or blocks'), body: t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press “Report a problem”.'));
+              return Screen(children: [const Danger(), Text(context.session.me!.isPlayer ? t('مفيش بلاغات', 'No reports') : t('مفيش بلاغات ولا حظر', 'No reports or blocks'), style: context.text.titleMedium), Text(t('لو حصلت مشكلة، افتح الدعوة ودوس «بلّغ عن مشكلة».', 'If there is a problem, open the invitation and press “Report a problem”.'))]);
             }
             return Screen(children: [
+              const Danger(),
               if (reports.isNotEmpty) Text(t('بلاغاتي', 'My reports'), style: context.text.titleMedium),
               if (reports.isNotEmpty)
                 LineBox(children: [

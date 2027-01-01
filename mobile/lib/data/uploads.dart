@@ -71,6 +71,7 @@ final class _ClipHandler extends LogicalTaskHandler {
       case 404: // The clip was deleted, or the consent withdrawn.
         await _delete(File(context.filePath(context.task)));
         return LogicalTaskResponse.fail(context.task, TaskException('gone'));
+      case 403: // The player's account is closed for now. Kept too: it goes on once the account is open.
       case 401: // Kept on the phone: it goes on after the next sign-in.
         return LogicalTaskResponse.fail(context.task, TaskException('signed_out'));
     }
@@ -247,7 +248,7 @@ class BackgroundUploads extends Uploads {
     FileDownloader().configureNotificationForGroup(
       _group,
       running: TaskNotification(t('بنرفع الفيديو', 'Uploading the video'), t('{progress}. تقدر تقفل التطبيق والرفع هيكمّل', '{progress}. You can close the app and the upload will carry on')),
-      complete: TaskNotification(t('الفيديو اترفع', 'The video was uploaded'), t('هيظهر للمدربين بعد المراجعة', 'Coaches will see it after the review')),
+      complete: TaskNotification(t('الفيديو اترفع', 'The video was uploaded'), t('المراجع هيشوفه الأول', 'The reviewer looks at it first')),
       error: TaskNotification(t('الرفع وقف', 'The upload stopped'), t('افتح التطبيق عشان يكمّل من مكانه', 'Open the app so it can carry on')),
       progressBar: true,
     );

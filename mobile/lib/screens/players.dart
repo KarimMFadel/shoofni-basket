@@ -17,7 +17,11 @@ class PlayersScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Loader<(List<Player>, List<Invitation>, List<PlayerAccount>)>(
-        load: (api) => (api.players(), api.invitations(), api.playerAccounts()).wait,
+        load: (api) async {
+          final a = api.players(), b = api.invitations(), c = api.playerAccounts();
+          await Future.wait([a, b, c]); // Gives the first error as it is, to be put into words.
+          return (await a, await b, await c);
+        },
         builder: (context, data, reload) {
           final (players, invitations, accounts) = data;
           Future<void> add() async {

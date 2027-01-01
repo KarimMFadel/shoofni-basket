@@ -164,6 +164,7 @@ class _AddClipState extends State<AddClip> {
                 Expanded(child: Text(tip)),
               ]),
           ]),
+          Note(keepSafe, title: t('خلّي بالك', 'Stay safe'), icon: Icons.shield_outlined),
           MainButton(onPressed: () => _pick(camera: false), icon: Icons.video_library_outlined, child: Text(t('اختار من الموبايل', 'Choose from this phone'))),
           OutlinedButton.icon(
               onPressed: () => _pick(camera: true), icon: const Icon(Icons.videocam_outlined), label: Text(t('صوّر دلوقتي', 'Record now'))),

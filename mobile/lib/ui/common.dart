@@ -34,7 +34,10 @@ extension Reach on BuildContext {
 
 /// Loads [T], shows a wait or a problem with a way out, and reloads on pull.
 class Loader<T> extends StatefulWidget {
-  const Loader({required this.load, required this.builder, super.key});
+  const Loader({required this.load, required this.builder, this.wayOut, super.key});
+
+  /// What can still be done when nothing could be loaded.
+  final Widget? wayOut;
   final Future<T> Function(Api api) load;
   final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;
 
@@ -81,12 +84,15 @@ class _LoaderState<T> extends State<Loader<T>> {
     if (_error != null) {
       return Empty(
         title: errorText(_error!),
-        action: OutlinedButton(
-            onPressed: () {
-              setState(() => _error = null);
-              _load();
-            },
-            child: Text(t('جرّب تاني', 'Try again'))),
+        action: Column(spacing: 12, children: [
+          OutlinedButton(
+              onPressed: () {
+                setState(() => _error = null);
+                _load();
+              },
+              child: Text(t('جرّب تاني', 'Try again'))),
+          ?widget.wayOut,
+        ]),
       );
     }
     return const Center(child: CircularProgressIndicator());

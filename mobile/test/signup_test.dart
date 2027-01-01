@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -9,11 +10,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:scouting/data/api.dart';
 import 'package:scouting/data/demo.dart';
 import 'package:scouting/data/language.dart';
+import 'package:scouting/data/media.dart';
 import 'package:scouting/data/session.dart';
 import 'package:scouting/screens/watch.dart';
 import 'package:scouting/ui/court.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'helpers.dart';
+import 'trouble_test.dart' show ListUploads;
 
 Future<void> _birth(WidgetTester t_, String arabicYear) async {
   await t_.choose('اختار التاريخ');
@@ -48,7 +54,7 @@ void main() {
     expect(find.text(w('رقم ولي الأمر لازم يكون غير رقمك.')), findsOneWidget);
     await tester.write('اسمك الأول', 'نور');
     await _birth(tester, '٢٠١٦');
-    expect(find.textContaining(t('ولي الأمر هو اللي بيعمل الحساب', 'your guardian opens the account')), findsOneWidget);
+    expect(find.textContaining(t('ولي الأمر هو اللي بيضيفك', 'your guardian adds you')), findsOneWidget);
     expect(line.sent.where((s) => s.$1 == 'code'), hasLength(1)); // Only the demo's try to sign in.
     await tester.pressText(t('١ يناير ٢٠١٦', '1 January 2016'));
     await tester.choose('٢٠١٢');
@@ -65,6 +71,12 @@ void main() {
     expect(find.text(w('مستنيين موافقة ولي أمرك')), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     await shot(tester, '32-waiting');
+    final top = tester.getTopLeft(find.text(w('ابعته لولي أمرك بس، مش لجروب'))).dy;
+    expect(top, lessThan(tester.getTopLeft(find.text(w('ابعت على واتساب'))).dy)); // Read before it is sent.
+    final opened = _Opened();
+    UrlLauncherPlatform.instance = opened;
+    await tester.choose('ابعت على واتساب');
+    expect(opened.urls.single, startsWith('whatsapp://send?text=')); // Never a web address: that would hand the link to a server.
     final copied = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
@@ -125,7 +137,7 @@ void main() {
     await tester.tap(find.text(w('امسح الكارت')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining(t('عنده حساب بيدخل بيه', 'has their own account')), findsOneWidget);
+    expect(find.textContaining(t('الكارت ده تبع حساب', 'has their own account')), findsOneWidget);
     await tester.tap(find.text(w('رجوع')));
     await tester.pumpAndSettle();
     await tester.goBack();
@@ -136,6 +148,23 @@ void main() {
     await _become(tester, 'لاعب');
     await tester.choose('ابعت الكارت للمراجعة');
     expect(find.text(w('الكارت عند المراجع')), findsOneWidget);
+    await tester.choose('حسابي');
+    await _ask(tester, 'امسح حسابي');
+    expect(find.textContaining(t('وهنبلّغ ولي أمرك', 'tell your guardian')), findsOneWidget);
+    await tester.tap(find.text(w('رجوع')));
+    await tester.pumpAndSettle();
+    await tester.choose('خروج');
+
+    // The guardian withdraws, and is asked first.
+    await tester.choose('ولي أمر');
+    await tester.scrollUntilVisible(find.text(t('مفتوح', 'Open')), 200, scrollable: find.byType(Scrollable).first);
+    await tester.pressText(t('مفتوح', 'Open'));
+    await _ask(tester, 'اسحب موافقتك وامسح الحساب');
+    expect(line.sent.where((s) => s.$1 == 'account'), isEmpty);
+    await tester.tap(find.text(w('اسحب الموافقة وامسح')));
+    await tester.pumpAndSettle();
+    expect(find.text(w('لاعيبتي')), findsWidgets);
+    expect(find.text('نور', skipOffstage: false), findsNothing);
     await tester.pump(const Duration(seconds: 20));
   });
 
@@ -183,7 +212,8 @@ void main() {
     expect(find.textContaining(t('وقول لولي أمرك فورًا', 'Tell your guardian at once')), findsOneWidget);
     await tester.choose('بلّغ عن مشكلة');
     expect(find.text(w('إنت في خطر دلوقتي؟')), findsOneWidget);
-    expect(find.text(w('وتحظر كمان؟')), findsNothing);
+    expect(find.textContaining(w('وتحظر كمان؟'), skipOffstage: false), findsNothing);
+    expect(find.text(t('النادي كله', 'The whole club'), skipOffstage: false), findsNothing);
     await tester.goBack();
     await tester.goBack();
     expect(find.byType(Watch), findsNothing);
@@ -197,10 +227,188 @@ void main() {
       expect(find.text(w(words)), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
       await shot(tester, '41-$state');
+      expect(find.text(w('الغي الطلب'), skipOffstage: false), state == 'held' ? findsOneWidget : findsNothing);
       await tester.choose('خروج');
       await tester.pumpWidget(const SizedBox());
     }
     await tester.pump(const Duration(seconds: 20));
+  });
+
+  inBoth('a state this version does not know opens nothing', (tester) async {
+    await openApp(tester, line: (backend) => _AsPlayer(backend, 'paused'));
+    await tester.choose('ولي أمر');
+    expect(find.text(w('النسخة دي قديمة')), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  inBoth('the guardian corrects the date and agrees again; the player gets the new date', (tester) async {
+    late DemoBackend backend;
+    late Line line;
+    final session = await openApp(tester, line: (b) => line = Line(backend = b));
+    await _signUp(tester);
+    await tester.choose('ابعت الطلب لولي أمري');
+    backend.guardianAnswers(true);
+    await tester.pump(const Duration(seconds: 21)); // Nobody pressed anything: the page looks by itself.
+    await tester.pumpAndSettle();
+    expect(find.text(w('حسابك اتفتح')), findsOneWidget);
+    await _become(tester, 'ولي أمر');
+    await tester.scrollUntilVisible(find.text('نور'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.pressText('نور');
+    await _ask(tester, 'صحح تاريخ الميلاد');
+    await tester.tap(find.text(t('٢', '2')));
+    await tester.pump(const Duration(milliseconds: 300));
+    line.slow = 'birth-date';
+    await tester.tap(find.text(t('حسنًا', 'OK')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.binding.handlePopRoute(); // Back, while the answer is on its way.
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(w('تاريخ الميلاد')), findsOneWidget);
+    line.arrives.complete();
+    await tester.pumpAndSettle();
+    expect(line.body('birth-date')['birth_date'], '2012-01-02');
+    expect(find.text(w('لاعيبتي')), findsWidgets);
+    line.slow = null;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _become(tester, 'لاعب');
+    expect(session.me!.isPlayer, isTrue);
+    await tester.choose('اعمل الكارت');
+    expect(find.text(t('٢ يناير ٢٠١٢', '2 January 2012')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  inBoth('a request too old to show still has a way out', (tester) async {
+    await openApp(tester, line: (backend) => _AsPlayer(backend, 'waiting')); // No request behind it: 404.
+    await tester.choose('ولي أمر');
+    expect(find.textContaining(t('وقت الطلب خلص', 'The request ran out')), findsOneWidget);
+    expect(find.text(w('الغي الطلب'), skipOffstage: false), findsOneWidget);
+    await tester.choose('خروج');
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  inBoth('a correction whose answer got lost shows the new number', (tester) async {
+    late Line line;
+    await openApp(tester, line: (backend) => line = Line(backend));
+    await _signUp(tester);
+    await tester.choose('ابعت الطلب لولي أمري');
+    await tester.scrollUntilVisible(find.text(w('الرقم غلط؟ صححه')), 200, scrollable: find.byType(Scrollable).first);
+    await tester.runAsync(() => line.backend.send(http.Request('PUT', Uri.parse('https://demo.invalid/v1/signup/guardian-phone'))
+      ..headers['Authorization'] = 'Bearer $demoPlayer'
+      ..body = jsonEncode({'guardian_phone': '+201900000077'})));
+    await tester.choose('الرقم غلط؟ صححه');
+    await tester.write('رقم موبايل ولي أمرك', '01900000077');
+    await tester.choose('احفظ وابعت الطلب');
+    expect(find.text(w('الرقم غلط؟ صححه'), skipOffstage: false), findsNothing);
+    expect(find.textContaining(t('٠٧٧', '077'), skipOffstage: false), findsOneWidget);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('the new pages hold on the smallest phone with large text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openApp(tester, size: const Size(320, 568));
+    await _signUp(tester);
+    await shot(tester, '42-large-code');
+    await tester.choose('ابعت الطلب لولي أمري');
+    await shot(tester, '43-large-waiting');
+    await tester.scrollUntilVisible(find.text('ابعت على واتساب'), 100, scrollable: find.byType(Scrollable).first);
+    await shot(tester, '44-large-share');
+    await tester.choose('كأنه وافق');
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  group('one phone, several people', () {
+    const meta = {'min_app_version': '0.0.1', 'max_clips': 3, 'max_player_seconds': 120, 'max_upload_bytes': 1000, 'min_signup_age': 13};
+    Map<String, Object?> me(String id, [String? account]) =>
+        {'id': id, 'name': 'اسم $id', 'phone': '+201900000005', 'is_reviewer': false, 'verified': false, 'mandates': <Object>[], 'player_account': ?account};
+    http.Response json(Object? body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status);
+
+    test('an answer that comes after signing out changes nothing', () async {
+      FlutterSecureStorage.setMockInitialValues({'token': 'a'});
+      final late_ = Completer<void>();
+      var asked = 0;
+      final session = Session(
+          media: const _NoMedia(),
+          uploads: ListUploads(),
+          api: Api(MockClient((r) async {
+            switch (r.url.path) {
+              case '/v1/meta':
+                return json(meta);
+              case '/v1/me':
+                if (asked++ > 0) await late_.future;
+                return json(me('a', 'waiting'));
+              case '/v1/auth/login':
+                return json({'token': 'b', 'me': me('b')});
+            }
+            return http.Response('', 204);
+          }), Uri.parse('https://test.invalid')));
+      await session.start();
+      expect(session.me!.playerAccount, 'waiting');
+      final look = session.look();
+      await session.signOut();
+      await session.signIn('+201900000005', '123456');
+      late_.complete();
+      await look;
+      expect((session.me!.id, session.me!.playerAccount), ('b', null));
+      expect((await const FlutterSecureStorage().readAll()).keys, isNot(contains('player_account')));
+    });
+
+    test('an erased player leaves no clip and no name; a guardian whose session ended keeps the clip', () async {
+      for (final (account, cleared) in [('open', 1), (null, 0)]) {
+        FlutterSecureStorage.setMockInitialValues({});
+        final uploads = ListUploads();
+        var erased = false;
+        final session = Session(
+            media: const _NoMedia(),
+            uploads: uploads,
+            api: Api(MockClient((r) async {
+              if (r.url.path == '/v1/meta') return json(meta);
+              if (r.url.path == '/v1/signup') return json({'token': 'a', 'me': me('a', account)});
+              return erased ? json({'code': 'signed_out'}, 401) : json(me('a', account));
+            }), Uri.parse('https://test.invalid')));
+        await session.start();
+        await session.signUp((phone: '+201900000100', firstName: 'نور', birthDate: '2012-01-01', guardianPhone: '+201900000005'), '123456');
+        final kept = (await const FlutterSecureStorage().readAll()).toString();
+        for (final secret in ['اسم', 'نور', '2012', '+20']) {
+          expect(kept, isNot(contains(secret)));
+        }
+        erased = true;
+        await session.look();
+        await pumpEventQueue();
+        expect((session.stage, session.endedFrom, uploads.cleared), (Stage.signedOut, account, cleared));
+      }
+    });
+
+    test('a closed account shows at the first refusal', () async {
+      FlutterSecureStorage.setMockInitialValues({'token': 'a'});
+      var state = 'open';
+      final session = Session(
+          media: const _NoMedia(),
+          uploads: ListUploads(),
+          api: Api(
+              MockClient((r) async => switch (r.url.path) {
+                    '/v1/meta' => json(meta),
+                    '/v1/me' => json(me('a', state)),
+                    _ => json({'code': 'account_closed'}, 403),
+                  }),
+              Uri.parse('https://test.invalid')));
+      await session.start();
+      state = 'closed';
+      await expectLater(session.api.players(), throwsA(isA<ApiError>()));
+      await pumpEventQueue();
+      expect(session.me!.playerAccount, 'closed');
+    });
+  });
+
+  test('a player gets no details the club did not confirm', () {
+    final j = {
+      'id': 'i', 'state': 'cancelled', 'revision': 2, 'as': 'player', 'end_reason': '', 'coach_name': 'c', 'confirmed_by': null, 'player': null,
+      'details': {'starts_at': '2027-02-20T19:00:00Z', 'venue': 'v', 'handover': 'h', 'cost_note': ''}, 'club': {'name': 'n', 'official_phone': ''},
+      'guardian_phone': null, 'needs_release_check': false, 'over': false, //
+    };
+    expect(Invitation.read(j).details, isNull);
+    expect(Invitation.read({...j, 'state': 'awaiting_guardian'}).waitsForMe, isFalse);
   });
 
   test('a request that ended while the app was closed is explained, and only its state was kept', () async {
@@ -208,7 +416,8 @@ void main() {
     const meta = {'min_app_version': '0.0.1', 'max_clips': 3, 'max_player_seconds': 120, 'max_upload_bytes': 1000, 'min_signup_age': 13};
     Session open() => Session(
         api: Api(MockClient((r) async => r.url.path == '/v1/meta' ? http.Response(jsonEncode(meta), 200) : http.Response('{"code":"signed_out"}', 401)), Uri.parse('https://test.invalid')),
-        uploads: DemoUploads(DemoBackend()));
+        media: const _NoMedia(),
+        uploads: ListUploads());
     final first = open();
     await first.start();
     await pumpEventQueue();
@@ -218,6 +427,31 @@ void main() {
     expect((again.stage, again.endedFrom), (Stage.signedOut, 'waiting'));
     expect((await const FlutterSecureStorage().readAll()).keys, unorderedEquals(['owner', 'player_account']));
   });
+}
+
+/// Presses a button that asks first. It waits, turning, while the question is open.
+Future<void> _ask(WidgetTester tester, String arabic) async {
+  await tester.scrollUntilVisible(find.text(w(arabic)), 200, scrollable: find.byType(Scrollable).first);
+  await tester.tap(find.text(w(arabic)));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+class _NoMedia extends Media {
+  const _NoMedia();
+  @override
+  Future<void> clear({Duration olderThan = Duration.zero}) async {}
+}
+
+class _Opened extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
+  final urls = <String>[];
+  @override
+  LinkDelegate? get linkDelegate => null;
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    urls.add(url);
+    return true;
+  }
 }
 
 /// The made-up guardian's own pages, as the server shows them to a player.

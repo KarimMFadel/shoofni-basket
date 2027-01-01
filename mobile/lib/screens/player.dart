@@ -27,6 +27,7 @@ class MyCard extends StatelessWidget {
                 body: t('اعمل كارتك: مركزك وطولك ولعبت فين. هياخد حوالي ٣ دقايق.', 'Make your card: your position, height and where you have played. It takes about 3 minutes.'),
                 action: ActionButton(t('اعمل الكارت', 'Make the card'), () async {
                   final birth = (await context.api.mySignUp()).birthDate;
+                  if (birth == null) return reload(); // There is a card already, made on another phone.
                   if (context.mounted) unawaited(context.open<String>(PlayerForm(birth: birth)).then((_) => reload()));
                 })),
       );
@@ -141,7 +142,7 @@ class _PlayerViewState extends State<_PlayerView> {
     final yes = await sure(context,
         title: t('تمسح كارت ${_player.firstName}؟', "Delete ${_player.firstName}'s card?"),
         body: _player.ownAccount
-            ? t('${_player.firstName} عنده حساب بيدخل بيه، وهيتمسح هو كمان مع الكارت والفيديوهات والدعوات. مفيش رجوع بعد كده.',
+            ? t('الكارت ده تبع حساب ${_player.firstName}. الحساب هيتمسح كمان، ومعاه الفيديوهات والدعوات. مفيش رجوع بعد كده.',
                 "${_player.firstName} has their own account. It will be deleted too, with the card, videos and invitations. This can't be undone.")
             : t('الكارت والفيديوهات والدعوات هيتمسحوا نهائي، ومفيش رجوع.', "The card, videos and invitations will be deleted for good. This can't be undone."),
         yes: _player.ownAccount ? t('امسح الكارت والحساب', 'Delete the card and account') : t('امسح الكارت', 'Delete card'));

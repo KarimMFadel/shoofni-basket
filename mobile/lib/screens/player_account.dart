@@ -22,6 +22,8 @@ class PlayerAccountScreen extends StatelessWidget {
     );
     if (day == null || day == account.birthDate) return;
     await api.setBirthDate(account.id, wireDate(day));
+    if (!context.mounted) return;
+    context.say(t('تاريخ الميلاد اتحفظ', 'The date of birth is saved'));
     navigator.pop();
   }
 
@@ -48,20 +50,15 @@ class PlayerAccountScreen extends StatelessWidget {
         if (left.isNegative)
           Note(t('الحساب مقفول لحد ما توافق تاني.', 'The account is closed until you agree again.'), title: t('موافقتك وقتها خلص', 'Your agreement has run out'))
         else if (a.state == 'closed')
-          Note(t('كلّم المراجع عشان تعرف السبب.', 'Contact the reviewer to find out why.'), title: t('الحساب موقوف', 'The account is stopped')),
+          Note(t('المراجع وقفه. لو مش عارف السبب، كلّم اللي دعاك للتجربة.', "The reviewer stopped it. If you don't know why, contact whoever invited you."), title: t('الحساب موقوف', 'The account is stopped')),
         Box(children: [
           Facts([
             (t('الحساب', 'Account'), accountStates[a.state] ?? t('حدّث التطبيق', 'Update the app')),
             (t('موافقتك لحد', 'You agreed until'), shortDate(a.agreedUntil)),
           ]),
           if (a.birthDate != null) ...[
-            PickField(label: t('تاريخ الميلاد', 'Date of birth'), value: shortDate(a.birthDate!), empty: '', icon: Icons.edit_calendar_outlined, onTap: () async {
-              try {
-                await _birth(context);
-              } catch (e) {
-                if (context.mounted) context.say(errorText(e));
-              }
-            }),
+            Facts([(t('تاريخ الميلاد', 'Date of birth'), shortDate(a.birthDate!))]),
+            ActionButton(t('صحح تاريخ الميلاد', 'Correct the date of birth'), () => _birth(context), main: false, icon: Icons.edit_calendar_outlined),
             Text(t('راجعه دلوقتي. بعد ما الكارت يتعمل بيتغيّر من الكارت، ومنك إنت بس.', 'Check it now. Once there is a card it is changed on the card, and only by you.'), style: context.text.bodySmall),
           ],
         ]),

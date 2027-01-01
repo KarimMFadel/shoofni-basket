@@ -407,6 +407,22 @@ class Steps extends StatelessWidget {
               switch (tone) { Tone.good => Icons.check, Tone.wait => Icons.schedule, Tone.bad => Icons.close, Tone.quiet => Icons.person_outline },
               color: tone == Tone.wait ? Look.onHeat : look.of(tone).$1),
         );
+    if (MediaQuery.textScalerOf(context).scale(10) > 13) { // Large text: three in a row would break every word.
+      return Column(spacing: 10, children: [
+        for (final (name, note, tone) in steps)
+          MergeSemantics(
+            child: Row(spacing: 14, children: [
+              circle(tone),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, style: Theme.of(context).textTheme.titleSmall),
+                  Text(note, style: tagText.copyWith(fontWeight: FontWeight.w400, color: look.quiet)),
+                ]),
+              ),
+            ]),
+          ),
+      ]);
+    }
     final last = steps.length - 1;
     Widget line(bool there) => Expanded(child: SizedBox(height: 2, child: there ? ColoredBox(color: look.border) : null));
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

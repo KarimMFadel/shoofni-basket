@@ -50,8 +50,9 @@ class Session extends ChangeNotifier {
   static const _store = FlutterSecureStorage(), _owner = 'owner', _account = 'player_account';
 
   Future<void> _remember(String? account) async {
-    _stood = account;
     endedFrom = null;
+    if (account == _stood) return;
+    _stood = account;
     if (!demo) await _store.write(key: _account, value: account); // Null deletes it.
   }
 
@@ -125,7 +126,8 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> refreshMe() async {
-    final now = await api.me();
+    final asked = api.token, now = await api.me();
+    if (asked == null || asked != api.token) return; // Signed out meanwhile, or someone else came.
     if (now.playerAccount != me?.playerAccount) tab = 0;
     me = now;
     await _remember(now.playerAccount);
@@ -167,6 +169,10 @@ class Session extends ChangeNotifier {
     endedFrom = _stood;
     _go(Stage.signedOut);
     if (!demo) await _store.delete(key: tokenKey);
+    if (_stood == null) return; // Clips wait for their owner to sign in again.
+    // For a player this also means "erased", and then no clip of theirs may stay on the phone.
+    await uploads.cancelAll();
+    await media.clear();
   }
 
   void _go(Stage next) {

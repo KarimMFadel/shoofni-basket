@@ -152,6 +152,7 @@ class _InvitationViewState extends State<_InvitationView> {
           switch (i.state) {
             'awaiting_club' => Note(t('الميعاد القديم اتلغى، فما تروحش لحد ما نبعتلك التأكيد.', "The old time is cancelled, so don't go until we send you the confirmation."),
                 title: t('فيه تفاصيل جديدة والنادي لسه بيأكدها.', 'There are new details, and the club has not confirmed them yet.')),
+            _ when i.as == 'player' => Note(t('ما تروحش، واسأل ولي أمرك.', "Don't go, and ask your guardian."), title: t('مفيش تمرينة متأكدة من النادي.', 'The club has not confirmed any tryout.'), tone: Tone.bad),
             _ => Note(t('ما تروحش غير لما تكلّم النادي.', "Don't go until you have called the club."), title: t('مفيش تمرينة متأكدة من النادي.', 'The club has not confirmed any tryout.'), tone: Tone.bad),
           }
         else
@@ -263,6 +264,7 @@ class _ConfirmState extends State<_Confirm> {
             navigator.pop(); // Also when it was refused: the page behind shows what changed.
           }
         }),
+        TextButton(onPressed: () => Navigator.maybePop(context), child: Text(t('رجوع', 'Back'))),
       ]),
     );
   }

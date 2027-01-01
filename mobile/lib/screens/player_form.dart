@@ -148,6 +148,7 @@ class _PlayerFormState extends State<PlayerForm> {
                     ? t('اللي بتكتبه بيتحفظ عندنا وولي أمرك بيشوفه، ومفيش مدرب بيشوفه غير لما ولي أمرك يوافق على العرض والمراجع يراجعه.', 'We store what you write and your guardian can see it. No coach sees it until your guardian agrees to show it and the reviewer has checked it.')
                     : t('اللي بتكتبه بيتحفظ عندنا، ومفيش مدرب بيشوفه غير لما توافق على العرض والمراجع يراجعه. تقدر تمسحه في أي وقت.', 'We store what you write, and no coach sees it until you agree to show it and the reviewer has checked it. You can delete it at any time.'),
                     style: context.text.bodySmall),
+                if (_mine) Text(keepSafe, style: context.text.bodySmall),
                 _field('first_name', t('الاسم الأول', 'First name'), max: 40, needed: true),
                 if (_mine && _birth != null)
                   Facts([(t('تاريخ الميلاد', 'Date of birth'), shortDate(_birth!)), (t('لو غلط', 'If it is wrong'), t('ولي أمرك يصححه من حسابه', 'Your guardian corrects it from their account'))])

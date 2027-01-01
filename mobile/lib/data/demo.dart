@@ -242,7 +242,8 @@ class DemoBackend extends http.BaseClient {
         if (state == null || signUp == null) throw _notFound;
         return _showSignUp(signUp, state as String);
       case ('PUT', ['signup', 'guardian-phone']):
-        signUp!.addAll({'phone': body['guardian_phone'], 'can_correct': false, 'asked': DateTime.now()});
+        if (signUp!['can_correct'] == false) throw const ApiError(409, 'already_corrected');
+        signUp.addAll({'phone': body['guardian_phone'], 'can_correct': false, 'asked': DateTime.now()});
         return _showSignUp(signUp, 'waiting');
       case ('POST', ['signup', 'resend']):
         throw const ApiError(429, 'too_soon');

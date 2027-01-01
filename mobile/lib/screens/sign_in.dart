@@ -71,8 +71,8 @@ class _SignInState extends State<SignIn> {
           Box(title: t('أهلًا بيك', 'Welcome'), children: context.session.demo ? _demo(context) : _real(context)),
           if (!context.session.demo && context.session.codeSentTo == null) ...[
             Box(title: t('لاعب ومعندكش حساب؟', 'A player without an account?'), children: [
-              Text(t('لو سنك من ${digits(context.session.meta.minSignUpAge)} لـ ${digits(17)}، سجّل بنفسك، وولي أمرك يوافق من موبايله.',
-                  'If you are ${context.session.meta.minSignUpAge} to 17, sign up yourself, and your guardian agrees from their phone.')),
+              Text(t('سجّل بنفسك، وولي أمرك يوافق من موبايله.',
+                  'Sign up yourself, and your guardian agrees from their phone.')),
               OutlinedButton.icon(onPressed: _signUp, icon: const Icon(Icons.person_add_alt), label: Text(t('اعمل حساب لاعب', 'Open a player account'))),
             ]),
             Text(t('حسابات المدربين والإداريين بالدعوة بس دلوقتي.', 'Accounts for coaches and club officers are by invitation only for now.'),
@@ -111,6 +111,11 @@ class _SignInState extends State<SignIn> {
               listenable: _code,
               builder: (_, _) => ActionButton(t('دخول', 'Sign in'), _code.text.length == 6 ? _enter : null)),
           TextButton(onPressed: () => setState(() => context.session.codeSentTo = null), child: Text(t('غيّر الرقم أو اطلب كود جديد', 'Change the number or ask for a new code'))),
+          const Divider(),
+          // Always there, so it tells nobody whether a number has an account.
+          Text(t('الكود ما وصلش؟ استنى دقيقة وجرّب تاني. الكود بيوصل بس للي عندهم حساب. لو إنت لاعب ومعندكش حساب، اعمل واحد.',
+              'No code? Wait a minute and try again. Codes only go to people who have an account. If you are a player without one, open one.'), style: context.text.bodySmall),
+          TextButton(onPressed: _signUp, child: Text(t('اعمل حساب لاعب', 'Open a player account'))),
         ];
 }
 
