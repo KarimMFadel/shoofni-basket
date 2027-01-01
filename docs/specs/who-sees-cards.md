@@ -18,7 +18,7 @@ Needs, candidates and invitations stay for verified coaches with a mandate. Seei
 ## What the viewer gets
 - First name, age in years, category, positions, height, weight, hand, registration status, governorate, experience, strengths, clubs played for, approved photo, approved clips.
 - Never: phone, family name, birth date, guardian, who signed up how, reviewer's notes, invitations, travel and training days. The last two say where a child is and when, so only a coach whose need shows the player gets them, as today.
-- Free text was written for coaches: the reviewer's check must look for phones, schools, addresses and social accounts, and the form says so.
+- Free text was written for coaches: the reviewer's check must look for phones, schools, addresses and social accounts, and the form says so. Social names have their own place, below.
 - Photo and clip links: 5 minutes, logged for every viewer as today. No download button.
 - Search: signed in only, in pages, with a limit per account and day on cards opened (default 200), and an alarm in the log. No count of all players, no export.
 - Responses may not be cached or indexed (`noindex`, no link previews with a child's data).
@@ -69,6 +69,18 @@ Karim's choice: the permission to use uploads in marketing the site is part of t
 
 ## The six skills (Karim, same message)
 Shooting, defence, fitness, speed, game intelligence, potential. Their places show on the player's page, empty, with words such as "لسه ما اتقيّمتش" / "Not rated yet". Nobody can write them in this version, and the server stores and returns no values for them. No total and no score out of 100. Before the first real rating: who rates, how, who may see it, and a consent text that names ratings. Today's text doesn't cover them.
+
+## Social media names (Karim's wish, 2027-01-01)
+- Optional, in their own fields: the account name on a known network, never free text or any link. The page builds the link itself.
+- **Adult player:** shown to whoever may see the card, only under a live yes to version 5 of `show_own_profile`. Version 5 is version 4 with one sentence before "ومفيهاش رقم تليفون" / before "It doesn't show a phone number":
+  > وفيها كمان أسماء حساباتي على السوشيال ميديا لو كتبتها، وأي حد بيشوف البطاقة يقدر يوصل لي منها بره الموقع.
+
+  > It also shows my social media account names, if I enter them, and anyone who sees the card can reach me there, outside the site.
+
+  The marketing sentence ends "ولا تاريخ الميلاد ولا حسابات السوشيال ميديا" / "a phone number, the birth date or social media names".
+- A yes to version 4 stays good for everything else. Only a player who enters a name is asked for version 5. Until then the form says that the names aren't shown yet.
+- **Under 18: open, Karim decides.** An account name lets any account holder write to a child directly, past the guardian. Until Karim answers, the names show to the family and the reviewer only, and the guardian's text stays at version 4. If the answer is yes, the guardian's text gets its own version 5, which says plainly that others can write to the child directly.
+- Turning 18 doesn't show them: the player's own yes does. They go at once when the player removes them, withdraws or is blocked from view, and they are erased with the card. Never in search results, a link preview or marketing.
 
 ## Reports and blocks
 Any viewer can report a card. The card's side can block a viewer only if they know them, so the reviewer can also shut an account out.
