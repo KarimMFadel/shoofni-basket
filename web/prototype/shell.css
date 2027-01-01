@@ -1,0 +1,115 @@
+/* The bar above the site. Colours and type are the site's own, from theme.css. */
+#bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  background: var(--card);
+  color: var(--ink);
+  border-block-end: 2px solid var(--main);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+#bar p {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+#bar .line,
+#bar .tour,
+#bar .message {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  max-width: 75rem;
+  margin-inline: auto;
+  padding: 0.25rem 1rem;
+}
+#bar .line {
+  flex-wrap: nowrap;
+}
+#bar .line b {
+  color: var(--main);
+}
+#bar .me {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#bar .tour {
+  border-block-start: 1px solid var(--border);
+  padding-block: 0.5rem;
+}
+#bar .message {
+  max-width: none;
+  padding-block: 0.625rem;
+  background: var(--good-soft);
+}
+#bar .message strong {
+  color: var(--good);
+}
+.steps-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+#bar button,
+.who button {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.875rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#bar button.main,
+.who button.main {
+  border-color: transparent;
+  background: var(--main);
+  color: var(--on-main);
+  font-weight: 600;
+}
+#bar button:focus-visible,
+.who button:focus-visible {
+  outline: 3px solid var(--main);
+  outline-offset: 2px;
+}
+.who {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+.who > * + * {
+  margin-block-start: 1rem;
+}
+.who .wide {
+  width: 100%;
+}
+.who .people {
+  display: grid;
+  gap: 0.5rem;
+}
+.who .role {
+  display: grid;
+  text-align: start;
+  padding-block: 0.625rem;
+}
+.who .role span,
+.who .small {
+  color: var(--quiet);
+  font-size: 0.9375rem;
+}
+.who .role.on {
+  border-color: var(--main);
+  background: var(--main-soft);
+}
+/* The site's own bar stays under this one. */
+.front .top {
+  inset-block-start: var(--bar, 0);
+}
+html {
+  scroll-padding-block-start: calc(90px + var(--bar, 0px));
+}
