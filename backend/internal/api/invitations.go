@@ -111,8 +111,8 @@ type CancelRequest struct {
 }
 
 func (s *Server) invitationRoutes() {
-	handle(s, signedIn, "invitation", "list-invitations", "GET", "/invitations", "Invitations I am part of", s.listInvitations)
-	handle(s, signedIn, "invitation", "get-invitation", "GET", "/invitations/{id}", "One invitation",
+	handle(s, evenClosed, "invitation", "list-invitations", "GET", "/invitations", "Invitations I am part of", s.listInvitations)
+	handle(s, evenClosed, "invitation", "get-invitation", "GET", "/invitations/{id}", "One invitation",
 		func(ctx context.Context, me db.User, in *ByID) (*Out[Invitation], error) {
 			return s.showInvitation(ctx, me, in.ID)
 		})

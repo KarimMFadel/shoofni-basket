@@ -152,6 +152,10 @@ func TestWaysOutBeforeNewTerms(t *testing.T) {
 	coach := w.signIn(seed.Coach)
 	i := coach.inviteIn(coach.need("center", nil), card)
 	w.newTerms()
+	if !strings.Contains(g.reads("/invitations"), i.ID) || !strings.Contains(g.reads("/invitations/"+i.ID), "الصالة") {
+		t.Fatal("can't read what to call off")
+	}
+	g.refused("POST", "/invitations/"+i.ID+"/guardian-decision", obj{"revision": 1, "accept": true}, 403, "terms_needed")
 	g.do("POST", "/invitations/"+i.ID+"/cancel", obj{}, 200, nil)
 	g.do("POST", "/blocks", obj{"invitation_id": i.ID, "who": "coach"}, 200, nil)
 	g.do("DELETE", "/videos/"+video, nil, 204, nil)

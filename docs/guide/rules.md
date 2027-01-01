@@ -45,7 +45,7 @@
   is erased. Signing up as an adult with it waits for a reviewer.
 - Adult players, guardians, coaches and officers accept the terms (`terms`, one row for each version) before anything
   else works, and again when there is a new version. A player under 18 accepts nothing. What is left open meanwhile are the ways
-  out: withdrawing, deleting, reporting and signing out.
+  out: withdrawing, deleting, reading and calling off invitations, blocking, reporting and signing out.
 - `may_use_in_marketing` is the one answer to whether a player's uploads may be used to market the site. Nothing uses them yet.
 - A card that a guardian made is erased `KEEP_ENDED_DAYS` after the 18th birthday.
 - The birth date: the guardian may correct it, up to 17. Otherwise only a reviewer, with a note that other reviewers read.
