@@ -75,15 +75,16 @@ Whether asking for name, birth date and guardian phone before the yes is allowed
 Karim decided the first and third point. The rest is Claude's reading of how to do it; (default) means a setting.
 
 **Ages**
-- 6 to 17: the player signs up, and the guardian approves from the link, as built. `SIGNUP_MIN_AGE` goes from 13 to 6 (default), because a guardian has no way to start alone, so under 13 was shut out.
-- 18 and over: the player signs up alone. No guardian phone, no waiting, no guardian link. Upper limit 60 (default), only against typing mistakes.
+- **No age limit of ours** (Karim, 2027-01-02 00:19 Cairo: open to any age, for sign-up and for what a coach asks for). This replaces the earlier 6 to 60. The server refuses only an impossible birth date: in the future, or more than 100 years ago, with the words "Check the birth date" and no mention of an allowed age.
+- Under 18: the player signs up, and the guardian approves from the link, as built. Karim's message didn't touch this rule.
+- 18 and over: the player signs up alone. No guardian phone, no waiting, no guardian link.
 - The form asks the birth date first, without saying which age changes what, and then shows the guardian's phone only if it is needed. The server decides by the date in Egypt and refuses an under 18 without a guardian phone (new error code).
 
 **The adult player**
 - Agrees for themselves. They need their own consent texts for the account and for showing the card: today's say "I am the guardian". Same rule: unticked, versioned, both languages, two separate yeses.
 - Does everything the guardian column says, for their own card only: consents, invitations, sharing their own phone, blocking, reports, erasing. May have one card and can't add other players.
 - Invitations: the coach and club see "18 or over" instead of a guardian. The handover field (who receives the child) is not asked for and not shown.
-- Needs accept ages 6 to 60. A card still passes the reviewer first.
+- A coach's need takes any age, and "all ages" is the first choice. Search the same. A card still passes the reviewer first.
 
 **A child who says 18**
 This is the way round the guardian, so:
@@ -105,7 +106,7 @@ On the birthday, by the date in Egypt, the guardian's yes no longer covers the p
 Home page, the guardian's page ("under 18"), age errors, the promise "we call you", "a reviewer calls first" on held pages, the privacy policy and terms, demo data.
 
 **Must be tested**
-Under 18 can't get an account without a guardian, whatever the client sends; an adult never meets a guardian step; birthdays at 6 and 18 by the date in Egypt; the held case after an earlier under 18 date; "looks under 18" closes what it should; a card is published with no call and a coach sees it; a coach's phone as guardian is still held; turning 18 hides the card until the player's own yes; installed 0.5.x apps keep working.
+Under 18 can't get an account without a guardian, whatever the client sends; an adult never meets a guardian step; ages 0, 5, 61 and 100 accepted for sign-up and for needs, with no screen naming a limit; the birthday at 18 by the date in Egypt; the held case after an earlier under 18 date; "looks under 18" closes what it should; a card is published with no call and a coach sees it; a coach's phone as guardian is still held; turning 18 hides the card until the player's own yes; installed 0.5.x apps keep working.
 Then Karim's attack review.
 
 **Lawyer, later, as Karim chose**: turning 18, and a child who claims to be 18. Real people's data, real messages and publishing still wait for Karim's explicit word.
