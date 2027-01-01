@@ -281,10 +281,15 @@ export function Waiting() {
   const cancel = async () => {
     const yes = await sure(
       t('تلغي الطلب؟', 'Cancel the request?'),
-      t(
-        'اللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. تقدر تبدأ من جديد في أي وقت.' + reportStays,
-        "Your guardian's link stops working and your details are erased. You can start again at any time." + reportStays,
-      ),
+      s?.state === 'held'
+        ? t(
+            'بياناتك هتتمسح، وولي أمرك هيعرف. تقدر تبدأ من جديد في أي وقت.' + reportStays,
+            'Your details are erased, and we tell your guardian. You can start again at any time.' + reportStays,
+          )
+        : t(
+            'اللينك اللي عند ولي أمرك هيقف، وبياناتك هتتمسح. تقدر تبدأ من جديد في أي وقت.' + reportStays,
+            "Your guardian's link stops working and your details are erased. You can start again at any time." + reportStays,
+          ),
       t('الغي الطلب', 'Cancel the request'),
     );
     if (yes) await leave(api.deleteMe);

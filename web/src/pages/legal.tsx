@@ -5,8 +5,8 @@ import { t } from '../lang';
 import { siteName } from '../name';
 import { gaps, keeps, operator } from '../operator';
 import { api } from '../api';
-import { leave } from '../leave';
-import { Erase, erased } from '../ui/erase';
+import { erased, leave } from '../leave';
+import { Erase } from '../ui/erase';
 import { Icon } from '../ui/icon';
 import { Brand, Open, useSession } from '../ui/page';
 import { Act, Box, Note } from '../ui/parts';
@@ -245,6 +245,7 @@ const privacy: Part[] = [
         ]}
       />
       <p>
+        {t('حماية البيانات عند الشركات دي: ', 'How these companies protect the data: ')}
         <Known of="protection" />
       </p>
       <p>
@@ -262,8 +263,8 @@ const privacy: Part[] = [
     <List
       of={[
         t(
-          'الحساب والكارت والفيديوهات: لحد ما تمسحهم. لو ولي الأمر سحب موافقته على حساب اللاعب، كله بيتمسح. ولو سحب موافقته على ظهور الكارت بس، الفيديوهات بتتمسح والكارت بيختفي من عند المدربين، بس بيفضل محفوظ لحد ما تمسحه.',
-          "The account, card and videos: until you delete them. If the guardian withdraws consent to the player's account, all of it is erased. If they withdraw only the consent to show the card, the videos are erased and coaches stop seeing the card, but it stays stored until you delete it.",
+          'الحساب والكارت والفيديوهات: لحد ما تمسحهم. والفيديو اللي المراجع يرفضه أو رفعه ما كملش بيتمسح. لو ولي الأمر سحب موافقته على حساب اللاعب، كله بيتمسح. ولو سحب موافقته على ظهور الكارت بس، الفيديوهات بتتمسح والكارت بيختفي من عند المدربين، بس بيفضل محفوظ لحد ما تمسحه.',
+          "The account, card and videos: until you delete them. A video that the reviewer refuses, or whose upload never finished, is erased. If the guardian withdraws consent to the player's account, all of it is erased. If they withdraw only the consent to show the card, the videos are erased and coaches stop seeing the card, but it stays stored until you delete it.",
         ),
         t(
           `طلب اللاعب اللي ولي أمره ما ردش عليه: ${days(keeps.guardianWait)} وبيتمسح. ولو رفض، بيتمسح على طول. ولو الموافقة مستنية مكالمة مننا: ${days(keeps.held)} بالكتير.`,
@@ -287,7 +288,10 @@ const privacy: Part[] = [
           {t('النسخ الاحتياطية: ', 'Backups: ')}
           <Known of="backups" />
         </>,
-        <Known key="records" of="records" />,
+        <>
+          {t('البلاغات وسجل التغييرات وكلام المدربين: ', 'Reports, the history and what coaches wrote: ')}
+          <Known of="records" />
+        </>,
         <>
           {t('اللي بيفضل بعد مسح الحساب مكتوب في ', 'What stays after an account is deleted is listed under ')}
           <Link to="/delete-account">{t('صفحة مسح الحساب', 'deleting an account')}</Link>.
@@ -574,13 +578,22 @@ const Stays = () => (
     <List
       of={[
         t(
-          'البلاغ اللي بعته: كلامك بيفضل لحد ما المراجع يقفل البلاغ، وبعدها بيتمسح. نوع البلاغ ونتيجته بيفضلوا من غير اسمك.',
-          'A report you sent: your words stay until a reviewer closes it, and are then erased. Its kind and outcome stay without your name.',
+          'البلاغ اللي بعته: كلامك بيفضل لحد ما المراجع يقفل البلاغ، وبعدها بيتمسح. نوع البلاغ ونتيجته بيفضلوا من غير اسمك، إلا لو كان عن دعوة إنت المدرب أو الإداري فيها.',
+          'A report you sent: your words stay until a reviewer closes it, and are then erased. Its kind and outcome stay without your name, unless it was about an invitation in which you were the coach or officer.',
         ),
         t(
           'لو حد بلّغ عنك، أو عن دعوة إنت المدرب أو الإداري فيها: اسمك وتفاصيل الدعوة بيفضلوا في البلاغ، عشان حماية الأطفال.',
           "If someone reported you, or an invitation in which you were the coach or officer: your name and the invitation's details stay in that report, to protect children.",
         ),
+        t(
+          'كلام حد تاني عنك في بلاغ بعته: لحد ما صاحبه يمسح حسابه. وملاحظة المراجع على البلاغ بتفضل.',
+          "What someone else wrote about you in a report they sent: until they delete their own account. The reviewer's note on the report stays.",
+        ),
+        t(
+          'لو اللاعب هو اللي مسح حسابه، حساب ولي أمره بيفضل لحد ما ولي الأمر يمسحه بنفسه.',
+          "If the player deletes their account, the guardian's own account stays until the guardian deletes it.",
+        ),
+        t('الإشعارات اللي وصلتك، برقم داخلي بدل اسمك.', 'The notices you received, under an internal number in place of your name.'),
         t(
           'الاحتياجات والملاحظات والدعوات اللي كتبها المدرب، وصفة المدرب أو الإداري في النادي ومدتها، من غير اسم صاحب الحساب ورقمه. ولو فيه اسم مكتوب جوه الكلام نفسه، بيفضل.',
           "The needs, notes and invitations a coach wrote, and a coach's or officer's club role and its dates, without the account's name and number. A name written inside the text itself stays.",
@@ -601,7 +614,10 @@ const Stays = () => (
           {t('النسخ الاحتياطية: ', 'Backups: ')}
           <Known of="backups" />
         </>,
-        <Known key="records" of="records" />,
+        <>
+          {t('مدة البلاغات وسجل التغييرات وكلام المدربين: ', 'How long reports, the history and what coaches wrote stay: ')}
+          <Known of="records" />
+        </>,
       ]}
     />
   </section>

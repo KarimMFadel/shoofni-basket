@@ -377,6 +377,7 @@ test('the reviewer refuses after the call, and nobody is blamed', async ({ brows
   await expect(player).toHaveURL('/waiting');
   await button(player, 'الغي الطلب وامسح بياناتي').click();
   await expect(player.getByRole('dialog')).toContainText('بيفضل عند المراجعين');
+  await expect(player.getByRole('dialog')).toContainText('ولي أمرك هيعرف'); // They agreed, so they are told.
   await answer(player, 'رجوع');
   const checking = await reviewerIn(browser);
   await checking.getByRole('link', { name: /حسابات مستنية مكالمة/ }).click();

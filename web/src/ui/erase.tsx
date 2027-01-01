@@ -1,14 +1,11 @@
 import { Link } from 'react-router';
 import { api } from '../api';
 import { t } from '../lang';
-import { leave } from '../leave';
+import { erased, leave } from '../leave';
 import { reportStays } from '../words';
 import { sure } from './ask';
 import { useSession } from './page';
 import { Act } from './parts';
-
-/** Left in this tab when an account was really erased here, so that a link can't claim it. */
-export const erased = 'erased';
 
 async function work() {
   await api.deleteMe();

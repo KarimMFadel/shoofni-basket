@@ -9,6 +9,9 @@ import { unsaved } from './ui/ask';
 import { uploads } from './uploads';
 import { noteWaiting } from './waiting';
 
+/** Left in this tab when an account was really erased here, so that a link can't claim it. */
+export const erased = 'erased';
+
 async function forget(to: string) {
   unsaved.here = false; // Nothing may hold the next person up.
   eraseDrafts();
@@ -44,6 +47,7 @@ let whose: string | undefined;
 export function here(id: string) {
   whose = id;
   try {
+    sessionStorage.removeItem(erased); // It was about somebody before.
     if (localStorage.getItem('here') !== id) localStorage.setItem('here', id);
   } catch {
     // See leave().
