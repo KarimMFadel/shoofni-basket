@@ -131,6 +131,7 @@ export const reportAbout: Record<ReportAbout, string> = {
   guardian: t('ولي الأمر', 'The guardian'),
   invitation: t('تفاصيل الدعوة', 'The invitation details'),
   player_card: t('كارت لاعب', 'A player card'),
+  general: t('حاجة تانية', 'Something else'),
 };
 export const reportReasons: Record<ReportReason, string> = {
   money: t('طلب فلوس', 'Asked for money'),

@@ -151,6 +151,17 @@ func (q *Queries) ForgetReportNotes(ctx context.Context, reporterID uuid.UUID) e
 	return err
 }
 
+const hasReported = `-- name: HasReported :one
+SELECT EXISTS (SELECT 1 FROM reports WHERE reporter_id = $1)
+`
+
+func (q *Queries) HasReported(ctx context.Context, reporterID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasReported, reporterID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertReport = `-- name: InsertReport :one
 INSERT INTO reports (reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, involved)
 VALUES ($1, $2, $3, coalesce((SELECT name FROM users WHERE id = $3), ''),

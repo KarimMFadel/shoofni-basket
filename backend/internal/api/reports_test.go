@@ -205,3 +205,47 @@ func TestBlockingAClub(t *testing.T) {
 		t.Fatal("a coach of the blocked club still sees the players")
 	}
 }
+
+func TestReportAboutAnything(t *testing.T) {
+	w := newWorld(t)
+	guardian, reviewer, waiting, closed := w.signIn(seed.Guardian2), w.signIn(seed.Reviewer), w.signUp(1, stranger1), w.signUp(2, stranger2)
+	closed.approve(nil)
+	w.sql("UPDATE consents SET expires_at = now() WHERE account_id = $1", closed.me().ID)
+	i, _, _ := confirmed(w.signIn(seed.Coach), w.signIn(seed.Officer))
+
+	body := obj{"about": "general", "reason": "behaviour", "note": "حد كلّمني بره التطبيق"}
+	guardian.refused("POST", "/reports", with(body, "note", " \n"), 422, "note_needed")
+	guardian.refused("POST", "/reports", with(body, "invitation_id", i.ID), 422, "wrong_target")
+	guardian.refused("POST", "/reports", with(body, "block", "coach"), 422, "wrong_target")
+	for _, d := range []device{guardian, waiting.device, closed.device} {
+		d.do("POST", "/reports", body, 200, nil)
+		var mine []report
+		if d.do("GET", "/reports", nil, 200, &mine); len(mine) != 1 || mine[0].About != "general" {
+			t.Fatalf("%+v", mine)
+		}
+	}
+	// The rest of reporting still needs an open account.
+	waiting.refused("POST", "/reports", obj{"about": "coach", "reason": "money", "invitation_id": i.ID}, 403, "guardian_approval_needed")
+	closed.refused("POST", "/reports", obj{"about": "coach", "reason": "money", "invitation_id": i.ID}, 403, "account_closed")
+
+	// A no erases the player, and not what they told us.
+	device{w: w}.do("POST", "/guardian-requests/decline", obj{"token": waiting.shared()}, 204, nil)
+	waiting.refused("GET", "/me", nil, 401, "signed_out")
+	w.nothingLeft(waiting.phone)
+	var reports []struct{ ID, Note, About string }
+	reviewer.do("GET", "/review/reports", nil, 200, &reports)
+	if len(reports) != 3 || reports[1].Note != body["note"] || reports[1].About != "general" {
+		t.Fatalf("%+v", reports)
+	}
+	for _, r := range reports {
+		reviewer.do("POST", "/review/reports/"+r.ID+"/close", obj{"outcome": "acted"}, 204, nil)
+	}
+	if n := w.count("SELECT count(*) FROM reports WHERE note <> ''"); n != 2 { // the erased player's goes now
+		t.Fatalf("%d notes", n)
+	}
+
+	for range 10 {
+		guardian.do("POST", "/reports", body, 200, nil)
+	}
+	guardian.refused("POST", "/reports", body, 429, "too_many_reports")
+}

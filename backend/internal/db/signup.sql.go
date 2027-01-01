@@ -424,7 +424,7 @@ const deleteUser = `-- name: DeleteUser :exec
 DELETE FROM users WHERE id = $1
 `
 
-// Only for an account that never opened: nothing that must stay points at it.
+// Only for an account that never opened and never reported anything: nothing that must stay points at it.
 func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteUser, id)
 	return err

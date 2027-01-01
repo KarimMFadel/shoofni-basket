@@ -49,7 +49,11 @@ func (e Erasing) Account(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if a.GuardianID == nil || len(a.Held) > 0 { // never opened: nothing that must stay points at it
+	reported, err := e.Q.HasReported(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !reported && (a.GuardianID == nil || len(a.Held) > 0) { // never opened: nothing that must stay points at it
 		if err := e.forgetPhone(ctx, id); err != nil {
 			return err
 		}

@@ -367,7 +367,7 @@ export function Reports() {
             <Facts
               of={[
                 [t('عن', 'About'), reportAbout[r.about]],
-                [t('مين', 'Who'), r.about !== 'invitation' && <Who of={r.reported} name={r.reported_name} />],
+                [t('مين', 'Who'), r.about !== 'invitation' && r.about !== 'general' && <Who of={r.reported} name={r.reported_name} />],
                 [t('اللي بلّغ', 'Reported by'), <Who of={r.reporter} />],
                 [t('وصل', 'Received'), dayAndTime(r.created_at)],
                 [

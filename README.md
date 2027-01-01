@@ -135,8 +135,9 @@ With `SHOTS=folder` it also saves pictures of the screens.
   passkey needs nothing more. Otherwise, and after losing a passkey, run
   `scouting enrol +20...` on the server for a one-hour code. The last reviewer can't erase
   their account. `scouting reviewer +20... "name"` adds the first one, or another.
-- A guardian, a coach or a club officer can report a person, a card or an
-  invitation. The person reported is never told. A report keeps the invitation's
+- A guardian, a player, a coach or a club officer can report a person, a card or an
+  invitation, or anything else with a written note. A player whose account isn't open
+  can do only the last. A reviewer who is named in the note isn't left out, as we can't tell. The person reported is never told. A report keeps the invitation's
   details without the player. If the reporter erases their account, an open
   report's note stays until the reviewer closes it, then goes too.
 - A guardian can block a coach, or a club with everyone who coaches for it, also through

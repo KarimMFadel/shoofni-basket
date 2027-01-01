@@ -718,7 +718,7 @@ export interface paths {
         /** Reports I sent */
         get: operations["list-my-reports"];
         put?: never;
-        /** Tell the reviewer about a person, a card or an invitation */
+        /** Tell the reviewer about a person, a card, an invitation or anything else */
         post: operations["create-report"];
         delete?: never;
         options?: never;
@@ -2481,10 +2481,10 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description player_card goes with player_id, the rest with invitation_id. invitation is for a problem with the details
+             * @description player_card goes with player_id, general with neither id, the rest with invitation_id. invitation is for a problem with the details. general is for anything else, and the only one while a player's account isn't open
              * @enum {string}
              */
-            about: "coach" | "officer" | "guardian" | "player_card" | "invitation";
+            about: "coach" | "officer" | "guardian" | "player_card" | "invitation" | "general";
             /**
              * @description Only for the guardian: block at the same time
              * @enum {string}
@@ -2492,6 +2492,7 @@ export interface components {
             block?: "coach" | "club";
             /** Format: uuid */
             invitation_id?: string;
+            /** @description Needed for general */
             note?: string;
             /** Format: uuid */
             player_id?: string;

@@ -1,6 +1,9 @@
 -- name: CountOpenReportsBy :one
 SELECT count(*) FROM reports WHERE reporter_id = $1 AND closed_at IS NULL;
 
+-- name: HasReported :one
+SELECT EXISTS (SELECT 1 FROM reports WHERE reporter_id = $1);
+
 -- name: InsertReport :one
 INSERT INTO reports (reporter_id, about, about_id, about_name, reason, note, player_id, invitation_id, invitation, involved)
 VALUES (@reporter_id, @about, sqlc.narg('about_id'), coalesce((SELECT name FROM users WHERE id = sqlc.narg('about_id')), ''),

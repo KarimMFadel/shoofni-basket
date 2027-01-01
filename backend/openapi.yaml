@@ -2613,13 +2613,14 @@ components:
           readOnly: true
           type: string
         about:
-          description: player_card goes with player_id, the rest with invitation_id. invitation is for a problem with the details
+          description: player_card goes with player_id, general with neither id, the rest with invitation_id. invitation is for a problem with the details. general is for anything else, and the only one while a player's account isn't open
           enum:
             - coach
             - officer
             - guardian
             - player_card
             - invitation
+            - general
           type: string
         block:
           description: "Only for the guardian: block at the same time"
@@ -2631,6 +2632,7 @@ components:
           format: uuid
           type: string
         note:
+          description: Needed for general
           maxLength: 1000
           type: string
         player_id:
@@ -4561,7 +4563,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Tell the reviewer about a person, a card or an invitation
+      summary: Tell the reviewer about a person, a card, an invitation or anything else
       tags:
         - report
   /v1/review/approvals:

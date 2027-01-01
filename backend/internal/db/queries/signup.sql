@@ -56,7 +56,7 @@ SELECT count(*)::int FROM player_accounts WHERE held <> '{}' AND guardian_id <> 
 DELETE FROM player_accounts WHERE id = $1;
 
 -- name: DeleteUser :exec
--- Only for an account that never opened: nothing that must stay points at it.
+-- Only for an account that never opened and never reported anything: nothing that must stay points at it.
 DELETE FROM users WHERE id = $1;
 
 -- name: ForgetCodes :exec

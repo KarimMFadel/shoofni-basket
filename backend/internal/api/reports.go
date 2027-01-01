@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -15,12 +16,12 @@ import (
 )
 
 // People never learn that they were reported, or by whom. They don't have each
-// other's ids either, so a report names a side of an invitation, or a card.
+// other's ids either, so a report names a side of an invitation, or a card, or only says what happened.
 
 type ReportInput struct {
-	About        string     `json:"about" enum:"coach,officer,guardian,player_card,invitation" doc:"player_card goes with player_id, the rest with invitation_id. invitation is for a problem with the details"`
+	About        string     `json:"about" enum:"coach,officer,guardian,player_card,invitation,general" doc:"player_card goes with player_id, general with neither id, the rest with invitation_id. invitation is for a problem with the details. general is for anything else, and the only one while a player's account isn't open"`
 	Reason       string     `json:"reason" enum:"money,changed_place,impersonation,behaviour,false_information,inappropriate_content,other"`
-	Note         string     `json:"note,omitempty" maxLength:"1000"`
+	Note         string     `json:"note,omitempty" maxLength:"1000" doc:"Needed for general"`
 	InvitationID *uuid.UUID `json:"invitation_id,omitempty"`
 	PlayerID     *uuid.UUID `json:"player_id,omitempty"`
 	Block        string     `json:"block,omitempty" enum:"coach,club" doc:"Only for the guardian: block at the same time"`
@@ -88,8 +89,8 @@ type CloseReportRequest struct {
 const maxOpenReports = 10
 
 func (s *Server) reportRoutes() {
-	handle(s, signedIn, "report", "create-report", "POST", "/reports", "Tell the reviewer about a person, a card or an invitation", s.createReport)
-	handle(s, signedIn, "report", "list-my-reports", "GET", "/reports", "Reports I sent",
+	handle(s, anyAccount, "report", "create-report", "POST", "/reports", "Tell the reviewer about a person, a card, an invitation or anything else", s.createReport)
+	handle(s, anyAccount, "report", "list-my-reports", "GET", "/reports", "Reports I sent",
 		func(ctx context.Context, me db.User, _ *Empty) (*Out[[]MyReport], error) {
 			rows, err := s.q.ReportsBy(ctx, me.ID)
 			return out(each(rows, showMyReport)), err
@@ -113,8 +114,20 @@ func (s *Server) reportRoutes() {
 
 func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequest) (*Out[MyReport], error) {
 	b := in.Body
-	if (b.About == "player_card") != (b.PlayerID != nil) || (b.About == "player_card") == (b.InvitationID != nil) {
-		return nil, invalid("wrong_target", "player_card goes with player_id, the rest with invitation_id")
+	general := b.About == "general"
+	if (b.About == "player_card") != (b.PlayerID != nil) || (b.About == "player_card" || general) == (b.InvitationID != nil) || general && b.Block != "" {
+		return nil, invalid("wrong_target", "player_card goes with player_id, general with nothing, the rest with invitation_id")
+	}
+	if general && strings.TrimSpace(b.Note) == "" {
+		return nil, invalid("note_needed", "write what happened")
+	}
+	if !general {
+		switch ctx.Value(accountKey{}) {
+		case "waiting", "held":
+			return nil, errAwaiting
+		case "closed":
+			return nil, errClosed
+		}
 	}
 	var report db.Report
 	err := s.tx(ctx, me, func(_ pgx.Tx, q *db.Queries) error {
@@ -137,9 +150,11 @@ func (s *Server) createReport(ctx context.Context, me db.User, in *NewReportRequ
 			return fail(http.StatusTooManyRequests, "too_many_reports", "the reviewer has to answer your earlier reports first")
 		}
 		row := db.InsertReportParams{ReporterID: me.ID, About: b.About, Reason: b.Reason, Note: b.Note, InvitationID: b.InvitationID, Involved: []uuid.UUID{me.ID}}
-		if b.About == "player_card" {
+		switch b.About {
+		case "general":
+		case "player_card":
 			err = reportCard(ctx, q, me, *b.PlayerID, &row)
-		} else {
+		default:
 			err = s.reportInvitation(ctx, q, me, b, &row)
 		}
 		if err != nil {
