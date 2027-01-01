@@ -68,7 +68,7 @@ export function Home() {
             <Link to="#discover">{t('اكتشف', 'Discover')}</Link>
             <Link to="#coaches">{t('المدربين', 'Coaches')}</Link>
             <Link to="#how">{t('إزاي بتشتغل', 'How it works')}</Link>
-            <Link to="#safety">{t('الأمان', 'Safety')}</Link>
+            <Link to="#safety">{t('أولياء الأمور', 'Parents')}</Link>
           </nav>
         </>
       }
@@ -121,6 +121,8 @@ export function Home() {
               </Go>
             </div>
             <p className="small invited">
+              <Link to="#safety">{t('ولي أمر؟ شوف دورك إيه', 'A parent? See your part')}</Link>
+              <br />
               {t(
                 'لو اللاعب صغير، حسابه بيفتح بعد موافقة ولي أمره. المدربين بالدعوة بس دلوقتي.',
                 "A young player's account opens after their guardian agrees. Coaches join by invitation only for now.",
@@ -330,7 +332,7 @@ export function Home() {
             <Way guardian="wait" />
           </div>
           <div>
-            <span className="eye">{t('الأمان', 'Safety')}</span>
+            <span className="eye">{t('لأولياء الأمور', 'For parents')}</span>
             <h2>
               {t('القرار', 'The decision')} <em>{t('في إيدك إنت وأهلك', 'stays with you and your family')}</em>
             </h2>
@@ -347,6 +349,13 @@ export function Home() {
                 </li>
               ))}
             </ul>
+            <p className="parents">
+              {t(
+                'ابنك أو بنتك بيسجلوا برقمك، وبيوصلك لينك تشوف منه البيانات وتوافق أو ترفض. وبعدها كل دعوة بتستنى ردك.',
+                'Your child signs up with your number. You get a link where you see the details and say yes or no. After that, every invitation waits for your answer.',
+              )}
+            </p>
+            <Go to="/login">{t('ادخل على حسابك', 'Go to your account')}</Go>
           </div>
         </div>
       </section>

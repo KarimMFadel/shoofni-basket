@@ -9,7 +9,7 @@ const proxy = Object.fromEntries(
 );
 
 export default defineConfig({
-  plugins: [react(), { name: 'site-name', transformIndexHtml: (html) => html.replace('%NAME%', siteName) }],
+  plugins: [react(), { name: 'site-name', transformIndexHtml: (html) => html.replaceAll('%NAME%', siteName) }],
   server: { proxy },
   preview: { proxy },
   build: { target: ['chrome107', 'safari16.4', 'firefox115'] },

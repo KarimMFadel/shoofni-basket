@@ -11,8 +11,20 @@ test('a page read without a connection stays as it is', async ({ browser }) => {
   await visitor.evaluate(() => (location.hash = 'safety'));
   await visitor.context().setOffline(true);
   await comeBack(visitor);
-  await expect(visitor.getByText('مفيش اتصال بالسيرفر')).toBeVisible();
+  // It asks the server nothing for a newcomer, so there is nothing to say about the connection either.
   await expect(visitor.getByText('تقدر تسحب موافقتك')).toBeVisible();
+  await expect(visitor.getByText('مفيش اتصال بالسيرفر')).toHaveCount(0);
+
+  // A page that does ask, with a place on it in the address.
+  await visitor.context().setOffline(false);
+  await visitor.goto('/login');
+  const phone = visitor.getByRole('textbox').first();
+  await phone.fill('0100');
+  await visitor.evaluate(() => (location.hash = 'here'));
+  await visitor.context().setOffline(true);
+  await comeBack(visitor);
+  await expect(visitor.getByText('مفيش اتصال بالسيرفر')).toBeVisible();
+  await expect(phone).toHaveValue('0100');
 
   // A form opened straight from its address, where the page loads before the answer about who is here.
   const page = await signIn(browser, guardian2, '/players');

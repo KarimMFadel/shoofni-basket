@@ -1,7 +1,7 @@
 import { createBrowserRouter, Navigate, Outlet, redirect, ScrollRestoration, useLocation, useNavigation, type LoaderFunctionArgs } from 'react-router';
 import { api, ApiError, Offline } from './api';
 import { eraseDrafts, eraseOldAnswer } from './drafts';
-import { here } from './leave';
+import { here, newHere } from './leave';
 import { followAccount } from './lang';
 import { say, unsaved } from './ui/ask';
 import { Over } from './ui/parts';
@@ -13,7 +13,13 @@ import { errorText } from './words';
 /** Whose data the pages below keep. */
 let whose: string | undefined;
 
-async function session(): Promise<Session> {
+/** The front page was opened without asking who is here. */
+let unasked = false;
+
+async function session(_: unknown, url: URL): Promise<Session> {
+  // Nobody has signed in on this browser, so the front page doesn't wait for the server, or need it.
+  unasked = url.pathname === '/' && newHere();
+  if (unasked) return { me: null, closed: wasWaiting() } as Session;
   const [meta, me] = await Promise.all([
     api.meta(),
     api.me().catch((error: unknown) => {
@@ -157,7 +163,7 @@ export const router = createBrowserRouter([
     loader: load(session, true),
     Component: Root,
     // The sign-in page must know if there is a session, not what was true before.
-    shouldRevalidate: ({ nextUrl, defaultShouldRevalidate }) => defaultShouldRevalidate || ['/login', '/second-step'].includes(nextUrl.pathname),
+    shouldRevalidate: ({ nextUrl, defaultShouldRevalidate }) => defaultShouldRevalidate || unasked || ['/login', '/second-step'].includes(nextUrl.pathname),
     HydrateFallback: () => <div className="loading" />,
     ErrorBoundary: Problem,
     children: [
@@ -237,6 +243,14 @@ export const router = createBrowserRouter([
 
           { path: 'cards', loader: load(async (_, url) => api.cards((await cards()).searchFrom(url.searchParams))), lazy: page(cards, 'Cards') },
           { path: 'cards/:id', loader: load(({ id }) => api.card(id)), lazy: page(cards, 'CardDetails') },
+          {
+            path: 'cards/:id/invite',
+            loader: load(async ({ id }) => {
+              const [c, needs, invitations] = await Promise.all([api.card(id), api.needs(), api.invitations()]);
+              return { c, needs, invitations };
+            }),
+            lazy: page(cards, 'InviteFromCard'),
+          },
           { path: 'cards/:id/report', lazy: page(reports, 'ReportSeenCard') },
 
           { path: 'needs', loader: load(api.needs), lazy: page(coach, 'Needs') },

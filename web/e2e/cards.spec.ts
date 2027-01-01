@@ -39,7 +39,7 @@ test('a coach searches, chooses beside the list, and opens a card', async ({ bro
   const second = results.getByRole('link').nth(1),
     name = await second.innerText();
   await second.click();
-  await expect(page.getByRole('region', { name: `كارت ${name}` })).toContainText('لسه من غير تقييم');
+  await expect(page.getByRole('region', { name: `كارت ${name}` })).toContainText('التقييم لسه ما بدأش');
   await expect(page).toHaveURL('/cards');
   await page.getByRole('link', { name: 'افتح الكارت كامل' }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeAttached();
@@ -71,4 +71,43 @@ test('a guardian waits for the check, and sees only their own', async ({ browser
   const me = await (await page.request.get('/v1/me')).json();
   if (me.cards === 'needs_check') await expect(page.getByText('بنراجع حسابك الأول')).toBeVisible();
   await look(page, '54-cards-guardian');
+});
+
+test('a coach invites straight from the card, once', async ({ browser }) => {
+  const page = await signIn(browser, coach, '/cards?name=هاني');
+  await page.getByRole('link', { name: 'هاني' }).click();
+  await page.getByRole('link', { name: 'ادعيه لتمرينة' }).click();
+  await expect(page.getByLabel('المكان بالتفصيل')).toBeVisible();
+  await look(page, '56-invite');
+  const before = (await (await page.request.get('/v1/needs')).json()).length;
+  await page.getByLabel('اليوم والساعة').fill(`${new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)}T18:00`);
+  await page.getByLabel('المكان بالتفصيل').fill('صالة المثال، بوابة ٢');
+  await page.getByRole('button', { name: 'ابعت الدعوة' }).click();
+  await expect(page).toHaveURL(/\/invitations\/[^/]+$/);
+  await expect(page.getByText('صالة المثال، بوابة ٢')).toBeVisible();
+  const needs = await (await page.request.get('/v1/needs')).json();
+  expect(needs.length).toBeLessThanOrEqual(before + 1);
+  await page.goto('/cards?name=هاني');
+  await page.getByRole('link', { name: 'هاني' }).click();
+  await page.getByRole('link', { name: 'ادعيه لتمرينة' }).click();
+  await expect(page.getByText('دعوتك موجودة')).toBeVisible();
+  await page.getByRole('link', { name: 'افتح الدعوة' }).click();
+  await expect(page).toHaveURL(/\/invitations\/[^/]+$/);
+});
+
+test('a player sees no way to invite', async ({ browser }) => {
+  const page = await signIn(browser, guardian1, '/cards');
+  await page.goto((await page.getByRole('list', { name: 'النتايج' }).getByRole('link').first().getAttribute('href'))!);
+  await expect(page.getByRole('heading', { level: 1 })).toBeAttached();
+  await expect(page.getByRole('link', { name: /لتمرينة/ })).toHaveCount(0);
+});
+
+test('the front page opens for a newcomer while the server is unwell', async ({ page }) => {
+  await page.route('**/v1/**', (r) => r.fulfill({ status: 500, body: '{}' }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('ورّي لعبك');
+  await page.unroute('**/v1/**');
+  await page.getByRole('link', { name: 'أنا لاعب: افتح حساب' }).click();
+  await expect(page).toHaveURL('/signup');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });

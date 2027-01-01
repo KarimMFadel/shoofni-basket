@@ -1,15 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useLoaderData, useSearchParams } from 'react-router';
-import { api, type Card, type CardPage, type CardSearch, type WholeCard } from '../api';
+import { Link, useLoaderData, useNavigate, useSearchParams } from 'react-router';
+import { api, type Card, type CardPage, type CardSearch, type Invitation, type Need, type WholeCard } from '../api';
 import { digits, height, minutes, weight, wireMonth, years } from '../format';
 import { t } from '../lang';
 import { Court, Face } from '../ui/art';
 import { say } from '../ui/ask';
 import { Icon } from '../ui/icon';
-import { Page, useSession } from '../ui/page';
+import { NotFound, Page, useSession } from '../ui/page';
 import { Box, Empty, Facts, Field, Go, Note, Pick, Select, Tag } from '../ui/parts';
 import { Watch } from '../ui/watch';
 import { by, categories, days, errorText, governorateName, governorates, hands, positions, registrationName, skills } from '../words';
+import { DetailsForm } from './invitations';
 
 const texts = ['name', 'category', 'position', 'governorate', 'dominant_hand'] as const,
   numbers = ['min_age', 'max_age', 'min_height_cm'] as const;
@@ -91,14 +92,17 @@ const facts = (c: Card): [string, string | false | undefined][] => [
 
 /** The six places of the design. Empty, in words too, so that nobody reads them as zero. */
 const Skills = () => (
-  <dl className="skills">
-    {skills.map((name) => (
-      <div key={name}>
-        <dt>{name}</dt>
-        <dd>{t('لسه من غير تقييم', 'Not rated yet')}</dd>
-      </div>
-    ))}
-  </dl>
+  <>
+    <p className="quiet small">{t('التقييم لسه ما بدأش لأي لاعب.', "Ratings haven't started for any player yet.")}</p>
+    <dl className="skills">
+      {skills.map((name) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd className="sr">{t('لسه من غير تقييم', 'Not rated yet')}</dd>
+        </div>
+      ))}
+    </dl>
+  </>
 );
 
 /** The clubs, in the player's own words and order. */
@@ -131,11 +135,11 @@ const Beside = ({ of: c }: { of: Card }) => (
       </div>
     </div>
     <Facts of={facts(c)} />
-    <Skills />
     <Go to={`/cards/${c.id}`} look="main">
       {t('افتح الكارت كامل', 'Open the full card')}
       <Icon name="go" />
     </Go>
+    <Skills />
   </section>
 );
 
@@ -221,6 +225,10 @@ export function Cards() {
                     <p className="quiet">
                       {[positions[c.position], years(c.age), governorateName(c.governorate)].join(t('، ', ', '))}
                     </p>
+                    <p className={c.clips ? 'has-video' : 'has-video quiet'}>
+                      <Icon name="vid" />
+                      {c.clips ? t(`فيديو ${minutes(c.clips_ms)}`, `Video ${minutes(c.clips_ms)}`) : t('من غير فيديو', 'No video')}
+                    </p>
                   </div>
                   <span className="num">
                     {c.height_cm ? (
@@ -298,6 +306,14 @@ export function CardDetails() {
           </dl>
         </div>
       }
+      bottom={
+        coach && !c.mine ? (
+          <Go to={`/cards/${c.id}/invite`} look="main">
+            <Icon name="cal" />
+            {t(by(c.category, 'ادعيه لتمرينة', 'ادعيها لتمرينة'), 'Invite to a tryout')}
+          </Go>
+        ) : undefined
+      }
       side={
         <>
           {c.mine && (
@@ -305,21 +321,11 @@ export function CardDetails() {
               <Link to={`/players/${c.id}`}>{t('افتح الكارت عشان تعدّله', 'Open the card to edit it')}</Link>
             </Note>
           )}
-          {coach && !c.mine && (
-            <Box title={t(by(c.category, 'عايز تشوفه في تمرينة؟', 'عايز تشوفها في تمرينة؟'), 'Want to see them at a tryout?')}>
-              <p className="quiet">
-                {t('اكتب احتياج بالمركز والسن، وهتلاقي اللاعب فيه وتقدر تدعيه لتمرينة.', 'Post a need with the position and age. The player appears there, and you can invite them to a tryout.')}
-              </p>
-              <Go to="/needs/new" look="main">
-                {t('اكتب احتياج', 'Post a need')}
-              </Go>
-            </Box>
-          )}
-          <Box title={t('المهارات', 'Skills')}>
-            <Skills />
-          </Box>
           <Box title={t('المكان في الملعب', 'Place on the court')}>
             <Court at={c.position} />
+          </Box>
+          <Box title={t('المهارات', 'Skills')}>
+            <Skills />
           </Box>
           {!c.mine && (
             <Go to={`/cards/${c.id}/report`} look="text bad">
@@ -369,6 +375,62 @@ export function CardDetails() {
         {!!c.clubs?.length && <Career of={c.clubs} />}
         {(c.experience || !c.clubs?.length) && <p>{c.experience || t('لسه مش مكتوبة', 'Not given yet')}</p>}
       </Box>
+    </Page>
+  );
+}
+
+/** A need the coach already has that shows this player. */
+const shows = (n: Need, club: string, c: WholeCard) =>
+  n.open &&
+  n.club_id === club &&
+  n.category === c.category &&
+  (n.position === c.position || n.position === c.second_position) &&
+  n.min_age <= c.age &&
+  c.age <= n.max_age &&
+  (!n.min_height_cm || !c.height_cm || n.min_height_cm <= c.height_cm);
+
+/**
+ * An invitation straight from the card. The server ties each one to a need, which
+ * is what lets the coach see the player, so one is found or made from the card
+ * when the invitation is sent, and not before.
+ */
+export function InviteFromCard() {
+  const { c, needs, invitations } = useLoaderData<{ c: WholeCard; needs: Need[]; invitations: Invitation[] }>(),
+    clubs = useSession().me!.mandates?.filter((m) => m.kind === 'coach') ?? [],
+    navigate = useNavigate();
+  const [club, setClub] = useState(clubs[0]?.club_id ?? '');
+  if (!clubs.length || c.mine) return <NotFound />;
+  const live = invitations.find((i) => i.as === 'coach' && i.player?.id === c.id && !i.over && ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state)),
+    adult = c.age >= 18;
+  return (
+    <Page title={t(`دعوة ${c.first_name}`, `Invite ${c.first_name}`)} back={`/cards/${c.id}`} full docked={!live}>
+      {live ? (
+        <Note icon="cal" title={t('دعوتك موجودة', 'You have already invited them')}>
+          <Link to={`/invitations/${live.id}`}>{t('افتح الدعوة', 'Open the invitation')}</Link>
+        </Note>
+      ) : (
+        <>
+          {clubs.length > 1 && (
+            <Box>
+              <Select label={t('النادي', 'Club')} options={Object.fromEntries(clubs.map((m) => [m.club_id, m.club_name]))} value={club} onChange={setClub} />
+            </Box>
+          )}
+          <DetailsForm
+            name={`invite-card:${c.id}`}
+            adult={adult}
+            send={async (details) => {
+              const need =
+                needs.find((n) => shows(n, club, c)) ??
+                (await api.createNeed({ club_id: club, category: c.category, position: c.position, min_age: c.age, max_age: c.age, note: '' }));
+              const sent = await api.invite(need.id, c.id, details);
+              say(adult ? t('الدعوة راحت للاعب', 'The invitation went to the player') : t('الدعوة راحت لولي الأمر', 'The invitation went to the guardian'));
+              await navigate(`/invitations/${sent.id}`, { replace: true });
+            }}
+          >
+            {t('ابعت الدعوة', 'Send the invitation')}
+          </DetailsForm>
+        </>
+      )}
     </Page>
   );
 }

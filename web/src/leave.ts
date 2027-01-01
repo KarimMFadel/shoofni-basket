@@ -54,6 +54,15 @@ export function here(id: string) {
   }
 }
 
+/** No account has been used on this browser. When storage is off nobody can tell, so this says no. */
+export function newHere() {
+  try {
+    return localStorage.getItem('here') === null;
+  } catch {
+    return false;
+  }
+}
+
 addEventListener('storage', (event) => {
   if (event.key === 'left') void forget('/login');
   // The clips kept here belong to the new person by now, so only this tab is emptied.
