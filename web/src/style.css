@@ -2311,6 +2311,14 @@ footer .in {
     gap: 3.5rem;
   }
 }
+/* The sides of the home picture are cut here, so it is made wider rather than moved: no edge shows. */
+@media (min-width: 50rem) and (max-width: 75rem) {
+  .hero .art img {
+    width: 124%;
+    max-width: none;
+    translate: none;
+  }
+}
 /* No room for the links beside the name and the buttons. */
 @media (max-width: 60rem) {
   .front .links-in {
