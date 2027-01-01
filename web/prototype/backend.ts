@@ -5,7 +5,7 @@
  * answer with the same schema.d.ts as the site, so a change there shows here.
  */
 import type { components } from '../src/schema';
-import { inArabic, inEnglish, mariam, others, seif, type Input } from './people';
+import { inArabic, inEnglish, mariam, others, seif, type Input, type Picture } from './people';
 import { termsVersion } from '../src/operator';
 import texts from 'virtual:consent-texts';
 
@@ -228,7 +228,7 @@ export class Backend {
   private media = new Map<string, string>();
   constructor(
     saved: string | null,
-    private pictures: Record<string, string>,
+    private pictures: Record<Picture, string>,
     private clip: string,
     private tell: (m: Message) => void,
     private clipOf: (video: string) => Promise<Blob | undefined>,
@@ -367,7 +367,7 @@ export class Backend {
   private mine = (p: Kept, viewer: string) => p.owner === viewer || p.self === viewer;
 
   private address(kept: string): string {
-    return kept.startsWith('picture:') ? (this.pictures[kept.slice(8)] ?? 'gone') : (this.media.get(kept) ?? 'gone');
+    return kept.startsWith('picture:') ? (this.pictures[kept.slice(8) as Picture] ?? 'gone') : (this.media.get(kept) ?? 'gone');
   }
   private photo(p: Kept): { photo?: Schemas['Photo'] } {
     const x = p.photos.find((f) => f.status === 'approved')?.photo;

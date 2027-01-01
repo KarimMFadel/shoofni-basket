@@ -5,6 +5,13 @@
 import mariam from '../src/art/example-1.webp';
 import seif from '../src/art/example-2.webp';
 import habiba from '../src/art/example-3.webp';
+import ziad from './art/man-19.webp';
+import omar from './art/boy-17.webp';
+import nour from './art/girl-16.webp';
+import adam from './art/boy-13.webp';
+import fares from './art/boy-15.webp';
+import laila from './art/woman-20.webp';
+import jana from './art/girl-13.webp';
 import clip from './clip.mp4';
 import { Backend, seeded, type Message } from './backend';
 import { inEnglish } from './people';
@@ -12,7 +19,7 @@ import { revalidate, run, type Phone } from './run';
 import './shell.css';
 
 /** Changes when what is kept changes its shape, so an old visit starts again. */
-const version = '3';
+const version = '4';
 
 interface Kept {
   version: string;
@@ -33,7 +40,7 @@ function read(): Kept | undefined {
 }
 const before = read();
 const clips = new Map<string, Blob>();
-const backend = new Backend(before?.data ?? null, { mariam, seif, habiba }, clip, arrived, (video) => Promise.resolve(clips.get(video)));
+const backend = new Backend(before?.data ?? null, { mariam, seif, habiba, ziad, omar, nour, adam, fares, laila, jana }, clip, arrived, (video) => Promise.resolve(clips.get(video)));
 let phones = before?.phones ?? {};
 let now = before?.now ?? 'visitor';
 /** Youssef's design is the dark one, so that is what shows first. */
