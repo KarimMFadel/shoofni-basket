@@ -235,7 +235,8 @@ export function Approvals() {
 
 /** Cards and clips waiting for a decision. A card's own clips are inside it. */
 export function Queue() {
-  const { players, videos, open_reports, held_approvals } = useLoaderData<{
+  const { players, videos, adults_to_check, open_reports, held_approvals } = useLoaderData<{
+      adults_to_check: Person[];
       players: PlayerToReview[];
       videos: VideoToReview[];
       open_reports: number;
@@ -261,7 +262,7 @@ export function Queue() {
           {t(`حسابات مستنية قرارك: ${digits(held_approvals)}`, `Accounts waiting for your decision: ${digits(held_approvals)}`)}
         </Go>
       )}
-      {!players.length && !videos.length && !held_approvals && (
+      {!players.length && !videos.length && !held_approvals && !adults_to_check.length && (
         <Empty title={t('مفيش حاجة مستنية', 'Nothing is waiting')}>
           <p>{t('أي كارت أو فيديو جديد هيظهر هنا.', 'Any new card or video shows here.')}</p>
         </Empty>
@@ -330,6 +331,21 @@ export function Queue() {
         <h2>
           {t('فيديوهات لكروت اتراجعت قبل كده:', 'Videos for cards already reviewed:')} {digits(alone.length)}
         </h2>
+      )}
+      {!!adults_to_check.length && (
+        <Box title={t(`ناس مستنية تشوف الكروت: ${digits(adults_to_check.length)}`, `Waiting to see the cards: ${digits(adults_to_check.length)}`)}>
+          <p className="quiet">
+            {t(
+              'دول كبار، مش مدربين راجعناهم، فما بيشوفوش كروت اللاعيبة لحد ما توافق. افتح صفحة كل واحد وقرر.',
+              "These are adults who aren't checked coaches, so they see no players' cards until you agree. Open each page and decide.",
+            )}
+          </p>
+          <div>
+            {adults_to_check.map((a) => (
+              <Line key={a.id} to={`/people/${a.id}`} icon="user" title={a.name} />
+            ))}
+          </div>
+        </Box>
       )}
       {alone.map((v) => (
         <Box key={v.id} title={t(`${v.first_name}، ${years(v.age)}`, `${v.first_name}, ${years(v.age)}`)}>
@@ -632,6 +648,39 @@ export function PersonPage() {
         )}
         <Go to={`/history/${p.id}`}>{t('سجل الحساب', 'Account history')}</Go>
       </Box>
+      {!p.is_reviewer && !p.suspended && (!p.player_account || p.player_account === 'open') && (
+        <Box title={t('كروت اللاعيبة', "Players' cards")}>
+          <p>
+            {p.cards === 'open'
+              ? t('بيشوف كروت اللاعيبة التانيين.', "They see other players' cards.")
+              : p.cards === 'needs_check'
+                ? t('كبير ومستني موافقتك عشان يشوف كروت اللاعيبة.', "An adult, waiting for your yes to see players' cards.")
+                : t('ممنوع يشوف كروت اللاعيبة.', "Shut out of players' cards.")}
+          </p>
+          {p.cards !== 'open' && (
+            <Act
+              does={async () => {
+                const yes = await askText({
+                  title: t(`${p.name} يشوف الكروت؟`, `Let ${p.name} see the cards?`),
+                  body: t(
+                    'هيشوف كروت وفيديوهات لاعيبة، منهم أطفال. وافق بس لو عارف هو مين. ده بيتسجل باسمك.',
+                    'They will see cards and videos of players, children among them. Agree only if you know who this is. This is recorded under your name.',
+                  ),
+                  yes: t('أيوه، يشوفها', 'Yes, let them'),
+                });
+                if (yes !== null) await then(api.allowCards(p.id, true));
+              }}
+            >
+              {t('خليه يشوف الكروت', 'Let them see the cards')}
+            </Act>
+          )}
+          {p.cards !== 'shut' && (
+            <Act look="text bad" does={() => then(api.allowCards(p.id, false))}>
+              {t('امنعه من الكروت', 'Shut them out of the cards')}
+            </Act>
+          )}
+        </Box>
+      )}
       {p.guardian && (
         <Box title={t('ولي الأمر', 'Guardian')}>
           <Facts

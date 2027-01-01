@@ -238,14 +238,15 @@ export const api = {
   cancelInvitation: (id: string, reason: string) => invitation(call('post', '/v1/invitations/{id}/cancel', { path: { id }, body: { reason } })),
 
   queue: async () => {
-    const { players, videos, ...counts } = await call('get', '/v1/review/queue');
-    return { ...counts, players: players ?? [], videos: videos ?? [] };
+    const { players, videos, adults_to_check, ...counts } = await call('get', '/v1/review/queue');
+    return { ...counts, players: players ?? [], videos: videos ?? [], adults_to_check: adults_to_check ?? [] };
   },
   /** Names the revision that was on the screen, so an edit since then is refused. */
   reviewPlayer: (p: Player, approve: boolean, reason = '') =>
     call('post', '/v1/review/players/{id}', { path: { id: p.id }, body: { revision: p.revision, approve, reason } }),
   heldApprovals: () => all(call('get', '/v1/review/approvals')),
   decideHeld: (id: string, approve: boolean, called = false) => call('post', '/v1/review/approvals/{id}', { path: { id }, body: { approve, called } }),
+  allowCards: (id: string, allow: boolean) => call('put', '/v1/review/people/{id}/cards', { path: { id }, body: { allow } }),
   needsGuardian: (id: string, birth_date: string, note: string) => call('post', '/v1/review/people/{id}/needs-guardian', { path: { id }, body: { birth_date, note } }),
   correctBirthDate: (id: string, birth_date: string, note: string) => call('put', '/v1/review/people/{id}/birth-date', { path: { id }, body: { birth_date, note } }),
   reviewVideo: (id: string, approve: boolean, reason = '') => call('post', '/v1/review/videos/{id}', { path: { id }, body: { approve, reason } }),

@@ -164,7 +164,7 @@ export function SignUp() {
       <div>
         <h1>{t('افتح حساب لاعب', 'Open a player account')}</h1>
         <p className="quiet">
-          {t('اكتب بياناتك الحقيقية. المراجع بيقرا كل كارت قبل ما أي مدرب يشوفه.', 'Write your real details. A reviewer reads every card before any coach sees it.')}
+          {t('اكتب بياناتك الحقيقية. المراجع بيقرا كل كارت قبل ما حد يشوفه.', 'Write your real details. A reviewer reads every card before anyone else sees it.')}
         </p>
       </div>
       <div className="box">

@@ -105,7 +105,7 @@ export function Login() {
                       dir="ltr"
                       value={phone}
                       onChange={setPhone}
-                      hint={t('رقمك مش بيظهر للمدربين، ولا للنادي غير لو وافقت.', 'Coaches never see your number. The club sees it only if you agree.')}
+                      hint={t('رقمك مش بيظهر لحد في الموقع، ولا للنادي غير لو وافقت.', 'Nobody on the site sees your number. The club sees it only if you agree.')}
                       error={problem}
                     />
                     <Submit busy={busy}>{t('ابعت لي الكود', 'Send the code')}</Submit>

@@ -44,13 +44,19 @@ import {
   positions,
   registrations,
   settings,
+  shownTo,
   sources,
   videoFailureText,
   videoStatuses,
 } from '../words';
 
 const facts = (p: Player) => [years(ageOn(p.birth_date)), p.height_cm ? height(p.height_cm) : t('الطول مش معروف', 'height not known')];
-const Status = ({ of }: { of: Player }) => <Tag tone={playerTones[of.status]}>{playerStatuses[of.status]}</Tag>;
+const Status = ({ of }: { of: Player }) =>
+  of.status === 'published' ? (
+    <Tag tone={of.shown_to === 'everyone' ? 'good' : 'wait'}>{shownTo[of.shown_to]}</Tag>
+  ) : (
+    <Tag tone={playerTones[of.status]}>{playerStatuses[of.status]}</Tag>
+  );
 
 export function Players() {
   const { players, invitations, accounts } = useLoaderData<{ players: Player[]; invitations: Invitation[]; accounts: PlayerAccount[] }>();
@@ -68,12 +74,12 @@ export function Players() {
           <p>
             {adult
               ? t(
-                  'مركزك وطولك ولعبت فين. هتاخد حوالي ٣ دقايق. وبعدها إنت اللي تقرر يتعرض على المدربين ولا لأ.',
-                  'Your position, height and where you played. It takes about 3 minutes. Then you decide if coaches may see it.',
+                  'مركزك وطولك ولعبت فين. هتاخد حوالي ٣ دقايق. وبعدها إنت اللي تقرر يتعرض ولا لأ.',
+                  'Your position, height and where you played. It takes about 3 minutes. Then you decide if it may be shown.',
                 )
               : t(
-                  'مركزك وطولك ولعبت فين. هتاخد حوالي ٣ دقايق. وبعدها ولي أمرك يقرر يتعرض على المدربين ولا لأ.',
-                  'Your position, height and where you played. It takes about 3 minutes. Then your guardian decides if coaches may see it.',
+                  'مركزك وطولك ولعبت فين. هتاخد حوالي ٣ دقايق. وبعدها ولي أمرك يقرر يتعرض ولا لأ.',
+                  'Your position, height and where you played. It takes about 3 minutes. Then your guardian decides if it may be shown.',
                 )}
           </p>
           <Go to="/players/new" look="main">
@@ -214,7 +220,9 @@ export function PlayerPage() {
     /** The yes to the account itself is enough to keep clips. */
     mayAdd = agreed || p.own_account;
   /** Reviewed, but without a live yes: it ran out, or the player turned 18. */
-  const shut = p.status === 'published' && !agreed;
+  const shut = p.status === 'published' && p.shown_to === 'nobody',
+    /** The yes was to a text that spoke of coaches only. */
+    older = p.shown_to === 'coaches';
   const left = roomLeft(p, meta),
     limit = meta.max_player_seconds * 1000;
   const room = videos.filter(counts).length < meta.max_clips && left >= 1000;
@@ -234,8 +242,8 @@ export function PlayerPage() {
       t('تسحب الموافقة؟', 'Withdraw your consent?'),
       shows
         ? t(
-            'الكارت هيختفي من عند المدربين فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.',
-            'The card disappears from coaches at once, the invitations are cancelled, and the videos are deleted for good.',
+            'الكارت هيختفي من الموقع فورًا، والدعوات هتتلغي، والفيديوهات هتتمسح نهائي.',
+            'The card leaves the site at once, the invitations are cancelled, and the videos are deleted for good.',
           )
         : p.adult
           ? t('المدرب مش هيقدر يسأل عنك في النادي السابق.', "The coach won't be able to ask about you at the previous club.")
@@ -354,6 +362,26 @@ export function PlayerPage() {
           )}
         </Note>
       )}
+      {older && (
+        <Note title={t('الكارت ظاهر للمدربين بس.', 'Only coaches can see the card.')}>
+          <p>
+            {mine
+              ? t(
+                  'عشان كل المشتركين يشوفوه، ولي أمرك يقرا الموافقة الجديدة ويوافق عليها.',
+                  'For all members to see it, your guardian has to read the new consent and agree to it.',
+                )
+              : t(
+                  'دلوقتي اللاعيبة وكل اللي عندهم حساب مفتوح بيقدروا يشوفوا الكروت، بس لو وافقت. لو ما وافقتش، هيفضل زي ما هو.',
+                  'Players and everyone else with an open account can see cards now, but only if you agree. If you do not, this one stays as it is.',
+                )}
+          </p>
+          {!mine && (
+            <Go to={`${here}/consent/${show}`} look="small">
+              {t('اقرا وقرر', 'Read and decide')}
+            </Go>
+          )}
+        </Note>
+      )}
       {p.status === 'rejected' && p.review_note && (
         <Note tone="bad">
           <p>
@@ -371,13 +399,10 @@ export function PlayerPage() {
           <p className="quiet">
             {mine && !agreed
               ? t(
-                  'المدربين مش شايفين الكارت لسه. ولي أمرك يدخل على حسابه ويوافق على عرضه، وبعدها الكارت يتبعت للمراجعة.',
-                  "Coaches can't see the card yet. Your guardian signs in and agrees to showing it, and then it can be sent for review.",
+                  'محدش غير المراجع شايف الكارت لسه. ولي أمرك يدخل على حسابه ويوافق على عرضه، وبعدها الكارت يتبعت للمراجعة.',
+                  'Nobody but the reviewer can see the card yet. Your guardian signs in and agrees to showing it, and then it can be sent for review.',
                 )
-              : t(
-                  'المدربين مش شايفين الكارت لسه. راجعه وابعته، والمراجع هيشوفه الأول.',
-                  "Coaches can't see the card yet. Check it and send it. The reviewer looks at it first.",
-                )}
+              : t('محدش شايف الكارت لسه. راجعه وابعته، والمراجع هيشوفه الأول.', 'Nobody can see the card yet. Check it and send it. The reviewer looks at it first.')}
           </p>
           <ul className="sure tips">
             {(
@@ -584,6 +609,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     position: old?.position,
     second_position: old?.second_position,
     height: old?.height_cm ? String(old.height_cm) : '',
+    weight: old?.weight_kg ? String(old.weight_kg) : '',
     heightUnknown: !!old && old.height_cm === null,
     dominant_hand: old?.dominant_hand,
     experience: old?.experience ?? '',
@@ -611,7 +637,8 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
   });
 
   const age = f.birth_date ? ageOn(f.birth_date) : -1,
-    tall = Number(f.height);
+    tall = Number(f.height),
+    heavy = Number(f.weight);
   const wrong = {
     first_name: !f.first_name.trim() && t('اكتب الاسم الأول', 'Write the first name'),
     birth_date: !f.birth_date
@@ -621,6 +648,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
     position: !f.position && t('اختار المركز', 'Choose the position'),
     height:
       !f.heightUnknown && !(Number.isInteger(tall) && tall >= 100 && tall <= 240) && t('اكتب الطول بالسنتي، من ١٠٠ لـ ٢٤٠', 'Write the height in cm, from 100 to 240'),
+    weight: !!f.weight && !(Number.isInteger(heavy) && heavy >= 20 && heavy <= 200) && t('اكتب الوزن بالكيلو، من ٢٠ لـ ٢٠٠', 'Write the weight in kg, from 20 to 200'),
     experience: !f.experience.trim() && t('اكتب لعب فين، ولو أول مرة اكتب كده', "Write where they played, or that it's their first time"),
     registration: !f.registration && t('اختار حالة القيد', 'Choose the registration'),
     governorate: !f.governorate && t('اختار المحافظة', 'Choose the governorate'),
@@ -640,6 +668,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
       height_cm,
       // Measuring again starts today; an unchanged height keeps its old date.
       height_measured_on: height_cm === null ? undefined : (height_cm === old?.height_cm && old.height_measured_on) || wireDate(new Date()),
+      weight_kg: heavy || undefined,
       dominant_hand: f.dominant_hand,
       experience: f.experience.trim(),
       registration: f.registration!,
@@ -666,8 +695,8 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
       const yes = await sure(
         t('تحفظ التغيير ده؟', 'Save this change?'),
         t(
-          'دي حاجة أساسية في الكارت، فالمدربين مش هيشوفوه لحد ما المراجع يقراه تاني. الدعوات اللي اتوافق عليها بتفضل زي ما هي.',
-          'This is a main part of the card, so coaches stop seeing it until the reviewer has read it again. Invitations already accepted stay as they are.',
+          'دي حاجة أساسية في الكارت، فمحدش هيشوفه لحد ما المراجع يقراه تاني. الدعوات اللي اتوافق عليها بتفضل زي ما هي.',
+          'This is a main part of the card, so it is hidden until the reviewer has read it again. Invitations already accepted stay as they are.',
         ),
         t('احفظ', 'Save'),
       );
@@ -712,7 +741,7 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
       )}
       {old?.status === 'published' && (
         <Note>
-          <p>{t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.', 'After any change, the card goes back to the reviewer before coaches can see it again.')}</p>
+          <p>{t('أي تعديل بيرجّع الكارت للمراجع قبل ما يظهر تاني.', 'After any change, the card goes back to the reviewer before it shows again.')}</p>
         </Note>
       )}
       <Form does={save} className="cols two">
@@ -736,12 +765,12 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
                     hint={
                       adult
                         ? t(
-                            'المدرب بيشوف السن بس. لو التاريخ غلط، ابعت لنا بلاغ من حسابك',
-                            'Coaches see only the age. If the date is wrong, send us a report from your account',
+                            'اللي بيشوف الكارت بيشوف السن بس. لو التاريخ غلط، ابعت لنا بلاغ من حسابك',
+                            'Others see only the age. If the date is wrong, send us a report from your account',
                           )
                         : mine
                           ? t('ولي أمرك وافق عليه، وهو بس اللي يقدر يغيّره', 'Your guardian agreed to it, and only they can change it')
-                          : t('المدرب بيشوف السن بس', 'Coaches see only the age')
+                          : t('اللي بيشوف الكارت بيشوف السن بس', 'Others see only the age')
                     }
                     readOnly={own}
                     error={shown.birth_date}
@@ -768,9 +797,16 @@ function PlayerForm({ old, birth }: { old?: Player; birth?: string }) {
                 <Check checked={f.heightUnknown} onChange={at('heightUnknown').onChange}>
                   {t('مش عارف الطول', "I don't know the height")}
                 </Check>
+                <Field label={t('الوزن بالكيلو (اختياري)', 'Weight in kg (optional)')} inputMode="numeric" maxLength={3} error={shown.weight} {...at('weight')} />
                 <Pick label={t('الإيد الأساسية', 'Main hand')} optional options={hands} {...at('dominant_hand')} />
               </Box>
               <Box title={t('اللعب', 'Playing')}>
+                <p className="quiet">
+                  {t(
+                    'ما تكتبش رقم تليفون أو عنوان أو اسم مدرسة أو حساب سوشيال. ناس كتير هتقرا الكلام ده.',
+                    "Don't write a phone number, an address, a school or a social account. Many people will read this.",
+                  )}
+                </p>
                 <Field
                   label={t(g('لعب فين وفي أنهي مواسم', 'لعبت فين وفي أنهي مواسم'), 'Where they played, and which seasons')}
                   lines={2}

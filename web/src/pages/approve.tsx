@@ -280,8 +280,8 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
           <Box title={t(`إيه هو ${siteName}؟`, `What is ${siteName}?`)}>
             <p>
               {t(
-                'مكان بيعرّف مدربين الأندية على لاعيبة سلة. اللاعب بيعمل كارت وفيديو، والمدرب يقدر يدعيه لتمرينة. إحنا لسه في فترة تجربة.',
-                'A place where club coaches find basketball players. The player makes a card and a video, and a coach can invite them to a tryout. We are still in a pilot.',
+                'مكان لاعيبة السلة بيورّوا فيه لعبهم، ومدربين الأندية بيدوّروا فيه على لاعيبة. اللاعب بيعمل كارت وفيديو، والمدرب يقدر يدعيه لتمرينة. إحنا لسه في فترة تجربة.',
+                'A place where basketball players show their game and club coaches look for players. The player makes a card and a video, and a coach can invite them to a tryout. We are still in a pilot.',
               )}
             </p>
             <ul className="sure tips">

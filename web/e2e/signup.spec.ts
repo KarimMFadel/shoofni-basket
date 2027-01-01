@@ -175,7 +175,7 @@ test('the card waits for a second yes, and not for a call', async ({ browser }) 
   await card.getByRole('button', { name: /انشر الكارت/ }).click();
   await expect(card).toHaveCount(0);
   await player.goto('/');
-  await expect(player.getByText('ظاهر للمدربين').first()).toBeVisible();
+  await expect(player.getByText('ظاهر لكل المشتركين').first()).toBeVisible();
   // Another name may mean another child.
   await player
     .getByRole('link', { name: /عدّل|تعديل/ })

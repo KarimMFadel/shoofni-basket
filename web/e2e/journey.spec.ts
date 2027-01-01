@@ -29,7 +29,7 @@ test('the reviewer adds a guardian', async ({ browser }) => {
   await look(review, '23-first-passkey');
   await review.getByLabel('اسم الجهاز').fill('موبايل المراجع');
   await review.getByRole('button', { name: 'اعمل مفتاح دخول' }).click();
-  await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
+  await expect(review.getByText(/ناس مستنية تشوف الكروت/)).toBeVisible(); // From the made-up people.
   // A reviewer may be a parent too, and is told what deleting this account means.
   await review.getByRole('link', { name: 'حسابي' }).click();
   await expect(review.getByRole('link', { name: /كروت ولادي/ })).toBeVisible();
@@ -132,7 +132,8 @@ test('the reviewer sends the card back, then publishes it with its clip', async 
   await review.getByRole('button', { name: 'اقبل الفيديو' }).click();
   await expect(review.getByText('مفيش حاجة مستنية')).toBeVisible();
   await guardian.reload();
-  await expect(guardian.getByText('ظاهر للمدربين')).toHaveCount(2); // The card and its clip.
+  await expect(guardian.getByText('ظاهر لكل المشتركين')).toBeVisible();
+  await expect(guardian.getByText('المراجع وافق عليه')).toBeVisible(); // The clip.
 });
 
 test('the coach finds the player and invites them', async ({ browser }) => {

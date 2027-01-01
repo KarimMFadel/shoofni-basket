@@ -83,15 +83,20 @@ export const decisionTones: Record<Decision, Tone> = { trial: 'good', question: 
 export const playerStatuses: Record<Player['status'], string> = {
   draft: t('لسه ما اتبعتش', 'Not sent yet'),
   in_review: t('عند المراجع', 'In review'),
-  published: t('ظاهر للمدربين', 'Visible to coaches'),
+  published: t('منشور', 'Published'),
   rejected: t('محتاج تعديل', 'Needs changes'),
 };
 export const playerTones: Record<Player['status'], Tone> = { draft: 'quiet', in_review: 'wait', published: 'good', rejected: 'bad' };
+export const shownTo: Record<Player['shown_to'], string> = {
+  nobody: t('مش ظاهر', 'Hidden'),
+  coaches: t('ظاهر للمدربين بس', 'Visible to coaches only'),
+  everyone: t('ظاهر لكل المشتركين', 'Visible to all members'),
+};
 export const videoStatuses: Words = {
   uploading: t('الرفع ما كملش', 'Upload not finished'),
   processing: t('بنجهّز الفيديو', 'Preparing the video'),
   in_review: t('عند المراجع', 'In review'),
-  approved: t('ظاهر للمدربين', 'Visible to coaches'),
+  approved: t('المراجع وافق عليه', 'Accepted by the reviewer'),
   rejected: t('المراجع رفضه', 'Not accepted by the reviewer'),
   failed: t('الفيديو ما نفعش', "The video didn't work"),
 };
@@ -171,7 +176,7 @@ export const reportOutcomes = { acted: t('اتاخد إجراء', 'Action taken'
 export const notices: Words = {
   report_opened: t('بلاغ جديد محتاج مراجعة', 'A new report needs review'),
   report_closed: t('المراجع خلّص مراجعة بلاغك', 'The reviewer finished with your report'),
-  player_published: t('المراجع وافق على الكارت، وبقى ظاهر للمدربين', 'The card was approved, and coaches can see it now'),
+  player_published: t('المراجع وافق على الكارت، وبقى ظاهر', 'The card was approved, and is visible now'),
   player_sent_back: t('المراجع رجّع الكارت ومحتاج تعديل', 'The reviewer sent the card back for changes'),
   video_approved: t('المراجع وافق على الفيديو', 'The video was approved'),
   video_rejected: t('المراجع رفض فيديو. افتح الكارت وشوف السبب', "A video wasn't accepted. Open the card to see why"),
@@ -190,7 +195,7 @@ export const notices: Words = {
   account_held: t('الحساب عند المراجع، وبعد ما يراجعه يفتح', 'The reviewer is looking at the account. It opens after that'),
   account_refused: t('المراجع ما فتحش حساب اللاعب، وبياناته اتمسحت', "The reviewer didn't open the player's account, and its details are erased"),
   approval_held: t('حساب لاعب محتاج مراجع قبل ما يفتح', "A player's account needs a reviewer before it opens"),
-  player_card_added: t('اللاعب عمل كارته. راجعه وقرر يتعرض على المدربين ولا لأ', 'The player made their card. Read it and decide if coaches may see it'),
+  player_card_added: t('اللاعب عمل كارته. راجعه وقرر يتعرض ولا لأ', 'The player made their card. Read it and decide if it may be shown'),
   player_changed_card: t('اللاعب عدّل كارته، ورجع للمراجع', 'The player changed their card, and it went back to the reviewer'),
   player_account_erased: t('اللاعب مسح حسابه وكل اللي فيه', 'The player deleted their account and everything in it'),
   player_soon_18: t(
@@ -202,6 +207,8 @@ export const notices: Words = {
     'اللاعب كبر، فالكارت ما بقاش ظاهر. يقدر يفتح حساب باسمه ويعمل كارته',
     'The player is an adult now, so the card is hidden. They can open an account of their own and make their card',
   ),
+  new_yes_needed: t('نص الموافقة على عرض الكارت اتغيّر. اقراه وقرر', 'The text about showing the card has changed. Read it and decide'),
+  cards_opened: t('تقدر تشوف كروت اللاعيبة دلوقتي', "You can see the players' cards now"),
   invitation_without_officer: t('دعوة مستنية نادي مفيهوش حد يقدر يأكدها', 'An invitation waits for a club where nobody can confirm it'),
 };
 /** Stored in Arabic, whatever the language of the page. */
@@ -299,7 +306,7 @@ const errors: Words = {
   no_passkey: t('مفيش مفتاح دخول على الحساب ده.', 'This account has no passkey.'),
   last_passkey: t('ده آخر مفتاح. ضيف واحد تاني قبل ما تمسحه.', 'This is the last passkey. Add another before you delete it.'),
   nobody_to_report: t('لسه مفيش إداري رد على الدعوة دي.', 'No club officer has answered this invitation yet.'),
-  own_side: t('ما ينفعش تبلّغ عن نفسك.', "You can't report yourself."),
+  own_side: t('ما ينفعش تبلّغ عن نفسك أو عن كارتك.', "You can't report yourself or your own card."),
   too_many_cards: t('فتحت كروت كتير النهارده. جرّب تاني بكرة.', 'You opened many cards today. Try again tomorrow.'),
   too_many_searches: t('دوّرت كتير في وقت قصير. استنى شوية وجرّب تاني.', 'Too many searches in a short time. Wait a while and try again.'),
   too_many_reports: t(
@@ -351,6 +358,7 @@ export const auditWords: Words = {
   update: t('اتغيّر', 'changed'),
   delete: t('اتمسح', 'deleted'),
   watch: t('خد لينك يشوفه', 'was given a link to watch'),
+  open: t('فتح', 'opened'),
   users: t('الحساب', 'Account'),
   mandates: t('التفويض', 'Authorisation'),
   players: t('الكارت', 'Card'),
@@ -384,6 +392,7 @@ export const auditWords: Words = {
   position: t('المركز', 'position'),
   second_position: t('المركز التاني', 'second position'),
   height_cm: t('الطول', 'height'),
+  weight_kg: t('الوزن', 'weight'),
   height_measured_on: t('تاريخ القياس', 'date measured'),
   dominant_hand: t('الإيد الأساسية', 'main hand'),
   experience: t('لعب فين', 'where they played'),

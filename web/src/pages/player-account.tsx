@@ -16,14 +16,14 @@ export const accountNote = (a: PlayerAccount) =>
     ? t('موافقتك وصلت. المراجع بيتأكد منها، وبعدها الحساب يفتح.', 'We have your agreement. The reviewer checks it, and then the account opens.')
     : a.state === 'closed'
       ? t(
-          'الحساب مقفول، ومفيش مدرب شايف حاجة. لو موافقتك خلصت مدتها، وافق من جديد.',
-          'The account is closed, and no coach sees anything. If your agreement ran out, agree again.',
+          'الحساب مقفول، ومحدش شايف حاجة. لو موافقتك خلصت مدتها، وافق من جديد.',
+          'The account is closed, and nobody sees anything. If your agreement ran out, agree again.',
         )
       : a.player_id
         ? t('الحساب مفتوح.', 'The account is open.')
         : t(
-            'الحساب مفتوح. لما اللاعب يعمل كارته هتلاقيه هنا وفي الإشعارات، عشان تقرر يتعرض على المدربين ولا لأ.',
-            "The account is open. When the player makes their card you'll find it here and in your notifications, and you decide if coaches may see it.",
+            'الحساب مفتوح. لما اللاعب يعمل كارته هتلاقيه هنا وفي الإشعارات، عشان تقرر يتعرض ولا لأ.',
+            "The account is open. When the player makes their card you'll find it here and in your notifications, and you decide if it may be shown.",
           );
 
 const month = 30 * 86_400_000;

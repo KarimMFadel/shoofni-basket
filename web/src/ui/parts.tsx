@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Link, useLocation, useRevalidator } from 'react-router';
 import { ApiError, type Player } from '../api';
-import { height, latinDigits, wireMonth } from '../format';
+import { height, latinDigits, weight, wireMonth } from '../format';
 import { t } from '../lang';
 import { by, days, errorText, governorateName, hands, positions, registrationName, sourceName, type Tone, type Words } from '../words';
 import { Court } from './art';
@@ -164,6 +164,7 @@ type CardOf = Pick<
   | 'second_position'
   | 'height_cm'
   | 'height_measured_on'
+  | 'weight_kg'
   | 'dominant_hand'
   | 'experience'
   | 'registration'
@@ -190,6 +191,7 @@ export function CardFacts({ of: c, more = [] }: { of: CardOf; more?: [string, Re
             height(c.height_cm) +
               (c.height_cm && c.height_measured_on ? t(`، اتقاس في ${wireMonth(c.height_measured_on)}`, `, measured in ${wireMonth(c.height_measured_on)}`) : ''),
           ],
+          [t('الوزن', 'Weight'), c.weight_kg && weight(c.weight_kg)],
           [t('الإيد الأساسية', 'Main hand'), c.dominant_hand && hands[c.dominant_hand]],
           [t(by(c.category, 'لعب فين', 'لعبت فين'), 'Played at'), c.experience],
           [t('القيد', 'Registration'), registrationName(c)],

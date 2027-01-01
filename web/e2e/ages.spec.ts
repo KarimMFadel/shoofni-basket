@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { answer, coach2, comeBack, forgetCodes, look, officer, reviewerIn, signIn, sql } from './helpers';
+import { answer, coach2, comeBack, forgetCodes, guardian1, look, officer, reviewerIn, signIn, sql } from './helpers';
 
 // Players of 18 and over, who answer for themselves, and the birthday between the two. Egypt has no 019 numbers.
 test.beforeEach(forgetCodes);
@@ -52,6 +52,7 @@ async function makeCard(page: Page) {
     .getByLabel(/ارتكاز$/)
     .check();
   await page.getByLabel('الطول بالسنتي').fill('201');
+  await page.getByLabel('الوزن بالكيلو').fill('٩٥');
   await page.getByLabel('لعب فين وفي أنهي مواسم').fill('دوري الجامعات');
   await page.getByLabel('حر').check();
   await page.getByLabel('المحافظة').selectOption('الجيزة');
@@ -81,11 +82,12 @@ test('an adult signs up alone, agrees for themselves and is published without a 
   await look(adult, '82-own-consent');
   await button(adult, 'قريت وموافق، ابعت الكارت').click();
   await expect(adult.getByText('عند المراجع').first()).toBeVisible();
+  await expect(adult.getByText('٩٥ كجم')).toBeVisible();
   await expect(adult.getByText(/ولي أمر/)).toHaveCount(0);
   await look(adult, '83-own-card');
 
   checking = await reviewerIn(browser);
-  const card = checking.locator('section.box').filter({ hasText: 'كرم' });
+  const card = checking.locator('section.box').filter({ has: button(checking, 'انشر الكارت: كارت كرم') });
   await expect(card.getByText('سجّل إنه ١٨ سنة أو أكتر')).toBeVisible();
   await expect(card.getByText('ولي الأمر', { exact: true })).toHaveCount(0);
   await look(checking, '84-review-adult');
@@ -199,12 +201,37 @@ test('the reviewer sends a player who looks younger back to wait for a guardian'
   await look(adult, '92-hidden-card');
   await link(adult, 'اقرا وقرر').first().click();
   await button(adult, 'قريت وموافق').click();
-  await expect(adult.getByText('ظاهر للمدربين').first()).toBeVisible();
+  await expect(adult.getByText('ظاهر لكل المشتركين').first()).toBeVisible();
   await expect(adult.getByText('مفيش حد شايف الكارت دلوقتي')).toHaveCount(0);
   await guardian.goto('/players');
   await expect(guardian.getByText('كرم')).toHaveCount(0);
   await guardian.goto('/notices');
   await expect(guardian.getByText('بقى مسؤول عن حسابه بنفسه')).toBeVisible();
+});
+
+test('a yes to the older text leaves the card with coaches until a new one', async ({ browser }) => {
+  const guardian = await signIn(browser, guardian1),
+    [card] = (await (await guardian.request.get('/v1/players')).json()) as { id: string }[];
+  sql(`UPDATE consents SET version = 1 WHERE kind = 'show_profile' AND player_id = '${card!.id}'`);
+  await guardian.goto(`/players/${card!.id}`);
+  await expect(guardian.getByText('الكارت ظاهر للمدربين بس')).toBeVisible();
+  await look(guardian, '93-older-yes');
+  await link(guardian, 'اقرا وقرر').first().click();
+  await expect(guardian.getByText('مش المدربين بس')).toBeVisible();
+  await button(guardian, 'قريت وموافق').click();
+  await expect(guardian.getByText('ظاهر لكل المشتركين')).toBeVisible();
+  await expect(guardian.getByText('الكارت ظاهر للمدربين بس')).toHaveCount(0);
+});
+
+test('the reviewer lets an adult see the cards, and shuts them out', async () => {
+  await checking.goto('/review');
+  await link(checking, /هاني/).click();
+  await look(checking, '94-see-the-cards');
+  await button(checking, 'خليه يشوف الكروت').click();
+  await answer(checking, 'أيوه، يشوفها');
+  await expect(checking.getByText('بيشوف كروت اللاعيبة التانيين')).toBeVisible();
+  await button(checking, 'امنعه من الكروت').click();
+  await expect(checking.getByText('ممنوع يشوف كروت اللاعيبة')).toBeVisible();
 });
 
 test('an older date after a younger one waits for the reviewer', async ({ browser }) => {
