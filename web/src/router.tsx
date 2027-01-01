@@ -203,8 +203,8 @@ export const router = createBrowserRouter([
           {
             path: 'accept-terms',
             loader: load(async () => {
-              const [players, accounts] = await Promise.all([api.players(), api.playerAccounts()]);
-              return { players, accounts };
+              const [players, accounts, invitations] = await Promise.all([api.players(), api.playerAccounts(), api.invitations()]);
+              return { players, accounts, invitations };
             }),
             lazy: page(() => import('./pages/accept-terms'), 'AcceptTerms'),
           },

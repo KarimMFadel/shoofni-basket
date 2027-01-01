@@ -14,7 +14,7 @@ export function PhotoBox({
   older,
 }: {
   of: Player;
-  /** The consent page, when nobody has agreed to anything yet. No photo leaves the phone before that. */ first?: string;
+  /** The consent page, when nobody has agreed yet to a text that names photos. No photo leaves the phone before that. */ first?: string;
   /** The yes was to a text that didn't speak of a photo. */ older?: boolean;
 }) {
   const { revalidate } = useRevalidator(),
@@ -51,10 +51,7 @@ export function PhotoBox({
       </p>
       {older && (
         <p className="quiet">
-          {t(
-            'الموافقة القديمة ما كانش فيها الصورة، فمش هتظهر غير بعد الموافقة الجديدة.',
-            'The earlier consent did not cover a photo, so it shows only after the new one.',
-          )}
+          {t('الموافقة القديمة ما كانش فيها الصورة، فلازم الموافقة الجديدة الأول.', 'The earlier consent did not cover a photo, so the new one is needed first.')}
         </p>
       )}
       <input

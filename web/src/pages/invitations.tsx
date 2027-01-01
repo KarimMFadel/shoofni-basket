@@ -336,7 +336,7 @@ function OneInvitation({ of: i }: { of: Invitation }) {
       {guardian && waitsForMe(i) && (
         <Box>
           <Check checked={sharePhone} onChange={(on) => setSharedFor(on ? i.revision : undefined)}>
-            {t('إداري النادي يشوف رقمي عشان ينسّق معايا', 'Let the club officer see my number to arrange it')}{' '}
+            {t('إداري النادي يشوف رقمي، أو المدرب لو النادي مالوش إداري هنا، عشان ينسّق معايا', 'Let the club officer see my number to arrange it, or the coach if the club has no officer here')}{' '}
             <span className="quiet">{t('(اختياري)', '(optional)')}</span>
           </Check>
         </Box>

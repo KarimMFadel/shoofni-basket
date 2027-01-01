@@ -162,3 +162,30 @@ func TestWaysOutBeforeNewTerms(t *testing.T) {
 	g.do("DELETE", "/players/"+card+"/photo", nil, 204, nil)
 	g.refused("PUT", "/players/"+card, ownCard(), 403, "terms_needed")
 }
+
+// Somebody has to arrange the tryout: without an officer the coach gets the phone, if the family shares it.
+func TestSharedPhoneWithoutAnOfficer(t *testing.T) {
+	w := newWorld(t)
+	_, g, card, _ := w.shownChild(1, stranger1)
+	coach := w.signIn(seed.Coach)
+	i := coach.inviteIn(coach.need("center", nil), card)
+	at := "/invitations/" + i.ID
+	phone := func(want bool, when string) {
+		t.Helper()
+		if strings.Contains(coach.reads(at), stranger1) != want || strings.Contains(coach.reads("/invitations"), stranger1) != want {
+			t.Errorf("%s: the coach sees the phone: %v", when, !want)
+		}
+	}
+	answer := func(revision int, share bool) {
+		t.Helper()
+		g.do("POST", at+"/guardian-decision", obj{"revision": revision, "accept": true, "share_phone": share}, 200, nil)
+	}
+	answer(1, true)
+	phone(false, "with an officer")
+	w.sql("UPDATE mandates SET revoked_at = now() WHERE kind = 'officer'")
+	phone(true, "without one")
+	coach.do("PUT", at+"/details", trial("مكان تاني"), 200, nil)
+	phone(false, "after a change")
+	answer(2, false)
+	phone(false, "not shared")
+}

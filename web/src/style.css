@@ -2248,8 +2248,13 @@ footer .in {
     justify-content: end;
     min-height: min(calc(100svh - 4.75rem), 54rem);
   }
+  /* Below the bar, and a little to the side without words. Its edges are the colour of the page. */
   .hero .art {
-    height: 100%;
+    inset-block-start: 4rem;
+    height: calc(100% - 4rem);
+  }
+  .hero .art img {
+    translate: calc(-12% * var(--turn)) 0;
   }
   .hero .art::after {
     background:
@@ -2304,6 +2309,20 @@ footer .in {
   .split {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     gap: 3.5rem;
+  }
+}
+/* The sides of the home picture are cut here, so it is made wider rather than moved: no edge shows. */
+@media (min-width: 50rem) and (max-width: 75rem) {
+  .hero .art img {
+    width: 124%;
+    max-width: none;
+    translate: none;
+  }
+}
+/* No room for the links beside the name and the buttons. */
+@media (max-width: 60rem) {
+  .front .links-in {
+    display: none;
   }
 }
 @media (min-width: 50rem) and (max-width: 66rem) {

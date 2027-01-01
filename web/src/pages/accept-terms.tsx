@@ -1,11 +1,11 @@
 import { termsVersion } from '../operator';
 import { useState } from 'react';
 import { Navigate, useLoaderData, useNavigate, useRevalidator, useSearchParams } from 'react-router';
-import { api, ApiError, consentOf, showKind, type Player, type PlayerAccount } from '../api';
+import { api, ApiError, consentOf, showKind, type Invitation, type Player, type PlayerAccount } from '../api';
 import { lang, t } from '../lang';
-import { safeNext } from '../format';
+import { dayAndTime, safeNext } from '../format';
 import { leave } from '../leave';
-import { sure } from '../ui/ask';
+import { askText, sure } from '../ui/ask';
 import { Erase } from '../ui/erase';
 import { useSession } from '../ui/page';
 import { Act, Box, Check, Form, Go, showFirstProblem, Submit } from '../ui/parts';
@@ -15,7 +15,7 @@ import { Narrow } from './signup';
 /** New terms, for whoever has an account already. Saying no stays possible: everything that leads out is on this page. */
 export function AcceptTerms() {
   const { me } = useSession(),
-    { players, accounts } = useLoaderData<{ players: Player[]; accounts: PlayerAccount[] }>(),
+    { players, accounts, invitations } = useLoaderData<{ players: Player[]; accounts: PlayerAccount[]; invitations: Invitation[] }>(),
     { revalidate } = useRevalidator(),
     navigate = useNavigate(),
     [query] = useSearchParams();
@@ -27,6 +27,18 @@ export function AcceptTerms() {
   const ask = async (title: string, body: string, yes: string, work: () => Promise<unknown>) => {
     if (!(await sure(title, body, yes))) return;
     await work();
+    await revalidate();
+  };
+  const live = invitations.filter((i) => !i.over && i.as !== 'player' && ['awaiting_club', 'awaiting_guardian', 'accepted'].includes(i.state));
+  const cancel = async (i: Invitation) => {
+    const reason = await askText({
+      title: t('تلغي الدعوة؟', 'Cancel the invitation?'),
+      yes: t('الغي الدعوة', 'Cancel the invitation'),
+      bad: true,
+      text: { hint: t('السبب (اختياري). المدرب أو إداري النادي والمراجع هيشوفوه', 'Reason (optional). The coach or the club officer, and our reviewer, will see it') },
+    });
+    if (reason === null) return;
+    await api.cancelInvitation(i.id, reason);
     await revalidate();
   };
   const hide = (p: Player) =>
@@ -112,10 +124,23 @@ export function AcceptTerms() {
       <Box title={t('مش موافق؟', "Don't want to accept?")}>
         <p className="quiet">
           {t(
-            'مش هتقدر تستخدم الموقع من غيرها، بس تقدر تخفي الكارت أو تمسح بياناتك أو تبلّغ عن مشكلة.',
-            "You can't use the site without them, but you can hide a card, delete your data or report a problem.",
+            'مش هتقدر تستخدم الموقع من غيرها، بس تقدر تلغي دعوة أو تخفي الكارت أو تمسح بياناتك أو تبلّغ عن مشكلة.',
+            "You can't use the site without them, but you can cancel an invitation, hide a card, delete your data or report a problem.",
           )}
         </p>
+        {live.map((i) => (
+          <div key={i.id}>
+            <p>
+              {t('دعوة', 'Invitation for')} {i.player?.first_name}
+              {t('، ', ', ')}
+              {i.club.name}
+              {i.details && t('، ', ', ') + dayAndTime(i.details.starts_at)}
+            </p>
+            <Act look="text bad" aria-label={t(`الغي دعوة ${i.player?.first_name ?? ''}`, `Cancel ${i.player?.first_name ?? ''}'s invitation`)} does={() => cancel(i)}>
+              {t('الغي الدعوة', 'Cancel the invitation')}
+            </Act>
+          </div>
+        ))}
         {players.map((p) => (
           <div key={p.id} className="wrap">
             {consentOf(p, showKind(p)) && (
