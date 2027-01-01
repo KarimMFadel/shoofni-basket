@@ -75,7 +75,7 @@ Whether asking for name, birth date and guardian phone before the yes is allowed
 Karim decided the first and third point. The rest is Claude's reading of how to do it; (default) means a setting.
 
 **Ages**
-- **No age limit of ours** (Karim, 2027-01-02 00:19 Cairo: open to any age, for sign-up and for what a coach asks for). This replaces the earlier 6 to 60. The server refuses only an impossible birth date: in the future, or more than 100 years ago, with the words "Check the birth date" and no mention of an allowed age.
+- **No age limit of ours** (Karim, 2027-01-01 23:19 Cairo: open to any age, for sign-up and for what a coach asks for). This replaces the earlier 6 to 60. The server refuses only an impossible birth date: in the future, or more than 100 years ago, with the words "Check the birth date" and no mention of an allowed age.
 - Under 18: the player signs up, and the guardian approves from the link, as built. Karim's message didn't touch this rule.
 - 18 and over: the player signs up alone. No guardian phone, no waiting, no guardian link.
 - The form asks the birth date first, without saying which age changes what, and then shows the guardian's phone only if it is needed. The server decides by the date in Egypt and refuses an under 18 without a guardian phone (new error code).
