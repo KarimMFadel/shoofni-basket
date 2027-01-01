@@ -100,7 +100,7 @@ SELECT has_mandate(@who, @club, @kind::text)::bool;
 -- name: InsertNotification :exec
 INSERT INTO notifications (user_id, kind, player_id, invitation_id) VALUES ($1, $2, $3, $4);
 
--- name: NotifyOfficers :execrows
+-- name: NotifyOfficers :exec
 -- Only those who can read it: not one the family blocked.
 INSERT INTO notifications (user_id, kind, player_id, invitation_id)
 SELECT DISTINCT m.user_id, @kind::text, i.player_id, i.id

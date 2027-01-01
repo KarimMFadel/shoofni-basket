@@ -520,14 +520,11 @@ func TestWhatOnlyTheGuardianMayDo(t *testing.T) {
 	w.publish(p.device, g, id)
 	p.refused("DELETE", at+"/consents/show_profile", nil, 403, "guardian_only")
 
-	coach, officer := w.signIn(seed.Coach), w.signIn(seed.Officer)
+	coach := w.signIn(seed.Coach)
 	need := coach.need("center", nil)
 	var i invitation
 	coach.do("POST", "/invitations", with(with(trial("صالة ١"), "need_id", need), "player_id", id), 200, &i)
 	inv := "/invitations/" + i.ID
-	p.refused("GET", inv, nil, 404, "not_found") // the guardian doesn't see it yet either
-	g.refused("GET", inv, nil, 404, "not_found")
-	officer.do("POST", inv+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
 	raw := p.do("GET", inv, nil, 200, &i)
 	if i.As != "player" || i.Details == nil || strings.Contains(raw, "+20") {
 		t.Fatalf("the player reads %s", raw)

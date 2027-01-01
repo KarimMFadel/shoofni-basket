@@ -270,7 +270,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Officer: confirm or decline for the club */
+        /**
+         * Nothing waits for the club any more, so this always answers invitation_changed. Kept for older apps
+         * @deprecated
+         */
         post: operations["club-decision"];
         delete?: never;
         options?: never;
@@ -286,7 +289,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Coach: change the details. Every earlier yes is void */
+        /** Coach: change the details. The family is asked again */
         put: operations["change-invitation"];
         post?: never;
         delete?: never;
@@ -839,6 +842,40 @@ export interface paths {
         };
         /** Who changed one person, player, video or invitation, and who was given a link to a clip */
         get: operations["get-history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every invitation with its details and the answer, the latest news first */
+        get: operations["follow-invitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One invitation, as a notification names it */
+        get: operations["follow-invitation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1947,8 +1984,9 @@ export interface components {
             as: "guardian" | "player" | "coach" | "officer";
             club: components["schemas"]["InvitationClub"];
             coach_name: string;
+            /** @description Only in old invitations: clubs no longer confirm */
             confirmed_by: components["schemas"]["Officer"] | null;
-            /** @description null for the guardian unless the club confirmed exactly these, whatever happened after */
+            /** @description No longer null for anyone */
             details: components["schemas"]["InvitationDetails"] | null;
             /** @description no_longer_allowed, or their own words. The guardian never gets the coach's or officer's words, only ended_by */
             end_reason: string;
@@ -1969,7 +2007,10 @@ export interface components {
             player: components["schemas"]["InvitedPlayer"] | null;
             /** Format: int32 */
             revision: number;
-            /** @enum {string} */
+            /**
+             * @description awaiting_guardian is the first. awaiting_club and club_declined are only in invitations from before 2027-01
+             * @enum {string}
+             */
             state: "awaiting_club" | "awaiting_guardian" | "accepted" | "club_declined" | "guardian_declined" | "cancelled";
             /** Format: date-time */
             updated_at: string;
@@ -1994,6 +2035,57 @@ export interface components {
             handover?: string;
             /** Format: date-time */
             starts_at: string;
+            /** @description The exact place, gate included */
+            venue: string;
+        };
+        InvitationToFollow: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InvitationToFollow.json
+             */
+            readonly $schema?: string;
+            /** @description The player answers for themselves. Otherwise the guardian does */
+            adult: boolean;
+            /**
+             * Format: date-time
+             * @description When the guardian or the adult player answered these details
+             */
+            answered_at: string | null;
+            /** Format: uuid */
+            club_id: string;
+            club_name: string;
+            /** Format: uuid */
+            coach_id: string;
+            coach_name: string;
+            /** @description Any cost to the family, or that there is none */
+            cost_note: string;
+            /** Format: date-time */
+            created_at: string;
+            end_reason?: string;
+            /** @enum {string} */
+            ended_by?: "guardian" | "coach" | "officer" | "reviewer" | "system";
+            /** @description Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult */
+            handover?: string;
+            /** Format: uuid */
+            id: string;
+            over: boolean;
+            /** Format: int32 */
+            player_age: number;
+            /** Format: uuid */
+            player_id: string;
+            player_name: string;
+            /**
+             * Format: int32
+             * @description Above 1 when the coach changed the details
+             */
+            revision: number;
+            /** Format: date-time */
+            starts_at: string;
+            /** @enum {string} */
+            state: "awaiting_club" | "awaiting_guardian" | "accepted" | "club_declined" | "guardian_declined" | "cancelled";
+            /** Format: date-time */
+            updated_at: string;
             /** @description The exact place, gate included */
             venue: string;
         };
@@ -5119,6 +5211,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEntry"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "follow-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationToFollow"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "follow-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationToFollow"];
                 };
             };
             /** @description Error */

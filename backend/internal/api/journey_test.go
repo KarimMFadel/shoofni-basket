@@ -54,12 +54,11 @@ func TestWholeJourney(t *testing.T) {
 		}
 	}
 	at := "/invitations/" + i.ID
-	guardian.refused("GET", at, nil, 404, "not_found") // the club has not confirmed anything yet
-	coach.refused("POST", at+"/club-decision", obj{"revision": 1, "approve": true}, 403, "wrong_side")
-
-	officer.do("POST", at+"/club-decision", obj{"revision": 1, "approve": true}, 200, &i)
+	// The club's officer knows of it and nobody waits for them, also in an older app.
+	officer.do("GET", at, nil, 200, &i)
+	officer.refused("POST", at+"/club-decision", obj{"revision": 1, "approve": true}, 409, "invitation_changed")
 	guardian.do("GET", at, nil, 200, &i)
-	if i.As != "guardian" || i.State != "awaiting_guardian" || i.Details == nil || i.ConfirmedBy.Title != "إداري السلة" {
+	if i.As != "guardian" || i.State != "awaiting_guardian" || i.Details == nil || i.ConfirmedBy != nil {
 		t.Fatalf("guardian sees %+v", i)
 	}
 	officer.refused("POST", at+"/guardian-decision", obj{"revision": 1, "accept": true}, 403, "wrong_side")
@@ -72,23 +71,21 @@ func TestWholeJourney(t *testing.T) {
 		t.Fatal("the coach can see the guardian's phone")
 	}
 
-	// A new place voids both yeses and hides the place until the club confirms it.
+	// A new place voids the yes, and the guardian is asked about it.
 	coach.do("PUT", at+"/details", trial("ملعب تاني"), 200, &i)
-	if i.State != "awaiting_club" || i.Revision != 2 {
+	if i.State != "awaiting_guardian" || i.Revision != 2 {
 		t.Fatalf("after a change: %+v", i)
 	}
 	i = invitation{}
 	guardian.do("GET", at, nil, 200, &i)
-	if i.Details != nil || i.ConfirmedBy != nil {
-		t.Fatalf("the guardian sees an unconfirmed place: %+v", i)
+	if i.State != "awaiting_guardian" || i.Details.Venue != "ملعب تاني" {
+		t.Fatalf("the guardian isn't asked again: %+v", i)
 	}
 	i = invitation{}
 	officer.do("GET", at, nil, 200, &i)
 	if i.GuardianPhone != nil {
 		t.Fatal("the phone is still shared after the yes was voided")
 	}
-	officer.refused("POST", at+"/club-decision", obj{"revision": 1, "approve": true}, 409, "invitation_changed")
-	officer.do("POST", at+"/club-decision", obj{"revision": 2, "approve": true}, 200, nil)
 	guardian.refused("POST", at+"/guardian-decision", obj{"revision": 1, "accept": true}, 409, "invitation_changed")
 	guardian.do("POST", at+"/guardian-decision", obj{"revision": 2, "accept": true}, 200, &i)
 
@@ -101,7 +98,7 @@ func TestWholeJourney(t *testing.T) {
 	for _, n := range notes {
 		kinds = append(kinds, n.Kind)
 	}
-	if got := strings.Join(kinds, " "); got != "invitation_confirmed_by_club invitation_changed invitation_confirmed_by_club player_published" {
+	if got := strings.Join(kinds, " "); got != "invitation_changed invitation_received player_published" {
 		t.Fatalf("guardian was told: %s", got)
 	}
 
@@ -110,7 +107,7 @@ func TestWholeJourney(t *testing.T) {
 		ActorID       *string `json:"actor_id"`
 	}
 	reviewer.do("GET", "/review/history/"+i.ID, nil, 200, &history)
-	if len(history) != 6 || history[0].State != "accepted" || *history[0].ActorID != guardian.me().ID {
+	if len(history) != 4 || history[0].State != "accepted" || *history[0].ActorID != guardian.me().ID {
 		t.Fatalf("history: %+v", history)
 	}
 }
@@ -119,12 +116,11 @@ func TestWholeJourney(t *testing.T) {
 func TestRevokedMandateStopsEveryDevice(t *testing.T) {
 	w := newWorld(t)
 	phone, tablet := w.signIn(seed.Coach), w.signIn(seed.Coach)
-	officer, guardian, reviewer := w.signIn(seed.Officer), w.signIn(seed.Guardian2), w.signIn(seed.Reviewer)
+	guardian, reviewer := w.signIn(seed.Guardian2), w.signIn(seed.Reviewer)
 	need := phone.need("center", nil)
 	player := phone.candidates(need)[0].ID
 	var i invitation
 	phone.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", player), 200, &i)
-	officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
 
 	reviewer.do("POST", "/review/mandates/"+phone.me().Mandates[0].ID+"/revoke", nil, 204, nil)
 
@@ -149,32 +145,30 @@ func TestSuspensionSignsOutEveryDevice(t *testing.T) {
 	reviewer.refused("POST", "/review/people/"+reviewer.me().ID+"/suspend", nil, 409, "own_account")
 }
 
-func TestOfficerRemovedAfterConfirming(t *testing.T) {
+func TestAnOfficerLeavesAndTheTrialStays(t *testing.T) {
 	w := newWorld(t)
 	coach, officer, guardian, reviewer := w.signIn(seed.Coach), w.signIn(seed.Officer), w.signIn(seed.Guardian2), w.signIn(seed.Reviewer)
 	need := coach.need("center", nil)
 	var i invitation
 	coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", coach.candidates(need)[0].ID), 200, &i)
 	at := "/invitations/" + i.ID
-	officer.do("POST", at+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
 	guardian.do("POST", at+"/guardian-decision", obj{"revision": 1, "accept": true}, 200, nil)
 	reviewer.do("POST", "/review/mandates/"+officer.me().Mandates[0].ID+"/revoke", nil, 204, nil)
 	coach.do("GET", at, nil, 200, &i)
-	if i.State != "awaiting_club" || i.Revision != 2 {
-		t.Fatalf("a removed officer's yes still counts: %+v", i)
+	if i.State != "accepted" || i.Revision != 1 {
+		t.Fatalf("nothing depended on the officer: %+v", i)
 	}
 	officer.refused("GET", at, nil, 404, "not_found")
 }
 
 func TestWithdrawnConsentHidesPlayerAndCancels(t *testing.T) {
 	w := newWorld(t)
-	coach, officer, guardian := w.signIn(seed.Coach), w.signIn(seed.Officer), w.signIn(seed.Guardian2)
+	coach, guardian := w.signIn(seed.Coach), w.signIn(seed.Guardian2)
 	need := coach.need("center", nil)
 	before := coach.candidates(need)
 	player := before[0].ID
 	var i invitation
 	coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", player), 200, &i)
-	officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
 	guardian.do("DELETE", "/players/"+player+"/consents/show_profile", nil, 204, nil)
 	if after := coach.candidates(need); len(after) != len(before)-1 {
 		t.Fatalf("coach still sees %d players, had %d", len(after), len(before))
@@ -268,11 +262,10 @@ func TestDatabaseRefusesRealPlayers(t *testing.T) {
 
 func TestDeletedAccountLeavesNothingPersonal(t *testing.T) {
 	w := newWorld(t)
-	coach, officer, guardian := w.signIn(seed.Coach), w.signIn(seed.Officer), w.signIn(seed.Guardian2)
+	coach, guardian := w.signIn(seed.Coach), w.signIn(seed.Guardian2)
 	need := coach.need("center", nil)
 	var i invitation
 	coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", coach.candidates(need)[0].ID), 200, &i)
-	officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
 
 	guardian.do("DELETE", "/me", nil, 204, nil)
 	guardian.refused("GET", "/me", nil, 401, "signed_out")

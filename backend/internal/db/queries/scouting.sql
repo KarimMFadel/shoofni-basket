@@ -48,18 +48,11 @@ SELECT * FROM invitations WHERE id = $1;
 SELECT * FROM invitations WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: ChangeInvitation :one
--- New details void every earlier yes.
+-- New details void the family's earlier yes.
 UPDATE invitations SET starts_at = $2, venue = $3, handover = $4, cost_note = $5,
-    revision = revision + 1, state = 'awaiting_club', club_decided_by = NULL, club_decided_at = NULL,
+    revision = revision + 1, state = 'awaiting_guardian', club_decided_by = NULL, club_decided_at = NULL,
     guardian_decided_at = NULL, share_phone = false, updated_at = now()
 WHERE id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND starts_at > now() AND over_at IS NULL RETURNING *;
-
--- name: ClubDecides :execrows
-UPDATE invitations SET state = CASE WHEN @approve::bool THEN 'awaiting_guardian' ELSE 'club_declined' END,
-    club_decided_by = @officer_id::uuid, club_decided_at = now(), deciders = array_append(array_remove(deciders, @officer_id::uuid), @officer_id::uuid),
-    shown_to_guardian = shown_to_guardian OR @approve::bool, end_reason = @reason,
-    ended_by = CASE WHEN @approve::bool THEN '' ELSE 'officer' END, updated_at = now()
-WHERE id = @id AND revision = @revision AND state = 'awaiting_club' AND starts_at > now();
 
 -- name: GuardianDecides :execrows
 UPDATE invitations SET state = CASE WHEN @accept::bool THEN 'accepted' ELSE 'guardian_declined' END,
@@ -70,6 +63,10 @@ WHERE id = @id AND revision = @revision AND state = 'awaiting_guardian' AND star
 -- name: CancelInvitation :execrows
 UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = @reason, ended_by = @ended_by, updated_at = now()
 WHERE id = @id AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL;
+
+-- name: ActedForClub :exec
+-- Whoever did never judges a report about it.
+UPDATE invitations SET deciders = array_append(array_remove(deciders, @officer_id::uuid), @officer_id::uuid) WHERE id = @id;
 
 -- name: FamilyAgrees :one
 SELECT family_agrees(@player_id, @coach_id, @club_id)::bool;
@@ -88,7 +85,7 @@ WHERE p.id IN (SELECT i.player_id FROM invitations i
 ORDER BY p.id FOR NO KEY UPDATE;
 
 -- name: InvitationsToRecheck :many
-SELECT sqlc.embed(i), invitation_problem(i.id)::text AS problem FROM invitations i
+SELECT * FROM invitations i
 WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.over_at IS NULL
   AND i.player_id = ANY(@player_ids::uuid[]) AND invitation_problem(i.id) IS NOT NULL
 ORDER BY i.id FOR NO KEY UPDATE OF i;
@@ -114,6 +111,13 @@ WHERE need_id = $1 AND player_id = $2 AND starts_at < now() AND over_at IS NULL
 -- What the former guardian wrote about an invitation isn't for the player who is 18 now.
 UPDATE invitations SET end_reason = '' WHERE player_id = $1 AND ended_by = 'guardian' AND end_reason <> '';
 
+-- name: InvitationsToFollow :many
+-- For the reviewers: every invitation, those with the latest news first.
+SELECT sqlc.embed(i), p.first_name, age_today(p.birth_date)::int AS player_age, c.name AS club_name, coach.name AS coach_name
+FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
+WHERE sqlc.narg('id')::uuid IS NULL OR i.id = sqlc.narg('id')
+ORDER BY i.updated_at DESC, i.id DESC LIMIT 200;
+
 -- name: InvitationsOfPerson :many
 -- For the reviewer: whichever side the person is on.
 SELECT sqlc.embed(i), p.first_name, c.name AS club_name, coach.name AS coach_name
@@ -125,7 +129,7 @@ ORDER BY i.id DESC LIMIT 100;
 -- Everything the invitation screen needs, for whichever side the user is on.
 -- Officers only see invitations of clubs they can act for right now, and never one of a
 -- family that blocked them, also if they were blocked as a coach.
--- The family only sees what the club has confirmed. The club's side sees the player while
+-- Old invitations that the club never confirmed stay hidden from the family. The club's side sees the player while
 -- the family agrees and the invitation is live. After it ended, a card that went back to
 -- review is hidden from them too, as in the coach's list.
 SELECT sqlc.embed(i), (is_family(@viewer, p.guardian_id, p.player_user_id) OR family_agrees(p.id, i.coach_id, i.club_id)

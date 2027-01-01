@@ -587,7 +587,7 @@ func (q *Queries) MandatesOf(ctx context.Context, userIds []uuid.UUID) ([]Mandat
 	return items, nil
 }
 
-const notifyOfficers = `-- name: NotifyOfficers :execrows
+const notifyOfficers = `-- name: NotifyOfficers :exec
 INSERT INTO notifications (user_id, kind, player_id, invitation_id)
 SELECT DISTINCT m.user_id, $1::text, i.player_id, i.id
 FROM invitations i JOIN players p ON p.id = i.player_id JOIN mandates m ON m.club_id = i.club_id AND m.kind = 'officer'
@@ -601,12 +601,9 @@ type NotifyOfficersParams struct {
 }
 
 // Only those who can read it: not one the family blocked.
-func (q *Queries) NotifyOfficers(ctx context.Context, arg NotifyOfficersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, notifyOfficers, arg.Kind, arg.InvitationID, arg.ExceptID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) NotifyOfficers(ctx context.Context, arg NotifyOfficersParams) error {
+	_, err := q.db.Exec(ctx, notifyOfficers, arg.Kind, arg.InvitationID, arg.ExceptID)
+	return err
 }
 
 const readNotifications = `-- name: ReadNotifications :exec

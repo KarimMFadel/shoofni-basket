@@ -28,48 +28,32 @@ func TestBlockedCoachWhoIsAlsoAnOfficer(t *testing.T) {
 	w.mandate(a, "officer")
 	need := b.need("center", nil)
 	player := b.candidates(need)[0].ID
-	// One that the blocked person already confirmed, and one sent after the block.
-	var confirmedByA, later invitation
-	b.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", player), 200, &confirmedByA)
-	a.do("POST", "/invitations/"+confirmedByA.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
+	// One from before the block, and one sent after it.
+	var earlier, later invitation
+	b.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", player), 200, &earlier)
 	first, _, _ := confirmedFor(a, officer, player)
 	g.do("POST", "/blocks", obj{"invitation_id": first.ID, "who": "coach"}, 200, nil)
-	b.do("GET", "/invitations/"+confirmedByA.ID, nil, 200, &confirmedByA)
-	if confirmedByA.State != "awaiting_club" {
-		t.Errorf("the blocked person's yes still stands: %s", confirmedByA.State)
-	}
+	b.do("GET", "/invitations/"+earlier.ID, nil, 200, &earlier)
 	told := a.kinds()
 	b.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", b.need("center", nil)), "player_id", player), 200, &later)
 	if a.kinds() != told {
 		t.Error("the blocked person was told about the new invitation")
 	}
-	for _, id := range []string{confirmedByA.ID, later.ID} {
+	for _, id := range []string{earlier.ID, later.ID} {
 		a.refused("GET", "/invitations/"+id, nil, 404, "not_found")
-		a.refused("POST", "/invitations/"+id+"/club-decision", obj{"revision": 1, "approve": true}, 404, "not_found")
+		a.refused("POST", "/invitations/"+id+"/cancel", obj{}, 404, "not_found")
 		if strings.Contains(a.reads("/invitations"), id) {
 			t.Error("the blocked person finds it in the list")
 		}
 	}
-	officer.do("POST", "/invitations/"+later.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
+	officer.do("POST", "/invitations/"+later.ID+"/cancel", obj{}, 200, nil)
 }
 
 func confirmedFor(coach, officer device, player string) (i invitation, need, _ string) {
 	coach.w.t.Helper()
 	need = coach.need("center", nil)
 	coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", player), 200, &i)
-	officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, &i)
 	return i, need, player
-}
-
-func TestNobodyInTheClubCanAnswer(t *testing.T) {
-	w := newWorld(t)
-	w.sql("UPDATE mandates SET revoked_at = now() WHERE kind = 'officer'")
-	coach := w.signIn(seed.Coach)
-	need := coach.need("center", nil)
-	coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", coach.candidates(need)[0].ID), 200, nil)
-	if k := w.signIn(seed.Reviewer).kinds(); !strings.Contains(k, "invitation_without_officer") {
-		t.Fatalf("the reviewer was told %q", k)
-	}
 }
 
 func TestRefusedTextStaysWithTheReviewer(t *testing.T) {
@@ -98,12 +82,13 @@ func TestRefusedTextStaysWithTheReviewer(t *testing.T) {
 	}
 }
 
-func TestReviewerWhoOnceConfirmedDoesNotJudge(t *testing.T) {
+func TestReviewerWhoActedForTheClubDoesNotJudge(t *testing.T) {
 	w := newWorld(t)
 	reviewer, coach, g := w.signIn(seed.Reviewer), w.signIn(seed.Coach), w.signIn(seed.Guardian2)
 	w.mandate(reviewer, "officer")
 	i, _, _ := confirmed(coach, reviewer)
-	coach.do("PUT", "/invitations/"+i.ID+"/details", trial("مكان تاني"), 200, nil) // clears who confirmed
+	reviewer.do("POST", "/invitations/"+i.ID+"/cancel", obj{}, 200, nil)
+	w.sql("UPDATE mandates SET revoked_at = now() WHERE user_id = $1", reviewer.me().ID)
 	var sent struct{ ID string }
 	g.do("POST", "/reports", obj{"about": "invitation", "reason": "money", "note": "سر", "invitation_id": i.ID}, 200, &sent)
 	if strings.Contains(reviewer.reads("/review/reports"), sent.ID) {
@@ -118,8 +103,8 @@ func TestMandateRemovedDuringAnAnswer(t *testing.T) {
 		"invite": func(coach, _ device, _ invitation, need, other string) (int, string) {
 			return coach.try("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", other))
 		},
-		"club's yes": func(_, officer device, i invitation, _, _ string) (int, string) {
-			return officer.try("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true})
+		"club's no": func(_, officer device, i invitation, _, _ string) (int, string) {
+			return officer.try("POST", "/invitations/"+i.ID+"/cancel", obj{})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

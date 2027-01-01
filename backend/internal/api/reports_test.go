@@ -30,7 +30,8 @@ func confirmed(coach, officer device) (i invitation, need, player string) {
 	need = coach.need("center", nil)
 	player = coach.candidates(need)[0].ID
 	coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", player), 200, &i)
-	officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, &i)
+	// As in one from before clubs stopped confirming.
+	coach.w.sql("UPDATE invitations SET club_decided_by = $2, club_decided_at = now(), deciders = ARRAY[$2::uuid] WHERE id = $1", i.ID, officer.me().ID)
 	return i, need, player
 }
 

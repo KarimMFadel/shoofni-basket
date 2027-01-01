@@ -1151,11 +1151,12 @@ components:
           anyOf:
             - $ref: "#/components/schemas/Officer"
             - type: "null"
+          description: "Only in old invitations: clubs no longer confirm"
         details:
           anyOf:
             - $ref: "#/components/schemas/InvitationDetails"
             - type: "null"
-          description: null for the guardian unless the club confirmed exactly these, whatever happened after
+          description: No longer null for anyone
         end_reason:
           description: no_longer_allowed, or their own words. The guardian never gets the coach's or officer's words, only ended_by
           type: string
@@ -1191,6 +1192,7 @@ components:
           format: int32
           type: integer
         state:
+          description: awaiting_guardian is the first. awaiting_club and club_declined are only in invitations from before 2027-01
           enum:
             - awaiting_club
             - awaiting_guardian
@@ -1263,6 +1265,114 @@ components:
           minLength: 1
           type: string
       required:
+        - starts_at
+        - venue
+        - cost_note
+      type: object
+    InvitationToFollow:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/InvitationToFollow.json
+          format: uri
+          readOnly: true
+          type: string
+        adult:
+          description: The player answers for themselves. Otherwise the guardian does
+          type: boolean
+        answered_at:
+          description: When the guardian or the adult player answered these details
+          format: date-time
+          type:
+            - string
+            - "null"
+        club_id:
+          format: uuid
+          type: string
+        club_name:
+          type: string
+        coach_id:
+          format: uuid
+          type: string
+        coach_name:
+          type: string
+        cost_note:
+          description: Any cost to the family, or that there is none
+          maxLength: 200
+          minLength: 1
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        end_reason:
+          type: string
+        ended_by:
+          enum:
+            - guardian
+            - coach
+            - officer
+            - reviewer
+            - system
+          type: string
+        handover:
+          description: Who receives the player and hands them back. Needed for a player under 18 (handover_needed), and always empty for an adult
+          maxLength: 200
+          type: string
+        id:
+          format: uuid
+          type: string
+        over:
+          type: boolean
+        player_age:
+          format: int32
+          type: integer
+        player_id:
+          format: uuid
+          type: string
+        player_name:
+          type: string
+        revision:
+          description: Above 1 when the coach changed the details
+          format: int32
+          type: integer
+        starts_at:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - awaiting_club
+            - awaiting_guardian
+            - accepted
+            - club_declined
+            - guardian_declined
+            - cancelled
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        venue:
+          description: The exact place, gate included
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - player_age
+        - adult
+        - coach_id
+        - club_id
+        - revision
+        - answered_at
+        - created_at
+        - updated_at
+        - id
+        - state
+        - over
+        - player_id
+        - player_name
+        - club_name
+        - coach_name
         - starts_at
         - venue
         - cost_note
@@ -4391,6 +4501,7 @@ paths:
         - invitation
   /v1/invitations/{id}/club-decision:
     post:
+      deprecated: true
       operationId: club-decision
       parameters:
         - in: path
@@ -4421,7 +4532,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: "Officer: confirm or decline for the club"
+      summary: Nothing waits for the club any more, so this always answers invitation_changed. Kept for older apps
       tags:
         - invitation
   /v1/invitations/{id}/details:
@@ -4456,7 +4567,7 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: "Coach: change the details. Every earlier yes is void"
+      summary: "Coach: change the details. The family is asked again"
       tags:
         - invitation
   /v1/invitations/{id}/guardian-decision:
@@ -5593,6 +5704,61 @@ paths:
         - bearer: []
         - cookie: []
       summary: Who changed one person, player, video or invitation, and who was given a link to a clip
+      tags:
+        - review
+  /v1/review/invitations:
+    get:
+      operationId: follow-invitations
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/InvitationToFollow"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Every invitation with its details and the answer, the latest news first
+      tags:
+        - review
+  /v1/review/invitations/{id}:
+    get:
+      operationId: follow-invitation
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationToFollow"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: One invitation, as a notification names it
       tags:
         - review
   /v1/review/invitations/{id}/cancel:

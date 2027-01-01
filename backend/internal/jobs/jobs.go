@@ -245,32 +245,19 @@ func (w *cleanUp) countOldErasures(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-// RecheckInvitations cancels invitations that lost the family's agreement or the
-// coach's mandate, and sends back those confirmed by an officer who was removed.
-// Call it after anything that takes a right away; only limits it to one player.
+// RecheckInvitations cancels invitations that lost the family's agreement or the coach's
+// mandate. Call it after anything that takes a right away; only limits it to one player.
 func RecheckInvitations(ctx context.Context, q *db.Queries, only *uuid.UUID) error {
 	players, err := q.LockPlayersToRecheck(ctx, only)
 	if err != nil || len(players) == 0 {
 		return err
 	}
-	rows, err := q.InvitationsToRecheck(ctx, players)
+	lost, err := q.InvitationsToRecheck(ctx, players)
 	if err != nil {
 		return err
 	}
-	for _, r := range rows {
-		i := r.Invitation
-		if r.Problem == "cancel" {
-			if err := CallOff(ctx, q, i); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := q.ChangeInvitation(ctx, db.ChangeInvitationParams{
-			ID: i.ID, StartsAt: i.StartsAt, Venue: i.Venue, Handover: i.Handover, CostNote: i.CostNote,
-		}); err != nil {
-			return err
-		}
-		if err := NotifyAll(ctx, q, i, "invitation_needs_confirming_again", uuid.Nil()); err != nil {
+	for _, i := range lost {
+		if err := CallOff(ctx, q, i); err != nil {
 			return err
 		}
 	}
@@ -300,8 +287,8 @@ func CallOffAll(ctx context.Context, q *db.Queries, player uuid.UUID) error {
 	return nil
 }
 
-// NotifyAll tells the coach, the club's officers and, if they already know
-// about the invitation, the family. It leaves out the person who acted.
+// NotifyAll tells the coach, the family, the club's officers and the reviewers, who follow every
+// invitation. It leaves out the person who acted, and a family that never saw an old one.
 func NotifyAll(ctx context.Context, q *db.Queries, i db.Invitation, kind string, except uuid.UUID) error {
 	if i.CoachID != except {
 		if err := q.InsertNotification(ctx, db.InsertNotificationParams{UserID: i.CoachID, Kind: kind, PlayerID: &i.PlayerID, InvitationID: &i.ID}); err != nil {
@@ -313,19 +300,8 @@ func NotifyAll(ctx context.Context, q *db.Queries, i db.Invitation, kind string,
 			return err
 		}
 	}
-	return TellOfficers(ctx, q, i.ID, kind, except)
-}
-
-// TellOfficers also tells the reviewers when an invitation waits for a club in which
-// nobody can answer: it has no other officer, or the family blocked them.
-func TellOfficers(ctx context.Context, q *db.Queries, invitation uuid.UUID, kind string, except uuid.UUID) error {
-	told, err := q.NotifyOfficers(ctx, db.NotifyOfficersParams{Kind: kind, InvitationID: invitation, ExceptID: except})
-	if err != nil || told > 0 {
+	if err := q.NotifyOfficers(ctx, db.NotifyOfficersParams{Kind: kind, InvitationID: i.ID, ExceptID: except}); err != nil {
 		return err
 	}
-	i, err := q.Invitation(ctx, invitation)
-	if err != nil || i.State != "awaiting_club" {
-		return err
-	}
-	return q.TellReviewersAbout(ctx, db.TellReviewersAboutParams{Kind: "invitation_without_officer", InvitationID: invitation})
+	return q.TellReviewersAbout(ctx, db.TellReviewersAboutParams{Kind: kind, InvitationID: i.ID, ExceptID: except})
 }

@@ -160,6 +160,7 @@ export const notices: Words = {
   video_rejected: t('المراجع رفض فيديو. افتح الكارت وشوف السبب', "A video wasn't accepted. Open the card to see why"),
   video_failed: t('فيديو ما نفعش. افتح الكارت وشوف السبب', "A video didn't work. Open the card to see why"),
   answers_due: t('وقت الرد قرّب، وفيه لاعيبة لسه ما رديتش عليهم', 'Time to answer is running out, and some players still have no answer'),
+  invitation_received: t('دعوة جديدة لتمرينة', 'A new invitation to a tryout'),
   invitation_to_confirm: t('دعوة جديدة محتاجة تأكيد النادي', 'A new invitation needs the club to confirm it'),
   invitation_changed: t('ميعاد أو مكان التمرينة اتغيّر، ولازم يتأكد من تاني', 'The time or place of the tryout changed, and must be confirmed again'),
   invitation_confirmed_by_club: t('النادي أكد دعوة لتمرينة', 'The club confirmed an invitation to a tryout'),

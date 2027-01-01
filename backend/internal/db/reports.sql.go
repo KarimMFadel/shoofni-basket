@@ -406,17 +406,20 @@ func (q *Queries) SaveBlock(ctx context.Context, arg SaveBlockParams) (Block, er
 
 const tellReviewersAbout = `-- name: TellReviewersAbout :exec
 INSERT INTO notifications (user_id, kind, player_id, invitation_id)
-SELECT u.id, $1::text, i.player_id, i.id FROM users u, invitations i
-WHERE i.id = $2 AND u.is_reviewer AND u.suspended_at IS NULL
+SELECT u.id, $1::text, i.player_id, i.id FROM users u, invitations i JOIN players p ON p.id = i.player_id
+WHERE i.id = $2 AND u.is_reviewer AND u.suspended_at IS NULL AND u.erased_at IS NULL
+  AND u.id NOT IN (i.coach_id, p.guardian_id, $3) AND NOT has_mandate(u.id, i.club_id, 'officer')
 `
 
 type TellReviewersAboutParams struct {
 	Kind         string
 	InvitationID uuid.UUID
+	ExceptID     uuid.UUID
 }
 
+// Not those who hear of it anyway, as a side of it.
 func (q *Queries) TellReviewersAbout(ctx context.Context, arg TellReviewersAboutParams) error {
-	_, err := q.db.Exec(ctx, tellReviewersAbout, arg.Kind, arg.InvitationID)
+	_, err := q.db.Exec(ctx, tellReviewersAbout, arg.Kind, arg.InvitationID, arg.ExceptID)
 	return err
 }
 

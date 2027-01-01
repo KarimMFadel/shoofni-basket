@@ -100,6 +100,21 @@ type InvitationToRead struct {
 	InvitationDetails
 }
 
+// InvitationToFollow is what the reviewers read of every invitation.
+type InvitationToFollow struct {
+	InvitationToRead
+	PlayerAge  int32      `json:"player_age"`
+	Adult      bool       `json:"adult" doc:"The player answers for themselves. Otherwise the guardian does"`
+	CoachID    uuid.UUID  `json:"coach_id"`
+	ClubID     uuid.UUID  `json:"club_id"`
+	Revision   int32      `json:"revision" doc:"Above 1 when the coach changed the details"`
+	AnsweredAt *time.Time `json:"answered_at" doc:"When the guardian or the adult player answered these details"`
+	EndedBy    string     `json:"ended_by,omitempty" enum:"guardian,coach,officer,reviewer,system"`
+	EndReason  string     `json:"end_reason,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
 type Person struct {
 	ID            uuid.UUID `json:"id"`
 	Name          string    `json:"name"`
@@ -186,6 +201,22 @@ func (s *Server) reviewRoutes() {
 	handle(s, reviewer, "review", "review-player", "POST", "/review/players/{id}", "Publish a card or send it back", s.reviewPlayer)
 	handle(s, reviewer, "review", "guardian-called", "POST", "/review/players/{id}/guardian-called", "Record that you called the guardian about this player. Not needed for publishing, and says nothing about their identity", s.guardianCalled)
 	handle(s, reviewer, "review", "hide-player", "POST", "/review/players/{id}/hide", "Take down a card that is published or back in review, and cancel its invitations. The guardian can fix it and submit again", s.hidePlayer)
+	handle(s, reviewer, "review", "follow-invitations", "GET", "/review/invitations", "Every invitation with its details and the answer, the latest news first",
+		func(ctx context.Context, _ db.User, _ *Empty) (*Out[[]InvitationToFollow], error) {
+			rows, err := s.q.InvitationsToFollow(ctx, nil)
+			return out(each(rows, followInvitation)), err
+		})
+	handle(s, reviewer, "review", "follow-invitation", "GET", "/review/invitations/{id}", "One invitation, as a notification names it",
+		func(ctx context.Context, _ db.User, in *ByID) (*Out[InvitationToFollow], error) {
+			rows, err := s.q.InvitationsToFollow(ctx, &in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if len(rows) == 0 {
+				return nil, errNotFound
+			}
+			return out(followInvitation(rows[0])), nil
+		})
 	handle(s, reviewer, "review", "review-cancel-invitation", "POST", "/review/invitations/{id}/cancel", "Call an invitation off. Everyone in it is told", s.reviewCancel)
 	handle(s, reviewer, "review", "review-video", "POST", "/review/videos/{id}", "Approve a clip or refuse it. An approved clip can still be refused, which erases it", s.reviewVideo)
 	handle(s, reviewer, "review", "trial-numbers", "GET", "/review/trial", "For each need: did the coach answer, and in time",
@@ -332,6 +363,16 @@ func (s *Server) hidePlayer(ctx context.Context, me db.User, in *ReasonRequest) 
 		}
 		return q.NotifyFamily(ctx, db.NotifyFamilyParams{Kind: "player_sent_back", PlayerID: p.ID})
 	})
+}
+
+func followInvitation(r db.InvitationsToFollowRow) InvitationToFollow {
+	i := r.Invitation
+	return InvitationToFollow{
+		InvitationToRead: InvitationToRead{i.ID, i.State, i.StartsAt.Before(time.Now()), i.PlayerID, r.FirstName, r.ClubName, r.CoachName,
+			InvitationDetails{i.StartsAt, i.Venue, i.Handover, i.CostNote}},
+		PlayerAge: r.PlayerAge, Adult: r.PlayerAge >= guardian.Adult, CoachID: i.CoachID, ClubID: i.ClubID, Revision: i.Revision,
+		AnsweredAt: i.GuardianDecidedAt, EndedBy: i.EndedBy, EndReason: i.EndReason, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
+	}
 }
 
 func (s *Server) reviewCancel(ctx context.Context, me db.User, in *ReasonRequest) (*Empty, error) {

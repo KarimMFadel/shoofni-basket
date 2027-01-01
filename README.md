@@ -90,16 +90,19 @@ With `SHOTS=folder` it also saves pictures of the screens.
 3. A reviewer publishes the card and approves the clips.
 4. A coach writes a need, sees only the players who fit it, and answers each one:
    trial, question, save or decline.
-5. The coach invites, the club's officer confirms, the guardian accepts.
+5. The coach invites the player directly. Under 18 the guardian accepts or declines, and an adult
+   answers for themselves. The club's officer and the reviewers are told, and can call it off.
 
 ## Rules the code keeps
 
 - A coach needs a checked identity and a current mandate from the club. Both are
   read on every request, so taking one away counts at once, on every device.
-- Changing the time or place voids every earlier yes. A yes names the revision
-  it answers. The guardian sees the new place only after the club confirms it.
-- A change by the coach stays hidden from the guardian until the club confirms it, also if the
-  invitation is then cancelled. The guardian learns who ended it, never the club's free text.
+- Nobody waits for the club: an invitation goes straight to the family, and a child only reads it.
+  Changing the time or place voids the yes and asks again. A yes names the revision it answers.
+- The reviewers get a notice of every invitation, change, answer and cancellation, and read the
+  details in `GET /review/invitations`. Nobody checks a place before the family reads it, so the
+  pages must tell them to call the club on its official phone.
+- The family learns who ended an invitation, never the coach's or the officer's free text.
 - Withdrawing the consent hides the card, cancels invitations and erases the videos. A block, a
   suspension and a consent that ran out also take the player off the club's side of an invitation.
 - A player of 6 to 17 signs up, and the account waits for the guardian, who gets a link in two

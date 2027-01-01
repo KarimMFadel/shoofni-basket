@@ -47,9 +47,11 @@ INSERT INTO notifications (user_id, kind)
 SELECT id, @kind::text FROM users WHERE is_reviewer AND suspended_at IS NULL AND NOT id = ANY(@except_ids::uuid[]);
 
 -- name: TellReviewersAbout :exec
+-- Not those who hear of it anyway, as a side of it.
 INSERT INTO notifications (user_id, kind, player_id, invitation_id)
-SELECT u.id, @kind::text, i.player_id, i.id FROM users u, invitations i
-WHERE i.id = @invitation_id AND u.is_reviewer AND u.suspended_at IS NULL;
+SELECT u.id, @kind::text, i.player_id, i.id FROM users u, invitations i JOIN players p ON p.id = i.player_id
+WHERE i.id = @invitation_id AND u.is_reviewer AND u.suspended_at IS NULL AND u.erased_at IS NULL
+  AND u.id NOT IN (i.coach_id, p.guardian_id, @except_id) AND NOT has_mandate(u.id, i.club_id, 'officer');
 
 -- name: UsersByID :many
 SELECT * FROM users WHERE id = ANY(@ids::uuid[]);

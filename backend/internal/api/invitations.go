@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -15,9 +16,10 @@ import (
 	"scouting/internal/jobs"
 )
 
-// An invitation goes coach -> club officer -> guardian. Any change of details
-// starts again from the club, and a yes names the revision it answers, so nobody
-// approves a place or time they did not see.
+// An invitation goes from the coach straight to the family: the guardian answers for a player
+// under 18, an adult for themselves. Any change of details asks again, and a yes names the
+// revision it answers, so nobody approves a place or time they did not see. The club's officers
+// and our reviewers are told of each one and can call it off.
 
 type InvitationDetails struct {
 	StartsAt time.Time `json:"starts_at"`
@@ -28,17 +30,17 @@ type InvitationDetails struct {
 
 type Invitation struct {
 	ID           uuid.UUID          `json:"id"`
-	State        string             `json:"state" enum:"awaiting_club,awaiting_guardian,accepted,club_declined,guardian_declined,cancelled"`
+	State        string             `json:"state" enum:"awaiting_club,awaiting_guardian,accepted,club_declined,guardian_declined,cancelled" doc:"awaiting_guardian is the first. awaiting_club and club_declined are only in invitations from before 2027-01"`
 	Revision     int32              `json:"revision"`
 	As           string             `json:"as" enum:"guardian,player,coach,officer" doc:"Which side the signed-in person is on. player can only read"`
 	Adult        bool               `json:"adult" doc:"The player is 18 or older and answers themselves, as guardian in every field and state. False as well while player is null"`
-	Details      *InvitationDetails `json:"details" doc:"null for the guardian unless the club confirmed exactly these, whatever happened after"`
+	Details      *InvitationDetails `json:"details" doc:"No longer null for anyone"`
 	EndedBy      string             `json:"ended_by,omitempty" enum:"guardian,coach,officer,reviewer,system" doc:"Who declined it or called it off. system: it lost the family's agreement or the coach's mandate"`
 	EndReason    string             `json:"end_reason" doc:"no_longer_allowed, or their own words. The guardian never gets the coach's or officer's words, only ended_by"`
 	Over         bool               `json:"over" doc:"The trial's time has passed, so nothing can be answered or changed"`
 	Club         InvitationClub     `json:"club"`
 	CoachName    string             `json:"coach_name"`
-	ConfirmedBy  *Officer           `json:"confirmed_by"`
+	ConfirmedBy  *Officer           `json:"confirmed_by" doc:"Only in old invitations: clubs no longer confirm"`
 	Player       *InvitedPlayer     `json:"player" doc:"null for the coach and the club once the family withdrew, blocked them or was suspended, or when it ended and the card isn't published"`
 	GuardianTel  *string            `json:"guardian_phone" doc:"Only for the club's officer, after a yes that agreed to share it"`
 	UpdatedAt    time.Time          `json:"updated_at"`
@@ -114,8 +116,9 @@ func (s *Server) invitationRoutes() {
 			return s.showInvitation(ctx, me, in.ID)
 		})
 	handle(s, signedIn, "invitation", "invite", "POST", "/invitations", "Coach: invite a player. Also records the answer as trial", s.invite)
-	handle(s, signedIn, "invitation", "change-invitation", "PUT", "/invitations/{id}/details", "Coach: change the details. Every earlier yes is void", s.changeInvitation)
-	handle(s, signedIn, "invitation", "club-decision", "POST", "/invitations/{id}/club-decision", "Officer: confirm or decline for the club", s.clubDecision)
+	handle(s, signedIn, "invitation", "change-invitation", "PUT", "/invitations/{id}/details", "Coach: change the details. The family is asked again", s.changeInvitation)
+	handle(s, signedIn, "invitation", "club-decision", "POST", "/invitations/{id}/club-decision", "Nothing waits for the club any more, so this always answers invitation_changed. Kept for older apps", s.clubDecision,
+		func(op *huma.Operation) { op.Deprecated = true })
 	handle(s, signedIn, "invitation", "guardian-decision", "POST", "/invitations/{id}/guardian-decision", "Guardian: accept or decline", s.guardianDecision)
 	handle(s, signedIn, "invitation", "cancel-invitation", "POST", "/invitations/{id}/cancel", "Guardian, coach or officer: call it off", s.cancelInvitation)
 }
@@ -146,11 +149,7 @@ func showInvitation(r db.InvitationsForRow) Invitation {
 				v.EndReason = ""
 			}
 		}
-		// A change clears the club's yes, and it stays cleared if the coach then cancels.
-		if i.ClubDecidedAt == nil || i.State == "club_declined" {
-			v.Details = nil
-		}
-		// Free text from the club's side could hold a place or a phone nobody confirmed.
+		// The coach's or officer's own words could hold another place, or a phone.
 		if i.EndedBy == "coach" || i.EndedBy == "officer" || i.EndedBy == "" {
 			v.EndReason = ""
 		}
@@ -263,7 +262,7 @@ func (s *Server) invite(ctx context.Context, me db.User, in *InviteRequest) (*Ou
 		if err := in.keep(ctx, q, me.ID, "invitation", i.ID); err != nil {
 			return err
 		}
-		return jobs.TellOfficers(ctx, q, i.ID, "invitation_to_confirm", me.ID)
+		return jobs.NotifyAll(ctx, q, i, "invitation_received", me.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -311,7 +310,6 @@ func (s *Server) act(ctx context.Context, me db.User, id uuid.UUID, side string,
 		if err := fn(q, r); err != nil {
 			return err
 		}
-		// Read again: this step may be the one that first shows it to the guardian.
 		after, err := q.LockInvitation(ctx, id)
 		if err != nil {
 			return err
@@ -360,27 +358,10 @@ func (s *Server) changeInvitation(ctx context.Context, me db.User, in *ChangeInv
 }
 
 func (s *Server) clubDecision(ctx context.Context, me db.User, in *ClubDecisionRequest) (*Out[Invitation], error) {
-	b, kind := in.Body, "invitation_club_declined"
-	if b.Approve {
-		kind = "invitation_confirmed_by_club"
+	if _, err := s.findInvitation(ctx, s.q, me, in.ID); err != nil {
+		return nil, err
 	}
-	return s.act(ctx, me, in.ID, "officer", kind, func(q *db.Queries, r db.InvitationsForRow) error {
-		i := r.Invitation
-		if err := requireFamily(ctx, q, i); err != nil {
-			return err
-		}
-		if i.CoachID == me.ID {
-			return fail(403, "own_invitation", "someone other than the coach must confirm for the club")
-		}
-		if err := requireMandate(ctx, q, i.CoachID, i.ClubID, "coach"); err != nil {
-			return err
-		}
-		n, err := q.ClubDecides(ctx, db.ClubDecidesParams{ID: i.ID, Revision: b.Revision, Approve: b.Approve, OfficerID: me.ID, Reason: b.Reason})
-		if err == nil && n == 0 {
-			return errInvitationMoved
-		}
-		return err
-	})
+	return nil, errInvitationMoved
 }
 
 func (s *Server) guardianDecision(ctx context.Context, me db.User, in *GuardianDecisionRequest) (*Out[Invitation], error) {
@@ -413,9 +394,13 @@ func (s *Server) guardianDecision(ctx context.Context, me db.User, in *GuardianD
 
 func (s *Server) cancelInvitation(ctx context.Context, me db.User, in *CancelRequest) (*Out[Invitation], error) {
 	return s.act(ctx, me, in.ID, "any", "invitation_cancelled", func(q *db.Queries, r db.InvitationsForRow) error {
-		n, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: r.Invitation.ID, Reason: in.Body.Reason, EndedBy: showInvitation(r).As})
+		as := showInvitation(r).As
+		n, err := q.CancelInvitation(ctx, db.CancelInvitationParams{ID: r.Invitation.ID, Reason: in.Body.Reason, EndedBy: as})
 		if err == nil && n == 0 {
 			return errInvitationMoved
+		}
+		if err == nil && as == "officer" {
+			return q.ActedForClub(ctx, db.ActedForClubParams{ID: r.Invitation.ID, OfficerID: me.ID})
 		}
 		return err
 	})

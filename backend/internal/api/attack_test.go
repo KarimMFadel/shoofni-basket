@@ -155,7 +155,7 @@ func TestRightsAfterTheTrialTime(t *testing.T) {
 			}
 			told := g.kinds()
 			coach.refused("PUT", at+"/details", trial("مكان المدرب المحظور"), 409, "invitation_changed")
-			officer.refused("POST", at+"/club-decision", obj{"revision": 2, "approve": true}, 409, "invitation_changed")
+			officer.refused("POST", at+"/cancel", obj{}, 409, "invitation_changed")
 			if g.kinds() != told {
 				t.Error("the family was contacted again")
 			}
@@ -191,37 +191,20 @@ func TestATrialEnds(t *testing.T) {
 	}
 }
 
-func TestGuardianNeverReadsWhatTheClubDidNotConfirm(t *testing.T) {
+// The words of the club's side could hold another place, or a phone.
+func TestTheFamilyReadsWhoEndedItAndNotWhy(t *testing.T) {
 	w := newWorld(t)
 	coach, officer, g := w.signIn(seed.Coach), w.signIn(seed.Officer), w.signIn(seed.Guardian2)
-	i, _, _ := confirmed(coach, officer)
-	at := "/invitations/" + i.ID
-	coach.do("PUT", at+"/details", trial("مكان محدش أكده"), 200, nil)
-	coach.do("POST", at+"/cancel", obj{"reason": "كلمني على ٠١٠"}, 200, nil)
-	body := g.reads(at)
-	if strings.Contains(body, "مكان محدش أكده") || strings.Contains(body, "كلمني") {
-		t.Errorf("the guardian reads %s", body)
-	}
-	if !strings.Contains(body, `"ended_by":"coach"`) {
-		t.Errorf("the guardian is not told who ended it: %s", body)
-	}
-	if !strings.Contains(officer.reads(at), "كلمني") {
-		t.Error("the officer should read the coach's reason")
-	}
-
-	// A decline by the officer after an earlier yes: same rule.
-	i, _, _ = confirmed(coach, officer)
-	at = "/invitations/" + i.ID
-	coach.do("PUT", at+"/details", trial("مكان اترفض"), 200, nil)
-	officer.do("POST", at+"/club-decision", obj{"revision": 2, "approve": false, "reason": "كلام النادي"}, 200, nil)
-	if body = g.reads(at); strings.Contains(body, "اترفض") || strings.Contains(body, "كلام النادي") || !strings.Contains(body, `"ended_by":"officer"`) {
-		t.Errorf("after the officer's no: %s", body)
-	}
-	// Details the club did confirm stay readable after a cancellation.
-	i, _, _ = confirmed(coach, officer)
-	coach.do("POST", "/invitations/"+i.ID+"/cancel", obj{}, 200, nil)
-	if !strings.Contains(g.reads("/invitations/"+i.ID), "الصالة") {
-		t.Error("confirmed details disappeared")
+	for by, d := range map[string]device{"coach": coach, "officer": officer} {
+		i, _, _ := confirmed(coach, officer)
+		at := "/invitations/" + i.ID
+		d.do("POST", at+"/cancel", obj{"reason": "كلمني على ٠١٠"}, 200, nil)
+		if body := g.reads(at); strings.Contains(body, "كلمني") || !strings.Contains(body, `"ended_by":"`+by+`"`) || !strings.Contains(body, "الصالة") {
+			t.Errorf("the guardian reads %s", body)
+		}
+		if !strings.Contains(officer.reads(at), "كلمني") {
+			t.Error("the officer should read the reason")
+		}
 	}
 }
 
@@ -250,7 +233,7 @@ func TestReviewerPublishesOnlyWhatTheyRead(t *testing.T) {
 
 func TestWithdrawalMeetsAnAnswer(t *testing.T) {
 	w := newWorld(t)
-	g, coach, officer := w.signIn(seed.Guardian2), w.signIn(seed.Coach), w.signIn(seed.Officer)
+	g, coach := w.signIn(seed.Guardian2), w.signIn(seed.Coach)
 	player, need := g.firstCenter(), coach.need("center", nil)
 	for n := range 60 {
 		g.do("POST", "/players/"+player+"/consents", obj{"kind": "show_profile", "version": 3}, 200, nil)
@@ -261,7 +244,7 @@ func TestWithdrawalMeetsAnAnswer(t *testing.T) {
 		var answer, withdrawal int
 		both.Go(func() {
 			time.Sleep(time.Duration(n%12) * 500 * time.Microsecond)
-			answer, _ = officer.try("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true})
+			answer, _ = coach.try("PUT", "/invitations/"+i.ID+"/details", trial("مكان تاني"))
 		})
 		both.Go(func() { withdrawal, _ = g.try("DELETE", "/players/"+player+"/consents/show_profile", nil) })
 		both.Wait()

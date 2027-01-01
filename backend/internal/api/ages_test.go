@@ -104,7 +104,6 @@ func TestAnAdultNeedsNoGuardian(t *testing.T) {
 	later := trial("صالة ٢")
 	delete(later, "handover")
 	coach.do("PUT", "/invitations/"+i.ID+"/details", later, 200, nil)
-	officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 2, "approve": true}, 200, nil)
 	p.do("GET", "/invitations/"+i.ID, nil, 200, &i)
 	if i.As != "guardian" || !i.Adult {
 		t.Fatalf("%+v", i)
@@ -113,7 +112,7 @@ func TestAnAdultNeedsNoGuardian(t *testing.T) {
 	if got := officer.reads("/invitations/" + i.ID); !strings.Contains(got, p.phone) {
 		t.Fatalf("the officer reads %s", got)
 	}
-	if n := w.count("SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'invitation_confirmed_by_club'", p.me().ID); n != 1 {
+	if n := w.count("SELECT count(*) FROM notifications WHERE user_id = $1 AND kind = 'invitation_received'", p.me().ID); n != 1 {
 		t.Fatalf("told %d times", n)
 	}
 	p.do("POST", "/blocks", obj{"invitation_id": i.ID, "who": "club"}, 200, nil)
@@ -247,10 +246,9 @@ func (w *world) shownAdult(n int) (p signedUp, id, trialID string) {
 	p = w.adult(n)
 	id = p.addCardAt(20)
 	p.showSelf(id)
-	coach, officer := w.signIn(seed.Coach), w.signIn(seed.Officer)
+	coach := w.signIn(seed.Coach)
 	var i invitation
 	coach.do("POST", "/invitations", with(with(trial("صالة ١"), "need_id", coach.need("center", grownUps)), "player_id", id), 200, &i)
-	officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
 	p.do("POST", "/invitations/"+i.ID+"/guardian-decision", obj{"revision": 1, "accept": true, "share_phone": true}, 200, nil)
 	return p, id, i.ID
 }
@@ -397,7 +395,6 @@ func TestTurning18(t *testing.T) {
 			need := coach.need("center", obj{"min_age": 14, "max_age": 30})
 			var i invitation
 			coach.do("POST", "/invitations", with(with(trial("صالة ١"), "need_id", need), "player_id", id), 200, &i)
-			officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
 			g.do("POST", "/invitations/"+i.ID+"/guardian-decision", obj{"revision": 1, "accept": true, "share_phone": true}, 200, nil)
 
 			told := func(d device, kind string) int {
@@ -568,7 +565,7 @@ func TestAChildsTrial(t *testing.T) {
 	g := p.approve(nil)
 	id := p.addCard()
 	w.publish(p.device, g, id)
-	coach, officer := w.signIn(seed.Coach), w.signIn(seed.Officer)
+	coach := w.signIn(seed.Coach)
 	body := with(with(trial("صالة ١"), "need_id", coach.need("center", nil)), "player_id", id)
 	coach.refused("POST", "/invitations", with(body, "handover", " "), 422, "handover_needed")
 	delete(body, "handover")
@@ -576,7 +573,6 @@ func TestAChildsTrial(t *testing.T) {
 	var i invitation
 	coach.do("POST", "/invitations", with(body, "handover", "الإداري"), 200, &i)
 	coach.refused("PUT", "/invitations/"+i.ID+"/details", with(trial("صالة ٢"), "handover", ""), 422, "handover_needed")
-	officer.do("POST", "/invitations/"+i.ID+"/club-decision", obj{"revision": 1, "approve": true}, 200, nil)
 	g.do("POST", "/invitations/"+i.ID+"/guardian-decision", obj{"revision": 1, "accept": true}, 200, nil)
 	g.do("PUT", "/players/"+id, with(with(ownCard(), "first_name", "اسم"), "birth_date", day(bornToday(16))), 200, nil)
 	if n := w.count("SELECT count(*) FROM invitations i JOIN players p ON p.id = i.player_id WHERE i.id = $1 AND i.state = 'accepted' AND p.status = 'in_review'", i.ID); n != 1 {

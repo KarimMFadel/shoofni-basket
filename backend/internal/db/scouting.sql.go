@@ -12,6 +12,21 @@ import (
 	"uuid"
 )
 
+const actedForClub = `-- name: ActedForClub :exec
+UPDATE invitations SET deciders = array_append(array_remove(deciders, $1::uuid), $1::uuid) WHERE id = $2
+`
+
+type ActedForClubParams struct {
+	OfficerID uuid.UUID
+	ID        uuid.UUID
+}
+
+// Whoever did never judges a report about it.
+func (q *Queries) ActedForClub(ctx context.Context, arg ActedForClubParams) error {
+	_, err := q.db.Exec(ctx, actedForClub, arg.OfficerID, arg.ID)
+	return err
+}
+
 const cancelInvitation = `-- name: CancelInvitation :execrows
 UPDATE invitations SET state = 'cancelled', share_phone = false, end_reason = $1, ended_by = $2, updated_at = now()
 WHERE id = $3 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND over_at IS NULL
@@ -33,7 +48,7 @@ func (q *Queries) CancelInvitation(ctx context.Context, arg CancelInvitationPara
 
 const changeInvitation = `-- name: ChangeInvitation :one
 UPDATE invitations SET starts_at = $2, venue = $3, handover = $4, cost_note = $5,
-    revision = revision + 1, state = 'awaiting_club', club_decided_by = NULL, club_decided_at = NULL,
+    revision = revision + 1, state = 'awaiting_guardian', club_decided_by = NULL, club_decided_at = NULL,
     guardian_decided_at = NULL, share_phone = false, updated_at = now()
 WHERE id = $1 AND state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND starts_at > now() AND over_at IS NULL RETURNING id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at, ended_by, over_at, deciders
 `
@@ -46,7 +61,7 @@ type ChangeInvitationParams struct {
 	CostNote string
 }
 
-// New details void every earlier yes.
+// New details void the family's earlier yes.
 func (q *Queries) ChangeInvitation(ctx context.Context, arg ChangeInvitationParams) (Invitation, error) {
 	row := q.db.QueryRow(ctx, changeInvitation,
 		arg.ID,
@@ -94,36 +109,6 @@ type CloseNeedParams struct {
 
 func (q *Queries) CloseNeed(ctx context.Context, arg CloseNeedParams) (int64, error) {
 	result, err := q.db.Exec(ctx, closeNeed, arg.ID, arg.CoachID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const clubDecides = `-- name: ClubDecides :execrows
-UPDATE invitations SET state = CASE WHEN $1::bool THEN 'awaiting_guardian' ELSE 'club_declined' END,
-    club_decided_by = $2::uuid, club_decided_at = now(), deciders = array_append(array_remove(deciders, $2::uuid), $2::uuid),
-    shown_to_guardian = shown_to_guardian OR $1::bool, end_reason = $3,
-    ended_by = CASE WHEN $1::bool THEN '' ELSE 'officer' END, updated_at = now()
-WHERE id = $4 AND revision = $5 AND state = 'awaiting_club' AND starts_at > now()
-`
-
-type ClubDecidesParams struct {
-	Approve   bool
-	OfficerID uuid.UUID
-	Reason    string
-	ID        uuid.UUID
-	Revision  int32
-}
-
-func (q *Queries) ClubDecides(ctx context.Context, arg ClubDecidesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, clubDecides,
-		arg.Approve,
-		arg.OfficerID,
-		arg.Reason,
-		arg.ID,
-		arg.Revision,
-	)
 	if err != nil {
 		return 0, err
 	}
@@ -421,7 +406,7 @@ type InvitationsForRow struct {
 // Everything the invitation screen needs, for whichever side the user is on.
 // Officers only see invitations of clubs they can act for right now, and never one of a
 // family that blocked them, also if they were blocked as a coach.
-// The family only sees what the club has confirmed. The club's side sees the player while
+// Old invitations that the club never confirmed stay hidden from the family. The club's side sees the player while
 // the family agrees and the invitation is live. After it ended, a card that went back to
 // review is hidden from them too, as in the coach's list.
 func (q *Queries) InvitationsFor(ctx context.Context, arg InvitationsForParams) ([]InvitationsForRow, error) {
@@ -547,27 +532,31 @@ func (q *Queries) InvitationsOfPerson(ctx context.Context, person uuid.UUID) ([]
 	return items, nil
 }
 
-const invitationsToRecheck = `-- name: InvitationsToRecheck :many
-SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, invitation_problem(i.id)::text AS problem FROM invitations i
-WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.over_at IS NULL
-  AND i.player_id = ANY($1::uuid[]) AND invitation_problem(i.id) IS NOT NULL
-ORDER BY i.id FOR NO KEY UPDATE OF i
+const invitationsToFollow = `-- name: InvitationsToFollow :many
+SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, p.first_name, age_today(p.birth_date)::int AS player_age, c.name AS club_name, coach.name AS coach_name
+FROM invitations i JOIN players p ON p.id = i.player_id JOIN clubs c ON c.id = i.club_id JOIN users coach ON coach.id = i.coach_id
+WHERE $1::uuid IS NULL OR i.id = $1
+ORDER BY i.updated_at DESC, i.id DESC LIMIT 200
 `
 
-type InvitationsToRecheckRow struct {
+type InvitationsToFollowRow struct {
 	Invitation Invitation
-	Problem    string
+	FirstName  string
+	PlayerAge  int32
+	ClubName   string
+	CoachName  string
 }
 
-func (q *Queries) InvitationsToRecheck(ctx context.Context, playerIds []uuid.UUID) ([]InvitationsToRecheckRow, error) {
-	rows, err := q.db.Query(ctx, invitationsToRecheck, playerIds)
+// For the reviewers: every invitation, those with the latest news first.
+func (q *Queries) InvitationsToFollow(ctx context.Context, id *uuid.UUID) ([]InvitationsToFollowRow, error) {
+	rows, err := q.db.Query(ctx, invitationsToFollow, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []InvitationsToRecheckRow{}
+	items := []InvitationsToFollowRow{}
 	for rows.Next() {
-		var i InvitationsToRecheckRow
+		var i InvitationsToFollowRow
 		if err := rows.Scan(
 			&i.Invitation.ID,
 			&i.Invitation.NeedID,
@@ -591,7 +580,60 @@ func (q *Queries) InvitationsToRecheck(ctx context.Context, playerIds []uuid.UUI
 			&i.Invitation.EndedBy,
 			&i.Invitation.OverAt,
 			&i.Invitation.Deciders,
-			&i.Problem,
+			&i.FirstName,
+			&i.PlayerAge,
+			&i.ClubName,
+			&i.CoachName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const invitationsToRecheck = `-- name: InvitationsToRecheck :many
+SELECT id, need_id, player_id, coach_id, club_id, state, revision, starts_at, venue, handover, cost_note, club_decided_by, club_decided_at, shown_to_guardian, guardian_decided_at, share_phone, end_reason, created_at, updated_at, ended_by, over_at, deciders FROM invitations i
+WHERE i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted') AND i.over_at IS NULL
+  AND i.player_id = ANY($1::uuid[]) AND invitation_problem(i.id) IS NOT NULL
+ORDER BY i.id FOR NO KEY UPDATE OF i
+`
+
+func (q *Queries) InvitationsToRecheck(ctx context.Context, playerIds []uuid.UUID) ([]Invitation, error) {
+	rows, err := q.db.Query(ctx, invitationsToRecheck, playerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Invitation{}
+	for rows.Next() {
+		var i Invitation
+		if err := rows.Scan(
+			&i.ID,
+			&i.NeedID,
+			&i.PlayerID,
+			&i.CoachID,
+			&i.ClubID,
+			&i.State,
+			&i.Revision,
+			&i.StartsAt,
+			&i.Venue,
+			&i.Handover,
+			&i.CostNote,
+			&i.ClubDecidedBy,
+			&i.ClubDecidedAt,
+			&i.ShownToGuardian,
+			&i.GuardianDecidedAt,
+			&i.SharePhone,
+			&i.EndReason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.EndedBy,
+			&i.OverAt,
+			&i.Deciders,
 		); err != nil {
 			return nil, err
 		}
