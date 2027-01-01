@@ -106,3 +106,7 @@
   the code changes the page too, in both languages. Gaps are filled only with what Karim settled, in `operator.ts`.
   A changed word in the terms is a new version: a row in `terms` in a migration of its own, and `termsVersion`. An e2e test compares them, and everybody is asked again.
 - Times are shown and typed in Cairo time, wherever the device is (`src/format.ts`).
+- `prototype/` is a clickable version for showing only, made by `npm run prototype` into `dist-prototype/` (not in git).
+  It is `src/` itself with a made-up backend in the page, so nothing in `src/` may know about it. When the API
+  changes, `npm run check` shows what `prototype/backend.ts` misses. After a change of what it keeps, raise `version` in
+  `shell.ts`. Made-up people only, and their social links go to example.com.
