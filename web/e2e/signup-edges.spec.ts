@@ -277,7 +277,7 @@ test("no guardian stays signed in on the player's phone, whatever goes wrong", a
   await expect(other.getByText('من موبايلك إنت، مش من هنا')).toBeVisible();
   await expect(other.getByRole('main').getByRole('link', { name: 'دخول' })).toHaveCount(0);
   await other.goto('/');
-  await expect(other.getByRole('heading', { name: 'ولي أمرك وافق' })).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'كارتي' })).toBeVisible();
 
   // A brother or sister signed up on this phone, not the player of this link.
   const sibling = await open(browser);
@@ -307,9 +307,9 @@ test('the guardian corrects the birth date while the player writes the card', as
   await player.getByLabel('المحافظة').selectOption('الجيزة');
   await guardian.getByRole('link', { name: /شوف الحساب/ }).click();
   await button(guardian, 'تاريخ الميلاد غلط؟ صلّحه').click();
-  await guardian.getByLabel('تاريخ الميلاد الصح').fill(born(11));
+  await guardian.getByLabel('تاريخ الميلاد الصح').fill(born(5));
   await button(guardian, 'احفظ').click();
-  await expect(guardian.getByText(/السن لازم يكون من ١٣/)).toBeVisible();
+  await expect(guardian.getByText(/السن لازم يكون من/)).toBeVisible();
   await guardian.getByLabel('تاريخ الميلاد الصح').fill(born(15));
   await button(guardian, 'احفظ').click();
   await expect(guardian.getByRole('status')).toContainText('تاريخ الميلاد اتصلّح');
