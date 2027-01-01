@@ -9,6 +9,10 @@ import '../ui/common.dart';
 // they were reported or blocked, so no screen of theirs may hint at it.
 
 String get _whoKnows => t('البلاغ بيوصل للمراجع بس. اللي بتبلّغ عنه مش هيعرف إن فيه بلاغ ولا مين بعته.', "Only the reviewer gets the report. The person you report won't know about it or who sent it.");
+String get _whoReads => t('البلاغ بيوصل للمراجعين عندنا بس. أي مراجع يقدر يقراه، حتى لو البلاغ عنه.', 'Only our reviewers get the report. Any of them can read it, even if it is about them.');
+
+/// The end of every question before an account or a request is erased.
+String get reportStays => t(' لو بعت بلاغ، بيفضل عند المراجعين لحد ما يتقفل.', ' If you sent a report, it stays with the reviewers until it is closed.');
 String get _whatBlockDoes =>
     t('الحظر بيلغي الدعوات المفتوحة معاهم، وما بيخليهمش يشوفوا لاعيبتك أو يدعوهم تاني. هيشوفوا إن الدعوة اتلغت بس.', "Blocking cancels open invitations with them, and they can't see your players or invite them again. They only see that the invitation was cancelled.");
 
@@ -114,7 +118,7 @@ class _ReportScreenState extends State<ReportScreen> {
         appBar: AppBar(title: Text(t('البلاغ وصل', 'We have your report'))),
         body: Screen(key: const ValueKey('sent'), children: [
           Text(t('المراجع هيقراه، ولما يخلّص هتلاقي البلاغ مقفول في «${_myReports(context)}».', 'The reviewer will read it. When they finish, it is marked closed in “${_myReports(context)}”.')),
-          Text(_whoKnows),
+          Text(_general ? _whoReads : _whoKnows),
           if (_block != null) Text(t('واتعمل الحظر كمان، والدعوات المفتوحة معاهم اتلغت.', 'They are blocked too, and open invitations with them are cancelled.')),
           const Danger(),
           OutlinedButton(onPressed: () => context.open<void>(const MyReportsScreen()), child: Text(_myReports(context))),
@@ -127,7 +131,7 @@ class _ReportScreenState extends State<ReportScreen> {
         bottom: ActionButton(t('ابعت البلاغ', 'Send report'), _send),
         children: [
           const Danger(),
-          Text(_whoKnows),
+          Text(_general ? _whoReads : _whoKnows),
           Box(children: [
             if (widget.abouts.length > 1)
               Pick(
@@ -151,7 +155,6 @@ class _ReportScreenState extends State<ReportScreen> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                         hintText: t('اكتب اللي شفته أو اتقالك، وإمتى', 'What you saw or were told, and when'), counterText: '', errorText: _tried ? _noteError : null))),
-            if (_general) Text(t('أي مراجع عندنا ممكن يقرا اللي هتكتبه.', 'Any of our reviewers may read what you write.'), style: context.text.bodySmall),
           ]),
           if (widget.mayBlock)
             Box(children: [
@@ -241,7 +244,7 @@ class MyReportsScreen extends StatelessWidget {
                 icon: const Icon(Icons.flag_outlined),
                 label: Text(t('بلّغ عن مشكلة', 'Report a problem')));
             if (reports.isEmpty && blocks.isEmpty) {
-              return Screen(children: [const Danger(), Text(player ? t('مفيش بلاغات', 'No reports') : t('مفيش بلاغات ولا حظر', 'No reports or blocks'), style: context.text.titleMedium), Text(t('لو المشكلة في دعوة، بلّغ من صفحة الدعوة نفسها.', 'If the problem is about an invitation, report it from the invitation.')), more]);
+              return Screen(children: [const Danger(), Text(player ? t('مفيش بلاغات', 'No reports') : t('مفيش بلاغات ولا حظر', 'No reports or blocks'), style: context.text.titleMedium), if (!player || context.session.me!.playerAccount == 'open') Text(t('لو المشكلة في دعوة، بلّغ من صفحة الدعوة نفسها.', 'If the problem is about an invitation, report it from the invitation.')), more]);
             }
             return Screen(children: [
               const Danger(),

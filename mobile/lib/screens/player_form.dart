@@ -104,7 +104,7 @@ class _PlayerFormState extends State<PlayerForm> {
       'information_source': _source,
     };
     final old = _old;
-    if (old != null && old.status != 'draft' && (old.firstName != card['first_name'] || wireDate(old.birthDate) != card['birth_date'] || old.category != _category)) {
+    if (old != null && old.status != 'draft' && (old.firstName != card['first_name'] || !_mine && wireDate(old.birthDate) != card['birth_date'] || old.category != _category)) {
       final yes = await sure(context,
           title: t('تحفظ التغيير ده؟', 'Save this change?'),
           body: _mine

@@ -218,10 +218,11 @@ class _WaitingState extends State<Waiting> {
   late final _back = AppLifecycleListener(onResume: _look);
 
   /// Not while another page is open on top: a new state closes it, and a report half written would be lost.
-  void _look() {
-    if (!ModalRoute.of(context)!.isCurrent) return;
-    _session.look();
+  bool _onTop() => mounted && ModalRoute.of(context)!.isCurrent;
+  Future<void> _look() async {
+    if (!_onTop()) return;
     _reload?.call();
+    await _session.look(may: _onTop);
   }
 
   @override
@@ -260,7 +261,7 @@ class _WaitingState extends State<Waiting> {
                 // Too old, and erased within the hour.
                 throw e.status == 404 ? const ApiError(404, 'request_over') : e;
               }
-              if (now.state != 'waiting') unawaited(session.look()); // Answered this very moment.
+              if (now.state != 'waiting') unawaited(_look()); // Answered this very moment.
               return now;
             },
             wayOut: Column(spacing: 12, children: [_signOut(context), _cancel(context), const Danger(), ...reportButtons(context)]),
@@ -285,7 +286,7 @@ class _WaitingState extends State<Waiting> {
   }
 
   Widget _plain(BuildContext context, Widget note, {Widget? steps, bool erase = false}) => RefreshIndicator(
-        onRefresh: _session.look,
+        onRefresh: _look,
         child: Screen(children: [note, if (steps != null) Box(children: [steps]), _signOut(context), if (erase) _cancel(context), const Danger(), ...reportButtons(context)]),
       );
 }
@@ -297,7 +298,7 @@ Widget _cancel(BuildContext context) => ActionButton(context.session.me?.playerA
       if (session.me?.playerAccount == 'closed') {
         final yes = await sure(context,
             title: t('تمسح حسابك؟', 'Delete your account?'),
-            body: t('حسابك والكارت والفيديوهات هيتمسحوا نهائي، ومفيش رجوع.', "Your account, card and videos will be deleted for good. This can't be undone."),
+            body: t('حسابك والكارت والفيديوهات هيتمسحوا نهائي، ومفيش رجوع.', "Your account, card and videos will be deleted for good. This can't be undone.") + reportStays,
             yes: t('امسح حسابي', 'Delete my account'));
         if (yes) await session.deleteAccount();
         return;
@@ -305,8 +306,8 @@ Widget _cancel(BuildContext context) => ActionButton(context.session.me?.playerA
       final yes = await sure(context,
           title: t('تلغي الطلب؟', 'Cancel the request?'),
           body: session.me!.playerAccount == 'held'
-              ? t('هنمسح اسمك وتاريخ ميلادك ورقمك، وهنبلّغ ولي أمرك. تقدر تبدأ من جديد في أي وقت.', 'We will erase your name, date of birth and number, and tell your guardian. You can start again at any time.')
-              : t('هنمسح اسمك وتاريخ ميلادك والرقمين، والرابط هيقف. تقدر تبدأ من جديد في أي وقت.', 'We will erase your name, date of birth and both numbers, and the link will stop working. You can start again at any time.'),
+              ? t('هنمسح اسمك وتاريخ ميلادك ورقمك، وهنبلّغ ولي أمرك. تقدر تبدأ من جديد في أي وقت.', 'We will erase your name, date of birth and number, and tell your guardian. You can start again at any time.') + reportStays
+              : t('هنمسح اسمك وتاريخ ميلادك والرقمين، والرابط هيقف. تقدر تبدأ من جديد في أي وقت.', 'We will erase your name, date of birth and both numbers, and the link will stop working. You can start again at any time.') + reportStays,
           yes: t('الغي الطلب', 'Cancel the request'));
       if (yes) await session.deleteAccount();
     }, main: false, danger: true);

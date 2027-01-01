@@ -227,6 +227,16 @@ void main() {
     await save();
     await tester.choose('احفظ');
     expect(line.sent.length, before + 1);
+
+    await tester.choose('عدّل');
+    await tester.choose('بنات');
+    await save();
+    expect(find.text(w('تحفظ التغيير ده؟')), findsOneWidget);
+    await tester.choose('رجوع');
+    await tester.choose('بنين');
+    await tester.write('لعب فين وفي أنهي مواسم', 'مدرسة');
+    await tester.choose('احفظ الكارت'); // Nothing that needs a call.
+    expect(line.sent.length, before + 2);
     await tester.pump(const Duration(seconds: 20));
   });
 

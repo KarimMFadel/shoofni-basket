@@ -61,10 +61,10 @@ class AccountScreen extends StatelessWidget {
           final yes = await sure(context,
               title: t('تمسح حسابك؟', 'Delete your account?'),
               body: me.isPlayer
-                  ? t('هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وهنبلّغ ولي أمرك. مفيش رجوع بعد كده. لو بعت بلاغ قبل كده، بيفضل عند المراجع.',
-                      "We will delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone. If you sent a report before, it stays with the reviewer.")
-                  : t('هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، وحسابات اللاعيبة اللي وافقت عليها، ودعواتهم هتتلغي. مفيش رجوع بعد كده. '
-                    'لو بعت بلاغ قبل كده، بيفضل عند المراجع.', "We will delete your account, your players' cards and their videos, the player accounts you approved, and cancel their invitations. This can't be undone. " 'If you sent a report before, it stays with the reviewer.'),
+                  ? t('هنمسح حسابك وكارتك وفيديوهاتك، ودعواتك هتتلغي، وهنبلّغ ولي أمرك. مفيش رجوع بعد كده.',
+                      "We will delete your account, your card and your videos, cancel your invitations, and tell your guardian. This can't be undone.") + reportStays
+                  : t('هنمسح حسابك وكروت اللاعيبة وفيديوهاتهم، وحسابات اللاعيبة اللي وافقت عليها، ودعواتهم هتتلغي. مفيش رجوع بعد كده.',
+                      "We will delete your account, your players' cards and their videos, the player accounts you approved, and cancel their invitations. This can't be undone.") + reportStays,
               yes: t('امسح كل حاجة', 'Delete everything'));
           if (yes) await session.deleteAccount();
         }, main: false, danger: true),

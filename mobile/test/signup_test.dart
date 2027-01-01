@@ -254,15 +254,42 @@ void main() {
     await shot(tester, '45-general-report');
     line.state = 'open';
     await tester.pump(const Duration(seconds: 25));
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
     await tester.pumpAndSettle();
     await tester.choose('ابعت البلاغ');
     expect(line.sent.last.$1, 'reports');
     expect(line.sent.last.$2, {'about': 'general', 'reason': 'behaviour', 'note': 'حد بيبعتلي رسايل'});
+    line.state = 'held'; // The server would refuse to list blocks now, and the page does not ask.
     await tester.choose('بلاغاتي');
+    line.state = 'open';
     expect(find.text(w('تصرف مش مناسب')), findsOneWidget);
     await tester.goBack();
     await tester.goBack();
     await tester.pump(const Duration(seconds: 25));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  inBoth('a look on its way when the report opens does not take it away', (tester) async {
+    late _AsPlayer line;
+    await openApp(tester, line: (backend) => line = _AsPlayer(backend, 'held'));
+    await tester.choose('ولي أمر');
+    line
+      ..state = 'open'
+      ..slow = '/me';
+    await tester.pump(const Duration(seconds: 21));
+    await tester.choose('بلّغ عن مشكلة');
+    await tester.write('إيه اللي حصل', 'نور');
+    line.arrives.complete();
+    line.slow = null;
+    await tester.pumpAndSettle();
+    expect(find.text('نور'), findsOneWidget);
+    await tester.goBack();
+    await tester.choose('اخرج');
+    await tester.pump(const Duration(seconds: 21));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
     await tester.pump(const Duration(seconds: 20));

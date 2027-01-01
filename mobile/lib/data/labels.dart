@@ -66,7 +66,7 @@ Map<String, String> get accountStates => {'held': t('عند المراجع', 'In
 Map<String, String> get mandateKinds => {'coach': t('مدرب', 'Coach'), 'officer': t('إداري', 'Club officer')};
 Map<String, String> get reportAbout => {
   'coach': t('المدرب', 'The coach'), 'officer': t('إداري النادي', 'The club officer'), 'guardian': t('ولي الأمر', 'The guardian'), 'invitation': t('تفاصيل الدعوة', 'The invitation details'),
-  'player_card': t('كارت لاعب', 'A player card'), 'general': t('حاجة عامة', 'Something general'), //
+  'player_card': t('كارت لاعب', 'A player card'), 'general': t('بلاغ عام', 'General report'), //
 };
 Map<String, String> get reportReasons => {
   'money': t('طلب فلوس', 'Asked for money'),

@@ -7,7 +7,7 @@ import 'media.dart';
 import 'uploads.dart';
 
 /// Must be the version in pubspec.yaml. A test compares them.
-const appVersion = '0.5.1';
+const appVersion = '0.5.2';
 
 enum Stage { starting, offline, tooOld, signedOut, signedIn }
 
@@ -58,12 +58,13 @@ class Session extends ChangeNotifier {
 
   bool _looking = false;
 
-  /// Looks quietly whether the account changed.
-  Future<void> look() async {
+  /// Looks quietly whether the account changed. A change closes every open page,
+  /// so [may] is asked again once the answer is here. If not, the next look will tell.
+  Future<void> look({bool Function()? may}) async {
     if (_looking || me == null) return;
     _looking = true;
     try {
-      await refreshMe();
+      await refreshMe(may: may);
     } catch (_) {
       // No connection: the next look will tell.
     } finally {
@@ -125,10 +126,11 @@ class Session extends ChangeNotifier {
     await uploads.resume();
   }
 
-  Future<void> refreshMe() async {
+  Future<void> refreshMe({bool Function()? may}) async {
     final asked = api.token, now = await api.me();
     if (asked == null || asked != api.token) return; // Signed out meanwhile, or someone else came.
     final changed = now.playerAccount != me?.playerAccount;
+    if (changed && may != null && !may()) return;
     if (changed) tab = 0;
     me = now;
     await _remember(now.playerAccount);
