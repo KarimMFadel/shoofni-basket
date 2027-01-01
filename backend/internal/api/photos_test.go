@@ -208,3 +208,17 @@ func TestPhotosThatAreRefused(t *testing.T) {
 }
 
 const photosTried = 30
+
+// The store may still be writing a copy when the first look finds nothing.
+func TestAFailedPhotoIsErasedTwice(t *testing.T) {
+	w := newWorld(t)
+	p, _, card, _ := w.shownChild(1, stranger1)
+	w.sql("ALTER TABLE photos ADD CONSTRAINT never_arrives CHECK (status = 'uploading')")
+	if status, raw := p.sendPhoto(card, pngOf(t, 9, 9)); status != 500 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	const erasing = "SELECT count(*) FROM river_job WHERE kind = 'erase_files' AND args->>'prefix' LIKE '%photo-%'"
+	if all, later := w.count(erasing), w.count(erasing+" AND scheduled_at > now() + interval '30 seconds'"); all != 2 || later != 1 {
+		t.Fatalf("%d, %d of them later", all, later)
+	}
+}

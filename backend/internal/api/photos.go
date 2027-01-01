@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	"scouting/internal/db"
 	"scouting/internal/guardian"
@@ -94,7 +95,10 @@ func (s *Server) putPhoto(ctx context.Context, me db.User, in *PhotoRequest) (*O
 	erase := func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		if _, err := s.jobs.Insert(ctx, jobs.EraseFiles{Prefix: jobs.PhotoPrefix(in.ID, id)}, nil); err != nil {
+		files := jobs.EraseFiles{Prefix: jobs.PhotoPrefix(in.ID, id)}
+		// Once more later, as the store may still be writing a copy after the sender has left.
+		later := &river.InsertOpts{ScheduledAt: time.Now().Add(time.Minute)}
+		if _, err := s.jobs.InsertMany(ctx, []river.InsertManyParams{{Args: files}, {Args: files, InsertOpts: later}}); err != nil {
 			s.log.ErrorContext(ctx, "the files of a photo that failed may stay in storage", "photo", id, "error", err)
 		}
 	}
