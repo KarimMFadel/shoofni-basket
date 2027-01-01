@@ -611,6 +611,7 @@ a.box {
   font-size: 1rem;
 }
 .btn.text {
+  min-width: var(--tap);
   min-height: var(--tap);
   padding-inline: 0;
   border: 0;
@@ -942,6 +943,48 @@ progress::-moz-progress-bar {
   height: 100%;
   object-fit: cover;
   object-position: 50% 20%;
+}
+/* "No photo", on the painting that stands in for one. A small picture has room for the sign only. */
+.face:has(.none) {
+  container-type: inline-size;
+}
+.face .none {
+  position: absolute;
+  inset-block-end: 6px;
+  inset-inline-end: 6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: var(--corner);
+  background: #0a0705d9;
+  color: #fbf8f5;
+  font-size: var(--text-s);
+}
+.face .none .i {
+  display: none;
+}
+@container (max-width: 7.9rem) {
+  .face .none {
+    inset: 0;
+    justify-content: center;
+    padding: 0;
+    border-radius: 0;
+    background: #0a0705a6;
+  }
+  .face .none .i {
+    display: block;
+    width: min(50cqi, 2.5rem);
+    height: auto;
+  }
+  .face .none span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 fieldset.one {
   margin: 0;
@@ -1819,6 +1862,10 @@ footer .in {
 }
 
 @media (max-width: 49.99rem) {
+  /* The name needs the whole last line of a narrow card. */
+  .pc .none {
+    inset-block-end: 3.25rem;
+  }
   .front .join {
     display: none;
   }
@@ -1873,6 +1920,9 @@ footer .in {
 
 /* Letters at twice their size, or a very narrow screen: everything goes under each other. */
 @media (max-width: 17rem) {
+  .front .top {
+    position: static;
+  }
   .found li {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2325,7 +2375,23 @@ footer .in {
     display: none;
   }
 }
+/* A tablet has no side without words, so the words go under the player, as on a phone. */
 @media (min-width: 50rem) and (max-width: 66rem) {
+  .hero .in {
+    min-height: 0;
+  }
+  .hero .art {
+    height: 44rem;
+  }
+  .hero .art img {
+    width: 100%;
+  }
+  .hero .art::after {
+    background: linear-gradient(to top, var(--page) 22%, color-mix(in srgb, var(--page) 84%, transparent) 50%, transparent 72%);
+  }
+  .hero .words {
+    padding-block-start: 16rem;
+  }
   .cols.two {
     grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
   }
@@ -2380,6 +2446,9 @@ footer .in {
   .btn.main:hover:not(:disabled) {
     filter: brightness(1.1);
     box-shadow: 0 0 60px -10px var(--main);
+  }
+  .btn.main.bad:hover:not(:disabled) {
+    box-shadow: none;
   }
   .pc:has(.open):hover,
   .samples .pc:hover,
@@ -2463,7 +2532,7 @@ dialog::backdrop {
     transition: scale 0.7s;
   }
   .pill::before {
-    animation: pulse 2s ease-in-out infinite;
+    animation: pulse 2s ease-in-out 2; /* Nothing may keep moving for more than five seconds. */
   }
   .hero .words > * {
     animation: rise 0.7s backwards;
