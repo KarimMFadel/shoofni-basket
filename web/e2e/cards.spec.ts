@@ -29,6 +29,9 @@ test('a coach searches, chooses beside the list, and opens a card', async ({ bro
   await expect(page).toHaveURL(/category=girls/);
   await expect.poll(() => results.getByRole('listitem').count()).toBeLessThan(all);
   await page.goto('/cards?min_height_cm=240');
+  // Somebody whose height isn't known may be taller than that.
+  await expect(results.getByRole('listitem')).toHaveText([/الطول مش معروف/]);
+  await page.goto('/cards?min_height_cm=240&min_age=90');
   await expect(page.getByRole('heading', { name: 'مفيش لاعيبة بالاختيارات دي' })).toBeVisible();
   await look(page, '52-no-cards');
 
@@ -54,7 +57,7 @@ test('a coach searches, chooses beside the list, and opens a card', async ({ bro
       { name: 'نادي المثال', from_year: 2024, team: 'تحت ١٦', achievements: 'تالت الجمهورية' },
       { name: 'مركز شباب المثال', from_year: 2021, to_year: 2024 },
     ];
-    await route.fulfill({ response: res, json: { ...(await res.json()), clubs, photo: { large: '/gone.jpg', small: '/gone.jpg' } } });
+    await route.fulfill({ response: res, json: { ...(await res.json()), position: 'small_forward', second_position: 'center', clubs, photo: { large: '/gone.jpg', small: '/gone.jpg' } } });
   });
   await page.reload();
   await expect(page.getByText('من ٢٠٢٤ لحد دلوقتي، تحت ١٦')).toBeVisible();

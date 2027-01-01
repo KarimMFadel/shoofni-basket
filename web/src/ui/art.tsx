@@ -27,13 +27,14 @@ const spots: Record<Position, [x: number, y: number, number: number]> = {
   center: [94, 58, 5],
 };
 
-function Floor({ at }: { at?: Position }) {
-  const [x, y, number] = at ? spots[at] : [0, 0, 0];
+function Floor({ at, also = [] }: { at?: Position; also?: Position[] }) {
+  const [x, y, number] = at ? spots[at] : [0, 0, 0],
+    names = [at, ...also].map((p) => p && positions[p]).join(t('، ', ', '));
   return (
     <svg
       className="court"
       viewBox="0 0 300 250"
-      {...(at ? { role: 'img', 'aria-label': t(`المكان في الملعب: ${positions[at]}`, `Place on the court: ${positions[at]}`) } : { 'aria-hidden': true })}
+      {...(at ? { role: 'img', 'aria-label': t(`المكان في الملعب: ${names}`, `Place on the court: ${names}`) } : { 'aria-hidden': true })}
     >
       <rect className="floor" width="300" height="250" rx="10" />
       <rect className="key" x="101" y="1" width="98" height="115" />
@@ -41,6 +42,14 @@ function Floor({ at }: { at?: Position }) {
         className="line"
         d="M1,1H299V249H1ZM101,1V116H199V1M150,80a36,36 0 1 0 0,72a36,36 0 1 0 0,-72M18,1V52A134,134 0 0 0 282,52V1M132,22H168M150,24a7,7 0 1 0 0,14a7,7 0 1 0 0,-14M112,249A38,38 0 0 1 188,249"
       />
+      {also.map((p) => (
+        <g key={p} className="also">
+          <circle cx={spots[p][0]} cy={spots[p][1]} r="20" />
+          <text x={spots[p][0]} y={spots[p][1] + 9} textAnchor="middle" fontSize="26">
+            {digits(spots[p][2])}
+          </text>
+        </g>
+      ))}
       {at && (
         <>
           <circle className="halo" cx={x} cy={y} r="36" />
@@ -54,7 +63,8 @@ function Floor({ at }: { at?: Position }) {
   );
 }
 
-export const Court = ({ at }: { at?: Position }) => <Floor at={at} />;
+/** The main position is filled, and the others are rings. */
+export const Court = ({ at, also }: { at?: Position; also?: Position[] }) => <Floor at={at} also={also} />;
 
 interface CourtPickProps {
   label: string;

@@ -63,7 +63,7 @@ function Search({ start }: { start: Filters }) {
         inputMode="numeric"
         maxLength={3}
         error={tried && wrong.height}
-        hint={f.min_height_cm ? t('اللي طوله مش معروف مش هيظهر', "Players whose height isn't known are left out") : undefined}
+        hint={f.min_height_cm ? t('اللي طوله مش معروف هيظهر برضه', "Players whose height isn't known still appear") : undefined}
       />
       <Select label={t('المحافظة', 'Governorate')} options={withAny(sortedGovernorates)} value={f.governorate ?? any} onChange={set('governorate')} />
       <Pick label={t('الإيد الأساسية', 'Main hand')} options={withAny(hands)} value={f.dominant_hand ?? any} onChange={set('dominant_hand')} />
@@ -322,7 +322,7 @@ export function CardDetails() {
             </Note>
           )}
           <Box title={t('المكان في الملعب', 'Place on the court')}>
-            <Court at={c.position} />
+            <Court at={c.position} also={c.second_position && [c.second_position]} />
           </Box>
           <Box title={t('المهارات', 'Skills')}>
             <Skills />

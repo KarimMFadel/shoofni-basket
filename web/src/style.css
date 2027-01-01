@@ -851,6 +851,14 @@ progress::-moz-progress-bar {
   fill: var(--on-grad);
   font-family: var(--font-head);
 }
+.court .also circle {
+  fill: var(--court-floor);
+  stroke: var(--grad-from);
+  stroke-width: 3;
+}
+.court .also text {
+  fill: var(--ink);
+}
 .lines {
   white-space: pre-line;
 }
