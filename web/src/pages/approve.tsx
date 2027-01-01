@@ -23,10 +23,14 @@ export function Approve() {
   return <Question key={token} token={token} />;
 }
 
+/** A player is or was signed in here. It may be another player than this one. */
+const usePlayersPhone = () => !!useSession().me?.player_account || playersPhone();
+
 type Done = 'no' | 'yes' | 'over';
 const ended = (error: unknown) => error instanceof ApiError && error.code === 'link_over';
 
 function Question({ token }: { token: string }) {
+  const shared = usePlayersPhone();
   const [q, setQ] = useState<GuardianQuestion>(),
     [problem, setProblem] = useState<unknown>(),
     [done, setDone] = useState(() => (token ? undefined : (new URLSearchParams(location.search).get('done') as Done | null)));
@@ -71,11 +75,19 @@ function Question({ token }: { token: string }) {
           <h1>{t('اللينك ده خلص', 'This link is over')}</h1>
           <p>
             {t(
-              'الطلب اترد عليه، أو اتلغى، أو مدته خلصت. لو رفضت، فالرفض وصل. لو كنت وافقت، ادخل على حسابك برقمك وهتلاقي حساب اللاعب.',
-              "The request was answered or cancelled, or its time ran out. If you declined, that is done. If you agreed, sign in with your number and you'll find the player's account.",
+              'الطلب اترد عليه، أو اتلغى، أو مدته خلصت، أو اللاعب غيّر الرقم. اللينك ده مش هيفتح أي حساب بعد كده.',
+              "The request was answered or cancelled, its time ran out, or the player changed the number. This link can't open any account now.",
             )}
           </p>
-          <Go to="/login">{t('دخول', 'Sign in')}</Go>
+          <p>
+            {shared
+              ? t(
+                  'لو كنت وافقت، ادخل برقمك من موبايلك إنت، مش من هنا، وشوف حالة حساب اللاعب.',
+                  "If you agreed, sign in with your number on your own phone, not here, and see how the player's account stands.",
+                )
+              : t('لو كنت وافقت، ادخل برقمك وشوف حالة حساب اللاعب.', "If you agreed, sign in with your number and see how the player's account stands.")}
+          </p>
+          {!shared && <Go to="/login">{t('دخول', 'Sign in')}</Go>}
         </div>
       </Narrow>
     );
@@ -122,18 +134,24 @@ function Question({ token }: { token: string }) {
   return <Answer key={q.text.version} token={token} q={q} again={ask} done={finish} />;
 }
 
-/** The accounts this guardian has here, or none when nobody, or a player, is signed in. */
-const accountsNow = async () => (await api.playerAccounts().catch(() => [])).map((a) => a.id);
+/** The accounts this guardian has here: none when nobody, or a player, is signed in, and undefined when we can't know. */
+const accountsNow = async () => {
+  try {
+    return (await api.playerAccounts()).map((a) => a.id);
+  } catch (error) {
+    return error instanceof ApiError && [401, 403].includes(error.status) ? [] : undefined;
+  }
+};
 
 function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion; again: () => Promise<void>; done: (how: Done) => void }) {
-  const { me } = useSession(),
-    onPlayersPhone = !!me?.player_account || playersPhone();
+  const shared = usePlayersPhone();
   const nothing = {
     link: token.slice(0, 8), // Another link starts from the beginning.
     name: '',
     relation: undefined as Relation | undefined,
     agreed: false,
-    version: 0, // The text that was on the screen for all this.
+    version: 0, // The text that was on the screen for all this, and its language.
+    lang: '',
     request: '',
     devCode: undefined as string | undefined,
     at: 0,
@@ -143,8 +161,8 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
   const [f, setF] = useState(() => {
     const kept = readDraft('approve', start);
     if (!kept || Date.now() - kept.at > answerLasts) return start;
-    // A new text needs a new yes. A name can stay.
-    return kept.version === q.text.version ? kept : { ...kept, agreed: false, request: '', devCode: undefined };
+    // A new text, or the same one in another language, needs a new yes. A name can stay.
+    return kept.version === q.text.version && kept.lang === lang ? kept : { ...kept, agreed: false, request: '', devCode: undefined };
   });
   useEffect(() => keepDraft('approve', start, f), [f, start]);
   const [code, setCode] = useState(''),
@@ -153,7 +171,7 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
     agreed = useRef<'here' | 'elsewhere'>(undefined);
   const at = <K extends 'name' | 'relation' | 'agreed'>(key: K) => ({
     value: f[key],
-    onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, version: q.text.version, at: Date.now() })),
+    onChange: (value: (typeof f)[K]) => setF((now) => ({ ...now, [key]: value, version: q.text.version, lang, at: Date.now() })),
   });
   const wrong = {
     name: !f.name.trim() && t('اكتب اسمك', 'Write your name'),
@@ -202,7 +220,8 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
       if (error instanceof Offline || (error instanceof ApiError && error.status >= 500)) before.current = had;
       if (ended(error)) {
         // The answer to an earlier try may have been lost. Then the link is over because it worked, and there is an account more than before.
-        if (before.current && (await accountsNow()).some((id) => !had.includes(id))) return answered('here');
+        const now = before.current && (await accountsNow());
+        if (now?.some((id) => !before.current!.includes(id))) return answered('here');
         return done('over');
       }
       if (error instanceof ApiError) {
@@ -245,12 +264,12 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
           )}
         </p>
       </div>
-      {onPlayersPhone && (
-        <Note title={t('ده موبايل اللاعب.', "This is the player's phone.")}>
+      {shared && (
+        <Note title={t('فيه لاعب دخل من الموبايل ده قبل كده.', 'A player has signed in on this phone before.')}>
           <p>
             {t(
-              'لو إنت اللاعب، ابعت اللينك لولي أمرك. لو إنت ولي الأمر، الأحسن تفتحه من موبايلك. لو كمّلت من هنا، حد مننا هيكلّمك الأول.',
-              'If you are the player, send the link to your guardian. If you are the guardian, better open it on your own phone. If you go on here, one of us calls you first.',
+              'لو إنت اللاعب، ابعت اللينك لولي أمرك. لو إنت ولي الأمر، الأحسن تفتحه من موبايلك. لو ده موبايل اللاعب وكمّلت من هنا، حد مننا هيكلّمك الأول.',
+              "If you are the player, send the link to your guardian. If you are the guardian, better open it on your own phone. If this is the player's phone and you go on here, one of us calls you first.",
             )}
           </p>
         </Note>

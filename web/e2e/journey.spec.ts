@@ -19,7 +19,7 @@ test('a visitor sees no player and is led to the sign-in', async ({ page }) => {
   await expect(page).toHaveURL('/login?next=%2Fplayers');
   await page.getByLabel('رقم الموبايل').fill('123');
   await page.getByRole('button', { name: 'ابعت لي الكود' }).click();
-  await expect(page.getByText('اكتب رقم الموبايل كامل')).toBeVisible();
+  await expect(page.getByText('اكتب رقم موبايل مصري كامل')).toBeVisible();
   await look(page, '02-sign-in');
 });
 

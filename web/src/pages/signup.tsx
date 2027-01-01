@@ -281,7 +281,7 @@ export function Waiting() {
       ),
       t('امسح كل حاجة', 'Delete everything'),
     );
-    if (yes) await leave(api.deleteMe);
+    if (yes) await leave(api.deleteMe, true);
   };
 
   if (!s)
@@ -434,6 +434,14 @@ function Asked({ of: s, out, cancel }: { of: MySignUp; out: ReactNode; cancel: (
               }
               setOpen(false);
               await revalidate();
+              const saved = (await api.mySignUp())?.guardian_phone?.slice(-3);
+              if (saved && saved !== wire.slice(-3))
+                return say(
+                  t(
+                    `الرقم كان اتصلّح قبل كده، واللي متسجّل آخره ${digits(saved)}. الرقم الجديد ما اتحفظش.`,
+                    `The number was corrected before, to one ending in ${saved}. The new one wasn't saved.`,
+                  ),
+                );
               say(t('الرقم اتصلّح، واللينك القديم وقف.', 'The number is corrected, and the old link stopped working.'));
             }}
           >

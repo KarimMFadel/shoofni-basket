@@ -41,6 +41,15 @@ function fresh(value: string | null) {
   }
 }
 
+/** When nobody is signed in, a half-given answer goes at the first page after its time. */
+export function eraseOldAnswer() {
+  try {
+    if (!fresh(sessionStorage.getItem(`${prefix}approve`))) eraseDraft('approve');
+  } catch {
+    // See keepDraft().
+  }
+}
+
 /** Erases every draft, or those of everybody but one person. A guardian's answer to a link belongs to the link, not to who is signed in. */
 export function eraseDrafts(butOf?: string) {
   try {

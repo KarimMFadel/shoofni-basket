@@ -1,6 +1,6 @@
 import { createBrowserRouter, Navigate, Outlet, redirect, ScrollRestoration, useLocation, useNavigation, type LoaderFunctionArgs } from 'react-router';
 import { api, ApiError, Offline } from './api';
-import { eraseDrafts } from './drafts';
+import { eraseDrafts, eraseOldAnswer } from './drafts';
 import { here } from './leave';
 import { followAccount } from './lang';
 import { say } from './ui/ask';
@@ -35,6 +35,7 @@ async function session(): Promise<Session> {
     followAccount(me, api.setLanguage);
     noteWaiting(!!me.player_account);
   }
+  if (!me) eraseOldAnswer();
   return { meta, me, closed: !me && wasWaiting() };
 }
 
@@ -82,6 +83,7 @@ function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
     try {
       const data = await get(params as Id);
       last = { url, data, whose };
+      told = 0;
       return data;
     } catch (error) {
       if (error instanceof ApiError && error.code === 'signed_out') {
@@ -99,10 +101,17 @@ function load<T>(get: (params: Id) => Promise<T>, sameEverywhere = false) {
       }
       const passing = error instanceof Offline || (error instanceof ApiError && error.status >= 500);
       // A page may have loaded a moment before the answer about who is here.
-      if (passing && last && (last.whose ?? whose) === whose && (sameEverywhere || last.url === url) && url === location.href.split('#')[0]) {
+      if (
+        passing &&
+        last &&
+        (last.whose ?? whose) === whose &&
+        (sameEverywhere ? new URL(url).pathname === location.pathname : last.url === url && url === location.href.split('#')[0])
+      ) {
         // A page that asks again by itself doesn't repeat this every time.
-        if (Date.now() - told > 120_000) say(errorText(error));
-        told = Date.now();
+        if (Date.now() - told > 300_000) {
+          say(errorText(error));
+          told = Date.now();
+        }
         return last.data;
       }
       throw error;

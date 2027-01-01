@@ -25,5 +25,5 @@ const has = (what: string) => {
   }
 };
 export const wasWaiting = () => has(key);
-/** A player has been signed in on this browser, so the server will sign no guardian in on it. */
+/** A player has been signed in on this browser, so a guardian had better not be. If it is the same player, the server signs no guardian in. */
 export const playersPhone = () => has(phone);

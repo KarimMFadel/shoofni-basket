@@ -34,7 +34,7 @@ export function Login() {
 
   async function send() {
     const wire = phoneToWire(phone);
-    setProblem(wire ? '' : t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678'));
+    setProblem(wire ? '' : t('اكتب رقم موبايل مصري كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write a full Egyptian mobile number, for example 01012345678'));
     if (!wire) return;
     const { dev_code: dev, request_id } = await api.requestCode(wire);
     keepDraft('login', nothingSent, { phone, sentTo: wire, request: request_id, devCode: dev, at: Date.now() });

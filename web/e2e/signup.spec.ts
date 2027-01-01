@@ -227,7 +227,7 @@ test("a yes on the player's own phone waits for a call, and signs no guardian in
   const same = await phone(browser);
   const link = await signUp(same, 'ياسين', '01900000103', '01900000104');
   await same.goto(link);
-  await expect(same.getByText('ده موبايل اللاعب')).toBeVisible();
+  await expect(same.getByText('فيه لاعب دخل من الموبايل ده')).toBeVisible();
   await approve(same, link, 'أم تجريبية');
   await expect(same.getByRole('heading', { name: 'شكرًا، وصلتنا موافقتك' })).toBeVisible();
   expect(((await (await same.request.get('/v1/me')).json()) as { player_account?: string }).player_account).toBe('held');

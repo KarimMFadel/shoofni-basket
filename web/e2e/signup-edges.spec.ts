@@ -145,6 +145,7 @@ test('the answer to a correction is lost, and pressing again finds it done', asy
   await page.unroute('**/guardian-phone');
   await button(page, 'احفظ الرقم الجديد').click();
   await expect(page.getByText('صلّحت الرقم قبل كده')).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('الرقم اتصلّح');
 });
 
 test('a new text needs a new yes, also after the page loads again', async ({ browser }) => {
@@ -167,6 +168,30 @@ test('a new text needs a new yes, also after the page loads again', async ({ bro
   await expect(guardian.getByLabel('أنا ولي الأمر')).not.toBeChecked();
   await expect(guardian.getByLabel('اسمك')).toHaveValue('أم تجريبية');
   await expect(guardian.getByLabel('الكود', { exact: true })).toHaveCount(0);
+});
+
+test('a yes is for the text in the language on the screen', async ({ browser }) => {
+  const player = await open(browser),
+    guardian = await open(browser);
+  await toCode(guardian, await signUp(player, number()));
+  await button(guardian, 'English').or(guardian.locator('.tongue')).first().click();
+  await expect(guardian.getByLabel('Your name')).toHaveValue('أم تجريبية');
+  await expect(guardian.getByLabel('I am the guardian')).not.toBeChecked();
+  await expect(guardian.getByLabel('Code', { exact: true })).toHaveCount(0);
+});
+
+test('a second correction after a lost answer is not called saved', async ({ browser }) => {
+  const page = await open(browser);
+  await signUp(page, number());
+  await button(page, 'الرقم غلط؟ صلّحه').click();
+  await page.getByLabel('الرقم الصح لولي أمرك').fill(number());
+  await loseAnswer(page, '**/guardian-phone', 'PUT');
+  await button(page, 'احفظ الرقم الجديد').click();
+  await expect(page.getByRole('status')).toContainText('السيرفر');
+  await page.unroute('**/guardian-phone');
+  await page.getByLabel('الرقم الصح لولي أمرك').fill(number());
+  await button(page, 'احفظ الرقم الجديد').click();
+  await expect(page.getByRole('status')).toContainText('الرقم الجديد ما اتحفظش');
 });
 
 test('the other parent declines first', async ({ browser }) => {
@@ -196,7 +221,6 @@ test('the answer to a no is lost, and pressing again says it is done', async ({ 
   await button(guardian, 'مش موافق').click();
   await answer(guardian, 'ارفض الطلب');
   await over(guardian);
-  await expect(guardian.getByText('لو رفضت، فالرفض وصل')).toBeVisible();
   expect(left(own)).toBe('0');
 });
 
@@ -209,10 +233,10 @@ test('a guardian of one player is not thanked for another yes that never arrived
   await expect(guardian.getByText('وصلتنا موافقتك، شكرًا')).toBeVisible();
   forgetCodes();
   await toCode(guardian, await signUp(second, number(), guardian1));
-  await guardian.route('**/guardian-requests/approve', (route) => route.abort());
+  await guardian.context().setOffline(true); // Nothing at all gets through, also not the question of which accounts there are.
   await confirm(guardian);
   await expect(guardian.getByRole('status')).toContainText(/النت|السيرفر/);
-  await guardian.unroute('**/guardian-requests/approve');
+  await guardian.context().setOffline(false);
   await button(second, 'الغي الطلب وامسح بياناتي').click();
   await answer(second, 'الغي الطلب');
   await expect(second).toHaveURL('/login');
@@ -227,7 +251,7 @@ test("no guardian stays signed in on the player's phone, whatever goes wrong", a
   await button(page, 'خروج').click();
   await expect(page).toHaveURL(/login/);
   await page.goto(link);
-  await expect(page.getByText('ده موبايل اللاعب')).toBeVisible();
+  await expect(page.getByText('فيه لاعب دخل من الموبايل ده')).toBeVisible();
   await toCode(page, link);
   await confirm(page);
   await expect(page.getByRole('heading', { name: 'شكرًا، وصلتنا موافقتك' })).toBeVisible();
@@ -245,6 +269,9 @@ test("no guardian stays signed in on the player's phone, whatever goes wrong", a
   await other.unroute('**/guardian-requests/approve');
   await other.reload();
   await over(other);
+  // Signing in from here would leave the guardian's account on this phone.
+  await expect(other.getByText('من موبايلك إنت، مش من هنا')).toBeVisible();
+  await expect(other.getByRole('main').getByRole('link', { name: 'دخول' })).toHaveCount(0);
   await other.goto('/');
   await expect(other.getByRole('heading', { name: 'ولي أمرك وافق' })).toBeVisible();
 });

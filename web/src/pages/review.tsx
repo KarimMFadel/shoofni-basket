@@ -540,7 +540,7 @@ export function NewPerson() {
               dir="ltr"
               value={phone}
               onChange={setPhone}
-              error={tried && !wire && t('اكتب رقم الموبايل كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write the full mobile number, for example 01012345678')}
+              error={tried && !wire && t('اكتب رقم موبايل مصري كامل، مثال ٠١٠١٢٣٤٥٦٧٨', 'Write a full Egyptian mobile number, for example 01012345678')}
             />
             <Submit busy={busy}>{t('ضيف الحساب', 'Add the account')}</Submit>
           </>
