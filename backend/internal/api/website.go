@@ -21,7 +21,8 @@ func website(dir, videoOrigin string) (http.Handler, error) {
 	if _, err := fs.Stat(files, "index.html"); err != nil {
 		return nil, fmt.Errorf("website: %w", err)
 	}
-	policy := "default-src 'self'; img-src 'self' data:; media-src 'self' blob: " + videoOrigin +
+	policy := "default-src 'self'; img-src 'self' data: blob: " + videoOrigin +
+		"; media-src 'self' blob: " + videoOrigin +
 		"; connect-src 'self' " + videoOrigin + "; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

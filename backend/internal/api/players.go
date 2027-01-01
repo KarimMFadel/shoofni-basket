@@ -45,15 +45,16 @@ type PlayerInput struct {
 type Player struct {
 	ID uuid.UUID `json:"id"`
 	PlayerInput
-	Revision   int32     `json:"revision" doc:"Goes up with every edit. The reviewer sends back the one they read"`
-	Status     string    `json:"status" enum:"draft,in_review,published,rejected"`
-	ShownTo    string    `json:"shown_to" enum:"nobody,coaches,everyone" doc:"Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it"`
-	ReviewNote string    `json:"review_note"`
-	Synthetic  bool      `json:"synthetic" doc:"Made-up player. Always true for now"`
-	Consents   []Consent `json:"consents"`
-	Videos     []Video   `json:"videos"`
-	OwnAccount bool      `json:"own_account" doc:"The player signed up themselves, so deleting the card erases that account too"`
-	Adult      bool      `json:"adult" doc:"The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do"`
+	Revision   int32      `json:"revision" doc:"Goes up with every edit. The reviewer sends back the one they read"`
+	Status     string     `json:"status" enum:"draft,in_review,published,rejected"`
+	ShownTo    string     `json:"shown_to" enum:"nobody,coaches,everyone" doc:"Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it"`
+	ReviewNote string     `json:"review_note"`
+	Synthetic  bool       `json:"synthetic" doc:"Made-up player. Always true for now"`
+	Consents   []Consent  `json:"consents"`
+	Videos     []Video    `json:"videos"`
+	Photos     []OwnPhoto `json:"photos" doc:"At most one in each state"`
+	OwnAccount bool       `json:"own_account" doc:"The player signed up themselves, so deleting the card erases that account too"`
+	Adult      bool       `json:"adult" doc:"The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do"`
 }
 
 type Consent struct {
@@ -114,7 +115,7 @@ func (s *Server) playerRoutes() {
 	handle(s, public, "guardian", "list-consent-texts", "GET", "/consent-texts", "The current consent texts. open_own_account and show_own_profile are for adult players", s.listConsentTexts)
 	handle(s, signedIn, "guardian", "grant-consent", "POST", "/players/{id}/consents", "Agree to one text", s.grantConsent)
 	handle(s, signedIn, "guardian", "withdraw-consent", "DELETE", "/players/{id}/consents/{kind}",
-		"Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos", s.withdrawConsent)
+		"Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos and the photo", s.withdrawConsent)
 }
 
 var egypt = func() *time.Location {
@@ -347,11 +348,21 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 	if err != nil {
 		return nil, err
 	}
+	rows, err := s.q.PhotosOfPlayer(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	photos := make([]OwnPhoto, len(rows))
+	for i, r := range rows {
+		if photos[i], err = s.showPhoto(ctx, r); err != nil {
+			return nil, err
+		}
+	}
 	return out(Player{
 		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout)},
 		Revision: p.Revision, Status: p.Status, ShownTo: shown, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
 		Consents: each(consents, showConsent),
-		Videos:   each(videos, showVideo), OwnAccount: p.PlayerUserID != nil, Adult: isAdult(p),
+		Videos:   each(videos, showVideo), Photos: photos, OwnAccount: p.PlayerUserID != nil, Adult: isAdult(p),
 	}), nil
 }
 

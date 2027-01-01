@@ -162,6 +162,8 @@ With `SHOTS=folder` it also saves pictures of the screens.
   sees a phone, a family name, a birth date or the guardian. Where and when a player trains is only for a coach whose need fits.
 - An adult who isn't a verified coach or officer sees other families' cards only after a reviewer's yes
   (`ADULTS_NEED_CHECK`). A player under 18 whose guardian approved needs none. A reviewer can shut any account out.
+- A card can have one photo. The server keeps only two smaller copies it makes itself, without the place and time a phone writes
+  into a picture. A reviewer approves it first, the one before stays until then, and it is erased with the clips.
 - Which cards an account opened is recorded with the day, and limited (`CARDS_PER_DAY`). Searching too fast is refused.
 - A guardian can block a coach, or a club with everyone who coaches for it, also through
   another club. The coach stops seeing the players, and open invitations are cancelled without saying why.

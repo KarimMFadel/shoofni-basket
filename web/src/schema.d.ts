@@ -701,8 +701,26 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos */
+        /** Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos and the photo */
         delete: operations["withdraw-consent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/players/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Send the card's photo: the bytes of a JPEG, PNG or WebP of at most 5 MB and 25 megapixels. It waits for the reviewer, and the one before it stays until then */
+        put: operations["put-photo"];
+        post?: never;
+        /** Erase the card's photo, and one that waits for the reviewer */
+        delete: operations["delete-photo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1012,6 +1030,23 @@ export interface paths {
         put?: never;
         /** Record that the person's identity was checked */
         post: operations["verify-person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/review/photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a photo or refuse it. Refuse one with another person, a school's name, an address, a phone or unsuitable clothing. An approved one can still be refused, which erases it */
+        post: operations["review-photo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1403,10 +1438,10 @@ export interface components {
         };
         AuditEntry: {
             /**
-             * @description watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day
+             * @description watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day. photo: the card's photo was shown to them in a list, and no more
              * @enum {string}
              */
-            action: "insert" | "update" | "delete" | "watch" | "open";
+            action: "insert" | "update" | "delete" | "watch" | "open" | "photo";
             /** Format: uuid */
             actor_id: string | null;
             /** Format: date-time */
@@ -1506,6 +1541,8 @@ export interface components {
             information_source: "player" | "former_coach" | "match_video";
             /** @description The guardian agreed that the coach asks about the player at their previous club */
             may_ask_previous_club: boolean;
+            /** @description Left out when there is none to show */
+            photo?: components["schemas"]["Photo"];
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /**
@@ -1558,6 +1595,8 @@ export interface components {
             height_measured_in?: string;
             /** Format: uuid */
             id: string;
+            /** @description Left out when there is no approved one */
+            photo?: components["schemas"]["Photo"];
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /** @enum {string} */
@@ -2379,6 +2418,25 @@ export interface components {
             name: string;
             title: string;
         };
+        OwnPhoto: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/OwnPhoto.json
+             */
+            readonly $schema?: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Left out for a refused one, which is erased */
+            photo?: components["schemas"]["Photo"];
+            /** @description Why the reviewer refused it */
+            reason?: string;
+            /**
+             * @description An approved one stays on the card while a newer one is in_review
+             * @enum {string}
+             */
+            status: "in_review" | "approved" | "rejected";
+        };
         Passkey: {
             /**
              * Format: uri
@@ -2486,6 +2544,32 @@ export interface components {
             /** @description Only a note: approved in a browser where a player signed up or is signed in */
             same_device: boolean;
         };
+        Photo: {
+            /** @description At most 1080 pixels on the long side. The link stops working after 5 minutes */
+            large: string;
+            /** @description At most 320 pixels on the long side. The link stops working after 5 minutes */
+            small: string;
+        };
+        PhotoToReview: {
+            /** @description Signed up as 18 or older. If the photo says otherwise, use needs-guardian */
+            adult: boolean;
+            /** Format: int64 */
+            age: number;
+            first_name: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Left out for a refused one, which is erased */
+            photo?: components["schemas"]["Photo"];
+            /** Format: uuid */
+            player_id: string;
+            /** @description Why the reviewer refused it */
+            reason?: string;
+            /**
+             * @description An approved one stays on the card while a newer one is in_review
+             * @enum {string}
+             */
+            status: "in_review" | "approved" | "rejected";
+        };
         Player: {
             /**
              * Format: uri
@@ -2523,6 +2607,8 @@ export interface components {
             information_source: "player" | "former_coach" | "match_video";
             /** @description The player signed up themselves, so deleting the card erases that account too */
             own_account: boolean;
+            /** @description At most one in each state */
+            photos: components["schemas"]["OwnPhoto"][] | null;
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /**
@@ -2672,6 +2758,8 @@ export interface components {
             information_source: "player" | "former_coach" | "match_video";
             /** @description The player signed up themselves, so deleting the card erases that account too */
             own_account: boolean;
+            /** @description At most one in each state */
+            photos: components["schemas"]["OwnPhoto"][] | null;
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /**
@@ -2900,6 +2988,7 @@ export interface components {
             held_approvals: number;
             /** Format: int32 */
             open_reports: number;
+            photos: components["schemas"]["PhotoToReview"][] | null;
             players: components["schemas"]["PlayerToReview"][] | null;
             videos: components["schemas"]["VideoToReview"][] | null;
         };
@@ -3114,6 +3203,8 @@ export interface components {
             id: string;
             /** @description My own card or that of a player I answer for, as others see it */
             mine: boolean;
+            /** @description Left out when there is no approved one */
+            photo?: components["schemas"]["Photo"];
             /** @enum {string} */
             position: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
             /** @enum {string} */
@@ -4666,6 +4757,70 @@ export interface operations {
             };
         };
     };
+    "put-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnPhoto"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "delete-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "submit-player": {
         parameters: {
             query?: never;
@@ -5337,6 +5492,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "review-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequestBody"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {

@@ -307,7 +307,7 @@ func ShowKind(p db.Player) string {
 }
 
 // EndConsent withdraws one yes. Without the one to show it, the card is hidden, its invitations
-// are called off and its clips erased.
+// are called off and its clips and photo erased.
 func (e Erasing) EndConsent(ctx context.Context, p db.Player, kind string) error {
 	if _, err := e.Q.WithdrawConsent(ctx, db.WithdrawConsentParams{PlayerID: p.ID, Kind: kind}); err != nil {
 		return err
@@ -329,5 +329,25 @@ func (e Erasing) EndConsent(ctx context.Context, p db.Player, kind string) error
 			return err
 		}
 	}
+	if err := e.Photos(ctx, p.ID, AnyPhoto...); err != nil {
+		return err
+	}
 	return RecheckInvitations(ctx, e.Q, &p.ID)
+}
+
+// AnyPhoto is every state a photo can be in.
+var AnyPhoto = []string{"uploading", "in_review", "approved", "rejected"}
+
+// Photos erases a player's photos in these states.
+func (e Erasing) Photos(ctx context.Context, player uuid.UUID, statuses ...string) error {
+	photos, err := e.Q.DeletePhotos(ctx, db.DeletePhotosParams{PlayerID: player, Statuses: statuses})
+	if err != nil {
+		return err
+	}
+	for _, id := range photos {
+		if _, err := e.Queue.InsertTx(ctx, e.Tx, EraseFiles{Prefix: PhotoPrefix(player, id)}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }

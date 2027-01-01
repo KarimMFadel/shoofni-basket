@@ -34,6 +34,7 @@ type CardView struct {
 	PlayerID uuid.UUID
 	Day      time.Time
 	At       time.Time
+	Opened   bool
 }
 
 type Club struct {
@@ -188,6 +189,14 @@ type PhoneMark struct {
 	PhoneHash []byte
 	CreatedAt time.Time
 	OtherHash []byte
+}
+
+type Photo struct {
+	ID        uuid.UUID
+	PlayerID  uuid.UUID
+	Status    string
+	Reason    string
+	CreatedAt time.Time
 }
 
 type Player struct {

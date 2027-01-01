@@ -71,7 +71,7 @@ test('the guardian writes a card', async ({ browser }) => {
 
 test('the guardian agrees, cuts a clip and sends it over a broken line', async () => {
   await guardian.getByRole('link', { name: 'ضيف فيديو' }).click();
-  await expect(guardian.getByText('موافق إن بطاقة اللاعب والفيديو')).toBeVisible();
+  await expect(guardian.getByText('موافق إن بطاقة اللاعب وصورته')).toBeVisible();
   await look(guardian, '06-consent');
   await guardian.getByRole('button', { name: 'قريت وموافق' }).click();
   await expect(guardian.getByLabel('اختار فيديو')).toBeAttached();

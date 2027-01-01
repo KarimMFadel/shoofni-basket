@@ -22,7 +22,8 @@ UPDATE users SET may_see_cards = NULL WHERE id = $1 AND may_see_cards;
 -- name: SearchCards :many
 -- The plain conditions spare the rule most players. A height that isn't known is no answer to a lowest height.
 SELECT sqlc.embed(p), (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
-    (SELECT coalesce(sum(v.duration_ms), 0) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips_ms
+    (SELECT coalesce(sum(v.duration_ms), 0) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips_ms,
+    is_family(@viewer, p.guardian_id, p.player_user_id)::bool AS mine
 FROM players p
 WHERE p.status = 'published'
   AND (sqlc.narg('before')::uuid IS NULL OR p.id < sqlc.narg('before'))
@@ -49,10 +50,15 @@ SELECT card_shown_to(@player)::text;
 -- name: OtherCardsToday :one
 -- Opened since midnight in Egypt, without this one.
 SELECT count(*)::int FROM card_views
-WHERE viewer_id = @viewer_id AND day = (now() AT TIME ZONE 'Africa/Cairo')::date AND player_id <> @player_id;
+WHERE viewer_id = @viewer_id AND day = (now() AT TIME ZONE 'Africa/Cairo')::date AND player_id <> @player_id AND opened;
 
 -- name: SaveCardView :exec
 INSERT INTO card_views (viewer_id, player_id, day) VALUES ($1, $2, (now() AT TIME ZONE 'Africa/Cairo')::date)
+ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = now(), opened = true;
+
+-- name: SavePhotoViews :exec
+INSERT INTO card_views (viewer_id, player_id, day, opened)
+SELECT @viewer_id, unnest(@player_ids::uuid[]), (now() AT TIME ZONE 'Africa/Cairo')::date, false
 ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = now();
 
 -- name: CardViewsFor :many

@@ -40,6 +40,7 @@ type Candidate struct {
 	Adult              bool      `json:"adult" doc:"18 or older, and answers for themselves. An invitation then needs no handover"`
 	MayAskPreviousClub bool      `json:"may_ask_previous_club" doc:"The guardian agreed that the coach asks about the player at their previous club"`
 	Synthetic          bool      `json:"synthetic"`
+	Photo              *Photo    `json:"photo,omitempty" doc:"Left out when there is none to show"`
 	Videos             []Video   `json:"videos"`
 	Response           *Response `json:"response"`
 }
@@ -143,12 +144,25 @@ func (s *Server) listCandidates(ctx context.Context, me db.User, in *ByID) (*Out
 	if err := requireMandate(ctx, s.q, me.ID, n.ClubID, "coach"); err != nil {
 		return nil, err
 	}
-	rows, err := s.q.PlayersForNeed(ctx, n.ID)
+	rows, err := s.q.PlayersForNeed(ctx, db.PlayersForNeedParams{NeedID: n.ID, AdultsNeedCheck: s.cfg.AdultsNeedCheck})
 	if err != nil {
 		return nil, err
 	}
 	videos, err := s.q.ApprovedVideosOfPlayers(ctx, each(rows, func(r db.PlayersForNeedRow) uuid.UUID { return r.Player.ID }))
 	if err != nil {
+		return nil, err
+	}
+	var withPhoto []uuid.UUID
+	for _, r := range rows {
+		if r.ShowsPhoto {
+			withPhoto = append(withPhoto, r.Player.ID)
+		}
+	}
+	photos, err := s.cardPhotos(ctx, s.q, withPhoto)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.recordPhotos(ctx, me.ID, withPhoto, photos); err != nil {
 		return nil, err
 	}
 	byPlayer := map[uuid.UUID][]Video{}
@@ -158,7 +172,7 @@ func (s *Server) listCandidates(ctx context.Context, me db.User, in *ByID) (*Out
 	return out(each(rows, func(r db.PlayersForNeedRow) Candidate {
 		c := Candidate{
 			ID: r.Player.ID, Age: ageToday(r.Player.BirthDate), PlayerCard: showCard(r.Player),
-			MayAskPreviousClub: r.MayAskPreviousClub, Synthetic: r.Player.Synthetic, Adult: isAdult(r.Player), Videos: byPlayer[r.Player.ID],
+			MayAskPreviousClub: r.MayAskPreviousClub, Synthetic: r.Player.Synthetic, Adult: isAdult(r.Player), Photo: photos[r.Player.ID], Videos: byPlayer[r.Player.ID],
 		}
 		if c.Videos == nil {
 			c.Videos = []Video{}

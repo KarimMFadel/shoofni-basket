@@ -14,13 +14,14 @@ UPDATE needs SET closed_at = now() WHERE id = $1 AND coach_id = $2 AND closed_at
 -- name: PlayersForNeed :many
 SELECT sqlc.embed(p), r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
-            AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club
+            AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club,
+    viewer_sees_player(n.coach_id, p.id, @adults_need_check)::bool AS shows_photo -- an older yes doesn't cover it
 FROM needs n
 -- The plain conditions are in need_shows_player too. Here they spare it most players.
 JOIN players p ON p.category = n.category AND n.position IN (p.position, p.second_position) AND p.status = 'published'
     AND need_shows_player(n.id, p.id)
 LEFT JOIN responses r ON r.need_id = n.id AND r.player_id = p.id
-WHERE n.id = $1 ORDER BY p.id LIMIT 200;
+WHERE n.id = @need_id ORDER BY p.id LIMIT 200;
 
 -- name: NeedShowsPlayer :one
 SELECT need_shows_player(@need_id, @player_id)::bool;

@@ -821,13 +821,19 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 const playersForNeed = `-- name: PlayersForNeed :many
 SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
-            AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club
+            AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club,
+    viewer_sees_player(n.coach_id, p.id, $1)::bool AS shows_photo -- an older yes doesn't cover it
 FROM needs n
 JOIN players p ON p.category = n.category AND n.position IN (p.position, p.second_position) AND p.status = 'published'
     AND need_shows_player(n.id, p.id)
 LEFT JOIN responses r ON r.need_id = n.id AND r.player_id = p.id
-WHERE n.id = $1 ORDER BY p.id LIMIT 200
+WHERE n.id = $2 ORDER BY p.id LIMIT 200
 `
+
+type PlayersForNeedParams struct {
+	AdultsNeedCheck bool
+	NeedID          uuid.UUID
+}
 
 type PlayersForNeedRow struct {
 	Player             Player
@@ -835,11 +841,12 @@ type PlayersForNeedRow struct {
 	ResponseNote       *string
 	RespondedAt        *time.Time
 	MayAskPreviousClub bool
+	ShowsPhoto         bool
 }
 
 // The plain conditions are in need_shows_player too. Here they spare it most players.
-func (q *Queries) PlayersForNeed(ctx context.Context, id uuid.UUID) ([]PlayersForNeedRow, error) {
-	rows, err := q.db.Query(ctx, playersForNeed, id)
+func (q *Queries) PlayersForNeed(ctx context.Context, arg PlayersForNeedParams) ([]PlayersForNeedRow, error) {
+	rows, err := q.db.Query(ctx, playersForNeed, arg.AdultsNeedCheck, arg.NeedID)
 	if err != nil {
 		return nil, err
 	}
@@ -882,6 +889,7 @@ func (q *Queries) PlayersForNeed(ctx context.Context, id uuid.UUID) ([]PlayersFo
 			&i.ResponseNote,
 			&i.RespondedAt,
 			&i.MayAskPreviousClub,
+			&i.ShowsPhoto,
 		); err != nil {
 			return nil, err
 		}

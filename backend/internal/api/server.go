@@ -54,7 +54,9 @@ type Server struct {
 	codes  map[string]*addressLimit // by operation
 	mux    http.Handler
 
-	searches addressLimit // by account
+	searches  addressLimit // by account
+	photos    addressLimit // by account
+	preparing chan struct{}
 }
 
 func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, sender jobs.Sender, log *slog.Logger) (*Server, error) {
@@ -68,8 +70,8 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 		hc.DocsPath = ""
 	}
 	s := &Server{
-		searches: addressLimit{most: searchesAtOnce},
-		cfg:      cfg, pool: pool, q: db.New(pool), store: store, jobs: jobs, sender: sender, log: log,
+		searches: addressLimit{most: searchesAtOnce}, photos: addressLimit{most: photosAtOnce}, preparing: make(chan struct{}, 1),
+		cfg: cfg, pool: pool, q: db.New(pool), store: store, jobs: jobs, sender: sender, log: log,
 		api: humago.New(mux, hc), codes: map[string]*addressLimit{
 			"request-code": {most: cfg.CodesPerAddress}, "signup-code": {most: cfg.SignUpsPerAddress}, "guardian-code": {most: cfg.SignUpsPerAddress},
 		},
@@ -92,6 +94,7 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 	s.videoRoutes()
 	s.coachRoutes()
 	s.cardRoutes()
+	s.photoRoutes()
 	s.invitationRoutes()
 	s.reviewRoutes()
 	s.passkeyRoutes()
@@ -163,13 +166,16 @@ type ByID struct {
 // handle adds one operation. An operation that isn't added through it has no
 // access level, and authorize refuses it.
 func handle[I, O any](s *Server, who access, tag, id, method, path, summary string,
-	fn func(ctx context.Context, me db.User, in *I) (*O, error)) {
+	fn func(ctx context.Context, me db.User, in *I) (*O, error), more ...func(*huma.Operation)) {
 	op := huma.Operation{
 		OperationID: id, Method: method, Path: "/v1" + path, Summary: summary, Tags: []string{tag},
 		Metadata: map[string]any{"access": who},
 	}
 	if who != public {
 		op.Security = []map[string][]string{{"bearer": {}}, {"cookie": {}}}
+	}
+	for _, change := range more {
+		change(&op)
 	}
 	huma.Register(s.api, op, func(ctx context.Context, in *I) (*O, error) {
 		me, _ := ctx.Value(userKey{}).(db.User)

@@ -110,6 +110,16 @@ func PlayableKey(player, video uuid.UUID, height string) string {
 	return VideoPrefix(player, video) + height + ".mp4"
 }
 
+// PhotoPrefix holds both copies of one photo.
+func PhotoPrefix(player, photo uuid.UUID) string {
+	return PlayerPrefix(player) + "photo-" + photo.String() + "/"
+}
+
+// PhotoKey is a prepared copy; size is small or large.
+func PhotoKey(player, photo uuid.UUID, size string) string {
+	return PhotoPrefix(player, photo) + size + ".jpg"
+}
+
 // EraseFiles removes everything stored under a prefix.
 type EraseFiles struct {
 	Prefix string `json:"prefix"`
@@ -173,6 +183,15 @@ func (w *cleanUp) rest(ctx context.Context) error {
 				return err
 			}
 			if _, err := client.InsertTx(ctx, tx, EraseFiles{Prefix: VideoPrefix(v.PlayerID, v.ID)}, nil); err != nil {
+				return err
+			}
+		}
+		photos, err := q.AbandonedPhotos(ctx)
+		if err != nil {
+			return err
+		}
+		for _, p := range photos {
+			if _, err := client.InsertTx(ctx, tx, EraseFiles{Prefix: PhotoPrefix(p.PlayerID, p.ID)}, nil); err != nil {
 				return err
 			}
 		}

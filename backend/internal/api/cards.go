@@ -33,6 +33,7 @@ type Card struct {
 	Strengths        []string  `json:"strengths"`
 	Clips            int32     `json:"clips" doc:"How many approved clips there are"`
 	ClipsMs          int32     `json:"clips_ms" doc:"Their length together"`
+	Photo            *Photo    `json:"photo,omitempty" doc:"Left out when there is no approved one"`
 	Synthetic        bool      `json:"synthetic" doc:"Made-up player. Always true for now"`
 }
 
@@ -128,7 +129,24 @@ func (s *Server) searchCards(ctx context.Context, me db.User, in *SearchRequest)
 		rows = rows[:cardsOnPage]
 		page.Next = &rows[cardsOnPage-1].Player.ID
 	}
-	page.Cards = each(rows, func(r db.SearchCardsRow) Card { return cardOf(r.Player, r.Clips, r.ClipsMs) })
+	photos, err := s.cardPhotos(ctx, s.q, each(rows, func(r db.SearchCardsRow) uuid.UUID { return r.Player.ID }))
+	if err != nil {
+		return nil, err
+	}
+	var others []uuid.UUID
+	for _, r := range rows {
+		if !r.Mine {
+			others = append(others, r.Player.ID)
+		}
+	}
+	if err := s.recordPhotos(ctx, me.ID, others, photos); err != nil {
+		return nil, err
+	}
+	page.Cards = each(rows, func(r db.SearchCardsRow) Card {
+		c := cardOf(r.Player, r.Clips, r.ClipsMs)
+		c.Photo = photos[c.ID]
+		return c
+	})
 	return out(page), nil
 }
 
@@ -182,6 +200,13 @@ func (s *Server) openCard(ctx context.Context, me db.User, in *ByID) (*Out[Whole
 			card.Videos = append(card.Videos, CardClip{v.ID, v.DurationMs, v.Setting, v.Jersey, v.Moments})
 		}
 		card.Card = cardOf(p, int32(len(videos)), ms)
+		if how.AsViewer { // an older yes doesn't cover the photo
+			photos, err := s.cardPhotos(ctx, q, []uuid.UUID{p.ID})
+			if err != nil {
+				return err
+			}
+			card.Photo = photos[p.ID]
+		}
 		if how.AsCoach {
 			card.Travel, card.TrainingDays = p.Travel, p.TrainingDays
 		}

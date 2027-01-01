@@ -3,6 +3,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -162,6 +163,14 @@ func (s *S3) Upload(ctx context.Context, key, path, contentType string) error {
 	}
 	defer f.Close()
 	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: &key, Body: f, ContentType: &contentType})
+	return err
+}
+
+// Put stores a small file while somebody waits.
+func (s *S3) Put(ctx context.Context, key string, body []byte, contentType string) error {
+	ctx, cancel := context.WithTimeout(ctx, quickCall)
+	defer cancel()
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: &key, Body: bytes.NewReader(body), ContentType: &contentType})
 	return err
 }
 

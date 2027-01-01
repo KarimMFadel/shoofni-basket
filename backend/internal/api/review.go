@@ -19,6 +19,7 @@ type ReviewQueue struct {
 	Players       []PlayerToReview `json:"players"`
 	HeldApprovals int32            `json:"held_approvals" doc:"Waiting in /review/approvals, without those of my own family"`
 	Videos        []VideoToReview  `json:"videos"`
+	Photos        []PhotoToReview  `json:"photos"`
 	OpenReports   int32            `json:"open_reports"`
 	AdultsToCheck []Person         `json:"adults_to_check" doc:"Adults who can't see other families' cards before your yes, the longest waiting first. Answer with allow-cards"`
 }
@@ -175,7 +176,7 @@ type AuditEntry struct {
 	ActorID  *uuid.UUID `json:"actor_id"`
 	Entity   string     `json:"entity"`
 	EntityID uuid.UUID  `json:"entity_id"`
-	Action   string     `json:"action" enum:"insert,update,delete,watch,open" doc:"watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day"`
+	Action   string     `json:"action" enum:"insert,update,delete,watch,open,photo" doc:"watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day. photo: the card's photo was shown to them in a list, and no more"`
 	Changed  []string   `json:"changed"`
 	State    string     `json:"state"`
 }
@@ -228,6 +229,9 @@ func (s *Server) reviewQueue(ctx context.Context, me db.User, _ *Empty) (*Out[Re
 		return nil, err
 	}
 	if queue.HeldApprovals, err = s.q.CountHeldFor(ctx, me.ID); err != nil {
+		return nil, err
+	}
+	if queue.Photos, err = s.photosToReview(ctx); err != nil {
 		return nil, err
 	}
 	adults, err := s.q.AdultsToCheck(ctx, s.cfg.AdultsNeedCheck)
@@ -653,7 +657,11 @@ func (s *Server) history(ctx context.Context, _ db.User, in *ByID) (*Out[[]Audit
 		return nil, err
 	}
 	list = append(list, each(views, func(v db.CardView) AuditEntry {
-		return AuditEntry{v.At, &v.ViewerID, "players", v.PlayerID, "open", []string{}, ""}
+		action := "open"
+		if !v.Opened {
+			action = "photo"
+		}
+		return AuditEntry{v.At, &v.ViewerID, "players", v.PlayerID, action, []string{}, ""}
 	})...)
 	slices.SortStableFunc(list, func(a, b AuditEntry) int { return b.At.Compare(a.At) })
 	return out(list), nil

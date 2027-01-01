@@ -78,7 +78,7 @@ func (q *Queries) CardShownTo(ctx context.Context, player uuid.UUID) (string, er
 }
 
 const cardViewsFor = `-- name: CardViewsFor :many
-SELECT viewer_id, player_id, day, at FROM card_views WHERE $1::uuid IN (viewer_id, player_id) ORDER BY at DESC LIMIT 200
+SELECT viewer_id, player_id, day, at, opened FROM card_views WHERE $1::uuid IN (viewer_id, player_id) ORDER BY at DESC LIMIT 200
 `
 
 func (q *Queries) CardViewsFor(ctx context.Context, id uuid.UUID) ([]CardView, error) {
@@ -95,6 +95,7 @@ func (q *Queries) CardViewsFor(ctx context.Context, id uuid.UUID) ([]CardView, e
 			&i.PlayerID,
 			&i.Day,
 			&i.At,
+			&i.Opened,
 		); err != nil {
 			return nil, err
 		}
@@ -204,7 +205,7 @@ func (q *Queries) HowSeen(ctx context.Context, arg HowSeenParams) (HowSeenRow, e
 
 const otherCardsToday = `-- name: OtherCardsToday :one
 SELECT count(*)::int FROM card_views
-WHERE viewer_id = $1 AND day = (now() AT TIME ZONE 'Africa/Cairo')::date AND player_id <> $2
+WHERE viewer_id = $1 AND day = (now() AT TIME ZONE 'Africa/Cairo')::date AND player_id <> $2 AND opened
 `
 
 type OtherCardsTodayParams struct {
@@ -222,7 +223,7 @@ func (q *Queries) OtherCardsToday(ctx context.Context, arg OtherCardsTodayParams
 
 const saveCardView = `-- name: SaveCardView :exec
 INSERT INTO card_views (viewer_id, player_id, day) VALUES ($1, $2, (now() AT TIME ZONE 'Africa/Cairo')::date)
-ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = now()
+ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = now(), opened = true
 `
 
 type SaveCardViewParams struct {
@@ -235,24 +236,42 @@ func (q *Queries) SaveCardView(ctx context.Context, arg SaveCardViewParams) erro
 	return err
 }
 
+const savePhotoViews = `-- name: SavePhotoViews :exec
+INSERT INTO card_views (viewer_id, player_id, day, opened)
+SELECT $1, unnest($2::uuid[]), (now() AT TIME ZONE 'Africa/Cairo')::date, false
+ON CONFLICT (viewer_id, day, player_id) DO UPDATE SET at = now()
+`
+
+type SavePhotoViewsParams struct {
+	ViewerID  uuid.UUID
+	PlayerIds []uuid.UUID
+}
+
+func (q *Queries) SavePhotoViews(ctx context.Context, arg SavePhotoViewsParams) error {
+	_, err := q.db.Exec(ctx, savePhotoViews, arg.ViewerID, arg.PlayerIds)
+	return err
+}
+
 const searchCards = `-- name: SearchCards :many
 SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
-    (SELECT coalesce(sum(v.duration_ms), 0) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips_ms
+    (SELECT coalesce(sum(v.duration_ms), 0) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips_ms,
+    is_family($1, p.guardian_id, p.player_user_id)::bool AS mine
 FROM players p
 WHERE p.status = 'published'
-  AND ($1::uuid IS NULL OR p.id < $1)
-  AND ($2::text = '' OR p.category = $2)
-  AND ($3::text = '' OR $3 IN (p.position, p.second_position))
-  AND age_today(p.birth_date) BETWEEN $4::int AND $5::int
-  AND ($6::int = 0 OR p.height_cm >= $6)
-  AND ($7::text = '' OR p.governorate = $7)
-  AND ($8::text = '' OR p.dominant_hand = $8)
-  AND ($9::text = '' OR strpos(plain_name(p.first_name), plain_name($9)) > 0)
-  AND viewer_sees_player($10, p.id, $11)
+  AND ($2::uuid IS NULL OR p.id < $2)
+  AND ($3::text = '' OR p.category = $3)
+  AND ($4::text = '' OR $4 IN (p.position, p.second_position))
+  AND age_today(p.birth_date) BETWEEN $5::int AND $6::int
+  AND ($7::int = 0 OR p.height_cm >= $7)
+  AND ($8::text = '' OR p.governorate = $8)
+  AND ($9::text = '' OR p.dominant_hand = $9)
+  AND ($10::text = '' OR strpos(plain_name(p.first_name), plain_name($10)) > 0)
+  AND viewer_sees_player($1, p.id, $11)
 ORDER BY p.id DESC LIMIT $12
 `
 
 type SearchCardsParams struct {
+	Viewer          uuid.UUID
 	Before          *uuid.UUID
 	Category        string
 	Position        string
@@ -262,7 +281,6 @@ type SearchCardsParams struct {
 	Governorate     string
 	Hand            string
 	Name            string
-	Viewer          uuid.UUID
 	AdultsNeedCheck bool
 	Most            int32
 }
@@ -271,11 +289,13 @@ type SearchCardsRow struct {
 	Player  Player
 	Clips   int32
 	ClipsMs int32
+	Mine    bool
 }
 
 // The plain conditions spare the rule most players. A height that isn't known is no answer to a lowest height.
 func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]SearchCardsRow, error) {
 	rows, err := q.db.Query(ctx, searchCards,
+		arg.Viewer,
 		arg.Before,
 		arg.Category,
 		arg.Position,
@@ -285,7 +305,6 @@ func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]Sea
 		arg.Governorate,
 		arg.Hand,
 		arg.Name,
-		arg.Viewer,
 		arg.AdultsNeedCheck,
 		arg.Most,
 	)
@@ -329,6 +348,7 @@ func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]Sea
 			&i.Player.WeightKg,
 			&i.Clips,
 			&i.ClipsMs,
+			&i.Mine,
 		); err != nil {
 			return nil, err
 		}

@@ -147,13 +147,14 @@ components:
       additionalProperties: false
       properties:
         action:
-          description: "watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day"
+          description: "watch: the actor was given a link to the clip. open: the actor opened the card, with the last time of each day. photo: the card's photo was shown to them in a list, and no more"
           enum:
             - insert
             - update
             - delete
             - watch
             - open
+            - photo
           type: string
         actor_id:
           format: uuid
@@ -342,6 +343,9 @@ components:
         may_ask_previous_club:
           description: The guardian agreed that the coach asks about the player at their previous club
           type: boolean
+        photo:
+          $ref: "#/components/schemas/Photo"
+          description: Left out when there is none to show
         position:
           enum:
             - point_guard
@@ -473,6 +477,9 @@ components:
         id:
           format: uuid
           type: string
+        photo:
+          $ref: "#/components/schemas/Photo"
+          description: Left out when there is no approved one
         position:
           enum:
             - point_guard
@@ -2058,6 +2065,36 @@ components:
         - name
         - title
       type: object
+    OwnPhoto:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/OwnPhoto.json
+          format: uri
+          readOnly: true
+          type: string
+        id:
+          format: uuid
+          type: string
+        photo:
+          $ref: "#/components/schemas/Photo"
+          description: Left out for a refused one, which is erased
+        reason:
+          description: Why the reviewer refused it
+          type: string
+        status:
+          description: An approved one stays on the card while a newer one is in_review
+          enum:
+            - in_review
+            - approved
+            - rejected
+          type: string
+      required:
+        - id
+        - status
+      type: object
     Passkey:
       additionalProperties: false
       properties:
@@ -2279,6 +2316,57 @@ components:
         - relation
         - same_device
       type: object
+    Photo:
+      additionalProperties: false
+      properties:
+        large:
+          description: At most 1080 pixels on the long side. The link stops working after 5 minutes
+          type: string
+        small:
+          description: At most 320 pixels on the long side. The link stops working after 5 minutes
+          type: string
+      required:
+        - small
+        - large
+      type: object
+    PhotoToReview:
+      additionalProperties: false
+      properties:
+        adult:
+          description: Signed up as 18 or older. If the photo says otherwise, use needs-guardian
+          type: boolean
+        age:
+          format: int64
+          type: integer
+        first_name:
+          type: string
+        id:
+          format: uuid
+          type: string
+        photo:
+          $ref: "#/components/schemas/Photo"
+          description: Left out for a refused one, which is erased
+        player_id:
+          format: uuid
+          type: string
+        reason:
+          description: Why the reviewer refused it
+          type: string
+        status:
+          description: An approved one stays on the card while a newer one is in_review
+          enum:
+            - in_review
+            - approved
+            - rejected
+          type: string
+      required:
+        - player_id
+        - first_name
+        - age
+        - adult
+        - id
+        - status
+      type: object
     Player:
       additionalProperties: false
       properties:
@@ -2351,6 +2439,13 @@ components:
         own_account:
           description: The player signed up themselves, so deleting the card erases that account too
           type: boolean
+        photos:
+          description: At most one in each state
+          items:
+            $ref: "#/components/schemas/OwnPhoto"
+          type:
+            - array
+            - "null"
         position:
           enum:
             - point_guard
@@ -2450,6 +2545,7 @@ components:
         - synthetic
         - consents
         - videos
+        - photos
         - own_account
         - adult
         - birth_date
@@ -2714,6 +2810,13 @@ components:
         own_account:
           description: The player signed up themselves, so deleting the card erases that account too
           type: boolean
+        photos:
+          description: At most one in each state
+          items:
+            $ref: "#/components/schemas/OwnPhoto"
+          type:
+            - array
+            - "null"
         position:
           enum:
             - point_guard
@@ -2814,6 +2917,7 @@ components:
         - synthetic
         - consents
         - videos
+        - photos
         - own_account
         - adult
         - birth_date
@@ -3166,6 +3270,12 @@ components:
         open_reports:
           format: int32
           type: integer
+        photos:
+          items:
+            $ref: "#/components/schemas/PhotoToReview"
+          type:
+            - array
+            - "null"
         players:
           items:
             $ref: "#/components/schemas/PlayerToReview"
@@ -3182,6 +3292,7 @@ components:
         - players
         - held_approvals
         - videos
+        - photos
         - open_reports
         - adults_to_check
       type: object
@@ -3584,6 +3695,9 @@ components:
         mine:
           description: My own card or that of a player I answer for, as others see it
           type: boolean
+        photo:
+          $ref: "#/components/schemas/Photo"
+          description: Left out when there is no approved one
         position:
           enum:
             - point_guard
@@ -5076,7 +5190,68 @@ paths:
       security:
         - bearer: []
         - cookie: []
-      summary: Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos
+      summary: Withdraw a consent. Withdrawing show_profile or show_own_profile hides the card at once, cancels invitations and erases the videos and the photo
+      tags:
+        - guardian
+  /v1/players/{id}/photo:
+    delete:
+      operationId: delete-photo
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Erase the card's photo, and one that waits for the reviewer
+      tags:
+        - guardian
+    put:
+      operationId: put-photo
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnPhoto"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: "Send the card's photo: the bytes of a JPEG, PNG or WebP of at most 5 MB and 25 megapixels. It waits for the reviewer, and the one before it stays until then"
       tags:
         - guardian
   /v1/players/{id}/submit:
@@ -5706,6 +5881,37 @@ paths:
         - bearer: []
         - cookie: []
       summary: Record that the person's identity was checked
+      tags:
+        - review
+  /v1/review/photos/{id}:
+    post:
+      operationId: review-photo
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Approve a photo or refuse it. Refuse one with another person, a school's name, an address, a phone or unsuitable clothing. An approved one can still be refused, which erases it
       tags:
         - review
   /v1/review/players/{id}:
