@@ -37,6 +37,8 @@ interface Hooks {
   changed(): void;
   /** The player wants to send the link to their guardian. */
   share(): void;
+  /** The browser's back button reached a page of an earlier start, maybe of somebody else. */
+  back(who: string, path: string): void;
 }
 
 declare global {
@@ -66,16 +68,41 @@ let running: { end(): void; router?: Router } | undefined;
 
 export const revalidate = () => void running?.router?.revalidate();
 
-/** How far the browser's own back button can go inside the site. */
-let depth = 0;
+/**
+ * What the browser's own history holds for each page. Inside one run of the site the back button
+ * moves the site's router. An entry from before a reload, or from somebody else's phone, starts that again.
+ */
+interface Entry {
+  run: string;
+  depth: number;
+  who: string;
+  path: string;
+}
+let at: Entry = { run: '', depth: 0, who: '', path: '/' };
+function remember(how: 'pushState' | 'replaceState', entry: Entry) {
+  try {
+    history[how](entry, '');
+    at = entry;
+  } catch {
+    // The back button then leaves the page, and the site's own buttons still work.
+  }
+}
+let goBack: (who: string, path: string) => void = () => {};
 addEventListener('popstate', (e) => {
-  const to = (e.state as { depth?: number } | null)?.depth ?? 0;
-  void running?.router?.navigate(to - depth);
-  depth = to;
+  const to = e.state as Entry | null;
+  if (!to?.run) return;
+  const steps = to.depth - at.depth,
+    same = to.run === at.run;
+  at = to;
+  if (same) void running?.router?.navigate(steps);
+  else goBack(to.who, to.path);
 });
 
-export function run(phone: Phone, hooks: Hooks) {
+/** `turned`: another phone, which the back button can leave again. */
+export function run(phone: Phone, hooks: Hooks, turned = false) {
   running?.end();
+  goBack = hooks.back;
+  remember(turned ? 'pushState' : 'replaceState', { run: crypto.randomUUID(), depth: 0, who: phone.key, path: phone.path });
   let alive = true,
     router: Router | undefined,
     /** An address set by hand, until the next page. */
@@ -105,12 +132,8 @@ export function run(phone: Phone, hooks: Hooks) {
         last = l.key;
         typed = undefined;
         phone.path = pathOf(l);
-        if (historyAction === 'PUSH')
-          try {
-            history.pushState({ depth: ++depth }, '');
-          } catch {
-            depth--; // The back button then leaves the page, and the site's own buttons still work.
-          }
+        if (historyAction === 'PUSH') remember('pushState', { ...at, depth: at.depth + 1, path: phone.path });
+        if (historyAction === 'REPLACE') remember('replaceState', { ...at, path: phone.path });
         hooks.changed();
       });
     },
@@ -144,7 +167,7 @@ export function run(phone: Phone, hooks: Hooks) {
     },
     history: {
       get state() {
-        return { idx: depth };
+        return { idx: at.depth };
       },
       replaceState(_: unknown, __: string, to?: string | URL) {
         if (!to || !alive) return;

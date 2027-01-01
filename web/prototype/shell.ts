@@ -7,11 +7,12 @@ import seif from '../src/art/example-2.webp';
 import habiba from '../src/art/example-3.webp';
 import clip from './clip.mp4';
 import { Backend, seeded, type Message } from './backend';
+import { inEnglish } from './people';
 import { revalidate, run, type Phone } from './run';
 import './shell.css';
 
 /** Changes when what is kept changes its shape, so an old visit starts again. */
-const version = '2';
+const version = '3';
 
 interface Kept {
   version: string;
@@ -20,6 +21,7 @@ interface Kept {
   now: string;
   common: Record<string, string>;
   step?: number;
+  message?: Message;
 }
 function read(): Kept | undefined {
   try {
@@ -37,14 +39,14 @@ let now = before?.now ?? 'visitor';
 /** Youssef's design is the dark one, so that is what shows first. */
 const common = before?.common ?? { mode: 'dark' };
 let step = before?.step;
-let message: Message | undefined;
+let message = before?.message;
 
 const t = (ar: string, en: string) => (common.lang === 'en' ? en : ar);
 const digits = (n: number) => t(String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]!), String(n));
 
 function save() {
   try {
-    const kept: Kept = { version, data: JSON.stringify(backend.data), phones, now, common, step };
+    const kept: Kept = { version, data: JSON.stringify(backend.data), phones, now, common, step, message };
     sessionStorage.setItem('prototype', JSON.stringify(kept));
   } catch {
     // Without it, loading the page again starts from the beginning.
@@ -60,26 +62,26 @@ const people: Record<string, { user?: string; name: () => string; text: () => st
   coach: { user: seeded.coach, name: () => t('مدرب', 'Coach'), text: () => t('بيدوّر على لاعيبة وبيدعيهم لتمرينة', 'Looks for players and invites them to a tryout'), home: () => '/cards' },
 };
 
+const named = (name: string) => (common.lang === 'en' ? inEnglish(name) : name);
 /** What a person is called who came after the start. */
 function nameOf(key: string) {
   const known = people[key];
   if (known) return known.name();
-  const name = (user: string) => (common.lang === 'en' ? user.replace('ياسين', 'Yassin').replace('زياد', 'Ziad').replace('عمر', 'Omar').replace('حبيبة', 'Habiba').replace('نور', 'Nour').replace('آدم', 'Adam').replace('فارس', 'Fares').replace('ليلى', 'Laila') : user);
   if (key === 'parent') return t('ولي أمر اللاعب الجديد', "The new player's guardian");
   const u = backend.user(key.slice(2));
   if (!u) return t('زائر', 'Visitor');
-  if (u.player || u.adult) return t(`${u.name}، حساب لاعب جديد`, `${name(u.name)}, a new player account`);
+  if (u.player || u.adult) return t(`${u.name}، حساب لاعب جديد`, `${named(u.name)}, a new player account`);
   const child = backend.data.players.find((p) => p.owner === u.id)?.first_name ?? backend.data.users.find((x) => x.player?.guardian === u.id)?.name;
-  return child ? t(`ولي أمر ${child}`, `${name(child)}'s guardian`) : t('ولي أمر', 'Guardian');
+  return child ? t(`ولي أمر ${child}`, `${named(child)}'s guardian`) : t('ولي أمر', 'Guardian');
 }
 
 const phone = (key: string) => (phones[key] ??= { key, path: '/', local: {}, session: {} });
 const keyOf = (user: string) => Object.keys(people).find((k) => people[k]!.user === user) ?? `u:${user}`;
 
-/** Whoever signs in on a new phone owns it from then on, and the next newcomer gets another. */
+/** Whoever signs in on a phone owns it from then on, and the next newcomer gets another. */
 function changed() {
   const here = phones[now];
-  if (here && (now === 'visitor' || now === 'parent') && here.user) {
+  if (here?.user && backend.user(here.user) && keyOf(here.user) !== now) {
     delete phones[now];
     now = here.key = keyOf(here.user);
     phones[now] = here;
@@ -93,20 +95,24 @@ const hooks = {
   clips,
   common,
   changed,
+  back(who: string, path: string) {
+    be(who, path, false);
+  },
   share() {
     const u = backend.user(phones[now]?.user);
     if (u?.player) arrived({ to: { token: u.player.token }, kind: 'guardian_asked', name: u.name, path: `/approve#${u.player.token}` });
   },
 };
-function start() {
+function start(turned = false) {
   save();
-  run(phone(now), hooks);
+  run(phone(now), hooks, turned);
   draw();
 }
 
 /** Puts somebody else's phone in the visitor's hand. */
-function be(key: string, path?: string) {
+function be(key: string, path?: string, turned = true) {
   const known = people[key];
+  if (known?.user) backend.restore(known.user);
   if (key === 'visitor' || (key === 'parent' && path)) delete phones[key];
   const p = phone(key);
   // Their phone may have been signed out, or the account erased.
@@ -114,7 +120,7 @@ function be(key: string, path?: string) {
   p.path = path ?? known?.home() ?? p.path;
   now = key;
   message = undefined;
-  start();
+  start(turned);
 }
 
 // --- The tour
@@ -130,7 +136,7 @@ const tour: { who: string; path: () => string; title: () => string; text: () => 
     who: 'visitor',
     path: () => '/signup',
     title: () => t('لاعب بيفتح حساب', 'A player opens an account'),
-    text: () => t('اكتب أي اسم وتاريخ ميلاد وأي رقم، زي ٠١٠١٢٣٤٥٦٧٨. الكود هيظهر لك في الصفحة.', 'Write any name, date of birth and number, such as 01012345678. The code shows on the page.'),
+    text: () => t('اكتب اسم ورقم من خيالك، زي ٠١٠١٢٣٤٥٦٧٨. الكود هيظهر لك في الصفحة.', 'Make up a name and a number, such as 01012345678. The code shows on the page.'),
   },
   {
     who: 'parent',
@@ -166,31 +172,35 @@ const tour: { who: string; path: () => string; title: () => string; text: () => 
 function go(n: number) {
   step = n;
   const { who, path } = tour[n]!;
+  backend.restore(seeded.adult);
+  backend.restore(seeded.guardian, who === 'guardian');
   be(who, path());
 }
 
 // --- Messages
 
-const inWords: Record<Message['kind'], (name: string) => [title: string, text: string, press?: string]> = {
-  guardian_asked: (n) => [t('رسالة واتساب لولي الأمر', 'A WhatsApp message to the guardian'), t(`مطلوب موافقتك على حساب ${n}.`, `${n} needs your approval for an account.`), t('افتحها كولي الأمر', 'Open it as the guardian')],
+const inWords: Record<Message['kind'], (name: string, adult?: boolean) => [title: string, text: string, press?: string]> = {
+  guardian_asked: (n) => [t('رسالة واتساب لولي الأمر (تمثيل)', 'A WhatsApp message to the guardian (pretend)'), t(`مطلوب موافقتك على حساب ${n}. هنا مفيش رسالة اتبعتت لحد.`, `${n} needs your approval for an account. Nothing was sent to anybody.`), t('افتحها كولي الأمر', 'Open it as the guardian')],
   account_opened: (n) => [t('حساب اللاعب اتفتح', "The player's account is open"), t(`دلوقتي دور كارت ${n}.`, `${n} can make a card now.`), t('كمّل كلاعب', 'Go on as the player')],
   card_to_decide: (n) => [t('إشعار لولي الأمر', 'The guardian is notified'), t(`كارت ${n} جاهز، ومحتاج موافقتك قبل ما يظهر.`, `${n} made a card. It needs your yes before it shows.`), t('شوفه كولي الأمر', 'See it as the guardian')],
   published: (n) => [t('المراجع وافق على الكارت', 'The reviewer approved the card'), t(`كارت ${n} بقى ظاهر للمدربين. هنا ده بيحصل لوحده، وفي الموقع حد بيراجعه.`, `Coaches can see ${n}'s card now. Here this happens by itself. On the site a person checks it.`), t('شوفه كمدرب', 'See it as the coach')],
   photo: () => [t('المراجع وافق على الصورة', 'The reviewer approved the photo'), t('هنا ده بيحصل لوحده، وفي الموقع حد بيراجعها.', 'Here this happens by itself. On the site a person checks it.')],
   video: () => [t('المراجع وافق على الفيديو', 'The reviewer approved the video'), t('هنا ده بيحصل لوحده، وفي الموقع حد بيراجعه.', 'Here this happens by itself. On the site a person checks it.')],
-  invited: (n) => [t('الدعوة وصلت', 'The invitation arrived'), t(`دعوة لتمرينة، عن ${n}.`, `An invitation to a tryout, for ${n}.`), t('شوفها من عند الأهل', 'See it as the family')],
-  changed: (n) => [t('تغيير الميعاد وصل للأهل', 'The family knows of the change'), t(`محتاجين موافقة جديدة عشان ${n}.`, `A new yes is needed for ${n}.`), t('شوفها من عند الأهل', 'See it as the family')],
-  accepted: (n) => [t('المدرب عرف إنكم موافقين', 'The coach knows you agreed'), t(`تمرينة ${n} اتأكدت.`, `${n}'s tryout is confirmed.`), t('شوفها كمدرب', 'See it as the coach')],
-  declined: (n) => [t('المدرب عرف إنكم اعتذرتوا', 'The coach knows you declined'), t(`دعوة ${n} اتقفلت.`, `${n}'s invitation is closed.`), t('شوفها كمدرب', 'See it as the coach')],
+  invited: (n, adult) => [t('الدعوة وصلت', 'The invitation arrived'), t(`دعوة لتمرينة، عن ${n}.`, `An invitation to a tryout, for ${n}.`), adult ? t('شوفها من عند اللاعب', 'See it as the player') : t('شوفها من عند الأهل', 'See it as the family')],
+  changed: (n, adult) => [t('تغيير الميعاد وصل', 'They know of the change'), t(`محتاجين موافقة جديدة عشان ${n}.`, `A new yes is needed for ${n}.`), adult ? t('شوفها من عند اللاعب', 'See it as the player') : t('شوفها من عند الأهل', 'See it as the family')],
+  accepted: (n) => [t('الموافقة وصلت للمدرب', 'The coach knows it is a yes'), t(`تمرينة ${n} اتأكدت.`, `${n}'s tryout is confirmed.`), t('شوفها كمدرب', 'See it as the coach')],
+  declined: (n) => [t('الاعتذار وصل للمدرب', 'The coach knows it is a no'), t(`دعوة ${n} اتقفلت.`, `${n}'s invitation is closed.`), t('شوفها كمدرب', 'See it as the coach')],
   cancelled: (n) => [t('الإلغاء وصل للطرف التاني', 'The other side knows it is cancelled'), t(`دعوة ${n} اتلغت.`, `${n}'s invitation is cancelled.`), t('شوفها من عنده', 'See it from their side')],
   refused: (n) => [t('ولي الأمر رفض', 'The guardian declined'), t(`حساب ${n} ما اتفتحش، والبيانات اتمسحت.`, `${n}'s account did not open, and the details are erased.`)],
 };
 function arrived(m: Message) {
   message = m;
+  save();
   draw();
 }
+const later = () => ((message = undefined), save(), draw());
 function openMessage(m: Message) {
-  if (m.to.token) return be('parent', m.path);
+  if (m.to.token) return backend.asks(m.to.token) ? be('parent', m.path) : later();
   if (m.kind === 'published') return be('coach', m.path.replace('/players/', '/cards/'));
   be(keyOf(m.to.user!), m.path);
 }
@@ -210,22 +220,32 @@ const panel = document.createElement('dialog');
 panel.className = 'who';
 panel.addEventListener('click', (e) => e.target === panel && panel.close());
 document.body.append(panel);
-new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
+panel.setAttribute('aria-labelledby', 'who-title');
+bar.setAttribute('role', 'region');
+/** What the site's own bar has to stay under. On a phone the tour scrolls away with the page. */
+const measure = () => document.documentElement.style.setProperty('--bar', getComputedStyle(bar).position === 'sticky' ? `${bar.offsetHeight}px` : '0px');
+new ResizeObserver(measure).observe(bar);
 
 let drawn = '';
 function draw() {
   const at = step === undefined ? undefined : tour[step]!;
-  const seen = JSON.stringify([now, nameOf(now), step, message, common.lang]);
+  const here = phone(now),
+    out = now !== 'visitor' && now !== 'parent' && !here.user,
+    hint = at || message ? '' : hintFor(here.path);
+  const seen = JSON.stringify([now, nameOf(now), step, message, common.lang, out, hint]);
   if (seen === drawn) return; // Keeps the keyboard where it is.
   drawn = seen;
+  const hadFocus = bar.contains(document.activeElement);
+  bar.classList.toggle('touring', !!at && !message);
+  bar.setAttribute('aria-label', t('النموذج', 'The prototype'));
   Object.assign(bar, { lang: t('ar-EG', 'en'), dir: t('rtl', 'ltr') });
-  const words = message && inWords[message.kind](common.lang === 'en' && message.name === 'مريم' ? 'Mariam' : common.lang === 'en' && message.name === 'سيف' ? 'Seif' : message.name);
+  const words = message && inWords[message.kind](named(message.name), message.adult);
   bar.replaceChildren(
     el(
       'div',
       { className: 'line' },
       el('b', {}, t('نموذج', 'Prototype')),
-      el('span', { className: 'me' }, t('إنت دلوقتي: ', 'You are: '), el('strong', {}, nameOf(now))),
+      el('span', { className: 'me' }, out ? t('خرجت من حساب: ', 'Signed out: ') : t('إنت دلوقتي: ', 'You are: '), el('strong', {}, nameOf(now))),
       button(t('غيّر', 'Change'), () => open(), 'change'),
     ),
     // One thing at a time: on a phone the bar must leave room for the site.
@@ -240,7 +260,7 @@ function draw() {
               { className: 'steps-do' },
               step! > 0 && button(t('السابق', 'Back'), () => go(step! - 1)),
               step! < tour.length - 1 && button(t('التالي', 'Next'), () => go(step! + 1), 'main'),
-              button(step! < tour.length - 1 ? t('اقفل', 'End') : t('خلصنا', 'Done'), () => ((step = undefined), save(), draw()), step! < tour.length - 1 ? '' : 'main'),
+              button(step! < tour.length - 1 ? t('اخرج من الجولة', 'Leave the tour') : t('خلصنا', 'Done'), () => ((step = undefined), save(), draw()), step! < tour.length - 1 ? '' : 'main'),
             ),
           ),
         ]
@@ -248,16 +268,27 @@ function draw() {
     el(
       'div',
       { role: 'status' },
+      !!hint && el('p', { className: 'hint' }, hint),
       message &&
         words &&
         el(
           'div',
           { className: 'message' },
           el('p', {}, el('strong', {}, words[0]), el('br'), words[1]),
-          el('div', { className: 'steps-do' }, !!words[2] && button(words[2], () => openMessage(message!), 'main'), button(t('بعدين', 'Later'), () => ((message = undefined), draw()))),
+          el('div', { className: 'steps-do' }, !!words[2] && button(words[2], () => openMessage(message!), 'main'), button(t('بعدين', 'Later'), later)),
         ),
     ),
   );
+  measure();
+  // The pressed button is gone, so the keyboard goes on from the one that took its place.
+  if (hadFocus) bar.querySelector<HTMLElement>('button.main, button.change')?.focus({ preventScroll: true });
+}
+
+/** Where somebody could type a real person's details, or not know how to go on. */
+function hintFor(path: string) {
+  if (/^\/(signup|approve|players\/new)/.test(path)) return t('اكتب بيانات من خيالك، مش بيانات حد حقيقي.', "Make the details up. Don't write a real person's.");
+  if (path.startsWith('/login')) return t('عايز تشوف الموقع كمدرب أو لاعب أو ولي أمر؟ دوس «غيّر» فوق واختار.', 'To see the site as a coach, a player or a guardian, press "Change" above and choose.');
+  return '';
 }
 
 function open(first = false) {
@@ -267,13 +298,13 @@ function open(first = false) {
   const met = Object.values(phones).filter((p) => p.key.startsWith('u:') && backend.user(p.key.slice(2)));
   Object.assign(panel, { lang: t('ar-EG', 'en'), dir: t('rtl', 'ltr') });
   panel.replaceChildren(
-    el('h2', {}, first ? t('ده نموذج شغال للموقع', 'A working prototype of the site') : t('شوف الموقع من عين مين؟', 'Whose eyes do you want to see through?')),
+    el('h2', { id: 'who-title' }, first ? t('ده نموذج شغال للموقع', 'A working prototype of the site') : t('شوف الموقع من عين مين؟', 'Whose eyes do you want to see through?')),
     el(
       'p',
       {},
       t(
-        'دوس على أي حاجة وجرّبها. كل اللاعيبة والأندية هنا وهميين، واللي بتكتبه بيفضل في الصفحة دي بس، ومفيش رسايل حقيقية بتتبعت.',
-        'Press anything and try it. Every player and club here is made up, what you write stays on this page, and no real messages are sent.',
+        'دوس على أي حاجة وجرّبها. كل اللاعيبة والأندية هنا وهميين، واللي بتكتبه بيفضل في الصفحة دي بس، ومفيش رسايل حقيقية بتتبعت. اكتب أسماء وأرقام من خيالك.',
+        'Press anything and try it. Every player and club here is made up, what you write stays on this page, and no real messages are sent. Make up the names and numbers you write.',
       ),
     ),
     button(t(`ابدأ الجولة: ${digits(tour.length)} خطوات`, `Start the tour: ${tour.length} steps`), close(() => go(0)), 'main wide'),

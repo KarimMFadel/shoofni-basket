@@ -5,7 +5,7 @@
  * answer with the same schema.d.ts as the site, so a change there shows here.
  */
 import type { components } from '../src/schema';
-import { inEnglish, mariam, others, seif, type Input } from './people';
+import { inArabic, inEnglish, mariam, others, seif, type Input } from './people';
 import { termsVersion } from '../src/operator';
 import texts from 'virtual:consent-texts';
 
@@ -19,7 +19,8 @@ type Lang = 'ar' | 'en';
 const day = 86_400_000;
 /** How long the reviewer takes here. On the real site it is a person. */
 const review = 5_000;
-const officialPhone = '+20552000000';
+/** No network has 019, so nobody's phone rings. */
+const officialPhone = '+201900000001';
 const club = { id: 'club', name: 'نادي المثال', official_phone: officialPhone };
 const adultAge = 18;
 
@@ -89,6 +90,8 @@ export interface Message {
   kind: 'guardian_asked' | 'account_opened' | 'card_to_decide' | 'published' | 'photo' | 'video' | 'invited' | 'changed' | 'accepted' | 'declined' | 'cancelled' | 'refused';
   name: string;
   path: string;
+  /** The player answers for themselves. */
+  adult?: boolean;
 }
 
 class Refused extends Error {
@@ -235,7 +238,47 @@ export class Backend {
     } catch {
       this.data = start();
     }
+    // Loading the page again loses the chosen files, so what showed them goes too.
+    for (const p of this.data.players) {
+      p.photos = p.photos.filter((f) => f.photo?.small.startsWith('picture:'));
+      p.videos = p.videos.filter((v) => v.id.startsWith('p-'));
+    }
   }
+
+  /**
+   * Somebody from the start, with their card, as they were if they were erased or the yes was
+   * withdrawn. The list of people and the tour always need them. `ask`: and with an invitation to answer.
+   */
+  restore(user: string, ask = false) {
+    const d = this.data,
+      fresh = start();
+    if (user === seeded.player) user = seeded.guardian;
+    for (const u of fresh.users)
+      if ((u.id === user || (user === seeded.guardian && u.id === seeded.player)) && !this.user(u.id)) d.users.push(u);
+    for (const p of fresh.players.filter((p) => p.owner === user)) {
+      const old = d.players.find((x) => x.id === p.id);
+      if (old && (old.status === 'in_review' || this.visible(old))) continue;
+      if (old) this.erase(old);
+      d.players.push(p);
+      this.keepNews(fresh, p.id);
+    }
+    if (user === seeded.coach) for (const n of fresh.needs) if (!d.needs.some((x) => x.id === n.id)) d.needs.push(n);
+    if (!ask) return;
+    this.restore(seeded.coach);
+    d.blocks = d.blocks.filter((b) => b.by !== seeded.guardian);
+    if (d.invitations.some((i) => i.player === seeded.mariam && i.state === 'awaiting_guardian' && i.id === seeded.invitation)) return;
+    d.invitations = d.invitations.filter((i) => i.id !== seeded.invitation && !(i.player === seeded.mariam && this.live(i)));
+    this.keepNews(fresh, seeded.mariam);
+  }
+  /** The first invitation of this player, and the notices about it. */
+  private keepNews(fresh: Data, player: string) {
+    const of = (x: { invitation_id?: string | null }) => x.invitation_id !== seeded.invitation;
+    if (player !== seeded.mariam || this.data.invitations.some((i) => i.id === seeded.invitation)) return;
+    this.data.invitations.push(...fresh.invitations);
+    this.data.notices = [...fresh.notices, ...this.data.notices.filter(of)];
+  }
+  /** Whether the link of a guardian's message still asks something. */
+  asks = (token: string) => this.data.users.some((u) => u.player?.state === 'waiting' && u.player.token === token);
 
   reset() {
     this.data = start();
@@ -345,8 +388,8 @@ export class Backend {
     };
   }
 
-  /** The addresses lead nowhere: a made-up name on the real site could be somebody's. */
-  private social = (p: Kept) => (p.social ?? []).map((s) => ({ ...s, url: `https://example.com/${s.site}/${encodeURIComponent(s.handle)}` }));
+  /** The addresses lead nowhere, and don't hold what was typed: the name could be somebody's. */
+  private social = (p: Kept) => (p.social ?? []).map((s) => ({ ...s, url: `https://example.com/${s.site}` }));
   private plays = (p: Kept, position: string) => p.position === position || !!p.other_positions?.includes(position as Input['position']);
 
   private card(p: Kept): Schemas['Card'] {
@@ -403,7 +446,7 @@ export class Backend {
 
   private shown(i: Sent, viewer: string): Invitation {
     const p = this.player(i.player),
-      coach = this.user(i.coach)!,
+      coach = this.user(i.coach)?.name ?? 'كابتن طارق', // The invitation stays when the coach erases the account.
       as = i.coach === viewer ? 'coach' : p.owner === viewer ? 'guardian' : p.self === viewer ? 'player' : undefined;
     if (!as) throw notFound();
     const hidden = as === 'coach' && !this.seen(p, viewer);
@@ -413,7 +456,7 @@ export class Backend {
       as,
       adult: this.adult(p),
       club,
-      coach_name: coach.name,
+      coach_name: coach,
       confirmed_by: null,
       details: i.details,
       end_reason: i.end_reason,
@@ -449,7 +492,7 @@ export class Backend {
       state: a.state,
       birth_date: a.birth_date,
       can_correct: a.can_correct,
-      guardian_phone: a.guardian_phone,
+      guardian_phone: a.guardian_phone.slice(0, 3) + '*'.repeat(Math.max(0, a.guardian_phone.length - 6)) + a.guardian_phone.slice(-3),
       guardian_phone_needed: false,
       own_yes_needed: false,
       message_sent_at: a.asked,
@@ -483,7 +526,7 @@ export class Backend {
   async answer(ask: Ask, session: { user?: string }): Promise<{ status: number; body: unknown }> {
     this.tick();
     try {
-      const body = (await this.route(ask, session)) ?? null;
+      const body = (await this.route({ ...ask, body: ask.lang === 'en' ? inArabic(ask.body) : ask.body }, session)) ?? null;
       return { status: 200, body: ask.lang === 'en' ? inEnglish(body) : body };
     } catch (error) {
       if (error instanceof Refused) return { status: error.status, body: { code: error.code } };
@@ -529,16 +572,19 @@ export class Backend {
     if (is('POST', 'auth/login')) {
       const b = body as Schemas['LoginRequestBody'];
       this.check(b.code);
-      // Any number opens the door here. On the real site an account comes first.
-      let u = d.users.find((x) => x.phone === b.phone);
-      if (!u) d.users.push((u = { id: this.id('u'), name: 'ولي أمر', phone: b.phone }));
+      const u = d.users.find((x) => x.phone === b.phone);
+      if (!u) throw new Refused(401, 'wrong_code'); // As on the real site. The bar says how to be somebody else.
       session.user = u.id;
       return { me: this.me(u) } satisfies Schemas['LoginResultBody'];
     }
     if (is('POST', 'signup')) {
       const b = body as Schemas['SignUpRequestBody'];
       this.check(b.code);
-      if (d.users.some((x) => x.phone === b.phone)) throw new Refused(409, 'phone_taken');
+      // Somebody who walks the sign-up twice writes the same number twice, so here a new try replaces the last one.
+      const old = d.users.find((x) => x.phone === b.phone);
+      if (old && (!(old.player || old.adult) || old.id.startsWith('u-'))) throw new Refused(409, 'phone_taken');
+      if (b.guardian_phone === b.phone) throw new Refused(422, 'same_phone');
+      if (old) this.eraseUser(old);
       const u: User = { id: this.id('u'), name: b.first_name, phone: b.phone };
       if (ageOf(b.birth_date) >= adultAge) u.adult = b.birth_date;
       else {
@@ -584,6 +630,7 @@ export class Backend {
         u = this.byToken(b.token);
       this.check(b.code);
       let g = d.users.find((x) => x.phone === u.player.guardian_phone);
+      if (g?.player) throw new Refused(409, 'cannot_be_guardian');
       if (!g) d.users.push((g = { id: this.id('u'), name: b.name, phone: u.player.guardian_phone }));
       Object.assign(u.player, { state: 'open', guardian: g.id, relation: b.relation });
       this.notify([u.id], 'account_opened');
@@ -608,7 +655,12 @@ export class Backend {
     if (is('PUT', 'me/language')) return;
     if (is('POST', 'auth/logout')) return void (session.user = undefined);
     if (is('DELETE', 'me')) {
-      if (!me.coach) this.eraseUser(me);
+      if (me.coach) {
+        for (const i of d.invitations.filter((i) => i.coach === me.id && this.live(i))) this.end(i, 'cancelled', 'system', 'no_longer_allowed');
+        d.needs = d.needs.filter((n) => n.coach !== me.id);
+        d.responses = {};
+      }
+      this.eraseUser(me);
       return void (session.user = undefined);
     }
     if (is('GET', 'signup')) {
@@ -618,6 +670,7 @@ export class Backend {
     }
     if (is('PUT', 'signup/guardian-phone') && me.player) {
       const { guardian_phone } = body as Schemas['CorrectPhoneRequestBody'];
+      if (guardian_phone === me.phone) throw new Refused(422, 'same_phone');
       if (guardian_phone === me.player.guardian_phone) throw new Refused(422, 'same_guardian_phone');
       if (!me.player.can_correct) throw new Refused(409, 'already_corrected');
       Object.assign(me.player, { guardian_phone, can_correct: false, token: secret(), asked: now() });
@@ -819,7 +872,7 @@ export class Backend {
         p = this.player(player_id);
       if (!me.coach) throw new Refused(403, 'no_mandate');
       if (!this.seen(p, me.id)) throw notFound();
-      if (d.invitations.some((i) => i.need === need_id && i.player === player_id && this.live(i))) throw new Refused(409, 'already_invited');
+      if (d.invitations.some((i) => i.coach === me.id && i.player === player_id && this.live(i))) throw new Refused(409, 'already_invited');
       const i: Sent = { id: this.id('i'), coach: me.id, need: need_id, player: player_id, details, state: 'awaiting_guardian', revision: 1, share: false, end_reason: '', updated_at: now() };
       d.invitations.push(i);
       d.responses[`${need_id}/${player_id}`] = { decision: 'trial', updated_at: now() };
@@ -860,7 +913,7 @@ export class Backend {
   /** The first of `to` also gets a message. */
   private news(i: Sent, notice: string, kind: Message['kind'], to: [string, string?]) {
     this.notify(to, notice, { invitation: i.id, player: i.player });
-    this.tell({ to: { user: to[0] }, kind, name: this.player(i.player).first_name, path: `/invitations/${i.id}` });
+    this.tell({ to: { user: to[0] }, kind, name: this.player(i.player).first_name, path: `/invitations/${i.id}`, adult: this.adult(this.player(i.player)) });
   }
   private upload = (id: string): Plain<Schemas['Upload']> => ({ video_id: id, missing: [], part_size: 5 << 20, expires_at: now(day) });
   private accountOf(u: User & { player: Account }): Schemas['PlayerAccount'] {
@@ -879,7 +932,7 @@ export class Backend {
   private block(invitation: string, who: 'coach' | 'club', by: string) {
     const i = this.data.invitations.find((x) => x.id === invitation);
     if (!i || this.player(i.player).owner !== by) throw notFound();
-    const made = { id: this.id('b'), who, name: who === 'club' ? club.name : this.user(i.coach)!.name, created_at: now() };
+    const made = { id: this.id('b'), who, name: who === 'club' ? club.name : (this.user(i.coach)?.name ?? 'كابتن طارق'), created_at: now() };
     this.data.blocks.push({ ...made, by, coach: i.coach });
     for (const x of this.data.invitations.filter((x) => x.coach === i.coach && this.player(x.player).owner === by && this.live(x))) this.end(x, 'cancelled', 'system', 'no_longer_allowed');
     return made satisfies Plain<Schemas['Block']>;
