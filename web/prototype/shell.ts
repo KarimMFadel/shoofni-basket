@@ -2,9 +2,9 @@
  * The bar above the site: whose eyes the visitor looks through, a tour of the main
  * steps, and the messages that would reach somebody's phone.
  */
-import mariam from '../src/art/example-1.svg';
-import seif from '../src/art/example-2.svg';
-import habiba from '../src/art/example-3.svg';
+import mariam from '../src/art/example-1.webp';
+import seif from '../src/art/example-2.webp';
+import habiba from '../src/art/example-3.webp';
 import clip from './clip.mp4';
 import { Backend, seeded, type Message } from './backend';
 import { revalidate, run, type Phone } from './run';
