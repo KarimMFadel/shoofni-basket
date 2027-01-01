@@ -43,7 +43,7 @@ type Invitation struct {
 	CoachName    string             `json:"coach_name"`
 	ConfirmedBy  *Officer           `json:"confirmed_by" doc:"Only in old invitations: clubs no longer confirm"`
 	Player       *InvitedPlayer     `json:"player" doc:"null for the coach and the club once the family withdrew, blocked them or was suspended, or when it ended and the card isn't published"`
-	GuardianTel  *string            `json:"guardian_phone" doc:"Only for the club's officer, after a yes that agreed to share it"`
+	GuardianTel  *string            `json:"guardian_phone" doc:"Only for the club's officer, or for the coach while the club has none, after a yes that agreed to share it"`
 	UpdatedAt    time.Time          `json:"updated_at"`
 	NeedsRelease bool               `json:"needs_release_check" doc:"The player is, or may be, registered with another club"`
 }
@@ -98,7 +98,7 @@ type GuardianDecisionRequest struct {
 	Body struct {
 		Revision   int32  `json:"revision" doc:"The revision being answered"`
 		Accept     bool   `json:"accept"`
-		SharePhone bool   `json:"share_phone,omitempty" doc:"Let the club's officer see the guardian's phone"`
+		SharePhone bool   `json:"share_phone,omitempty" doc:"Let the club's officer, or the coach while the club has none, see the guardian's phone. The page must say both"`
 		Reason     string `json:"reason,omitempty" maxLength:"300"`
 	}
 }
@@ -157,7 +157,7 @@ func showInvitation(r db.InvitationsForRow) Invitation {
 	case r.AsCoach:
 		v.As = "coach"
 	}
-	if r.AsOfficer && r.ShowsPlayer && i.State == "accepted" && i.SharePhone && i.OverAt == nil {
+	if (r.AsOfficer || r.AsCoach && !r.HasOfficer) && r.ShowsPlayer && i.State == "accepted" && i.SharePhone && i.OverAt == nil {
 		v.GuardianTel = &r.GuardianPhone
 	}
 	return v

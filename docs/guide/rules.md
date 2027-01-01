@@ -75,7 +75,7 @@
   stays for 7 days, or 90 after a no, to limit messages. Withdrawing `open_account` erases the account,
   the card and the clips.
 - An invitation is over at its start time: nothing can be answered or changed. The shared phone
-  goes a day later.
+  goes a day later. Only the club's officer sees it, or the inviting coach while the club has no officer that the family hasn't blocked.
 - The reviewer's yes names the revision of the card they read. An edit since then is refused.
 - A video opens only through a link that lasts 5 minutes. Each link is written down: who, which
   clip, when. The reviewer reads it in the history.

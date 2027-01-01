@@ -253,7 +253,7 @@ class _ConfirmState extends State<_Confirm> {
         _details(i, d),
         if (guardian) ...[
           _warning(context, i),
-          Tick(t('إداري النادي يشوف رقمي عشان ينسّق معايا (اختياري)', 'Let the club officer see my number to arrange it (optional)'),
+          Tick(t('إداري النادي يشوف رقمي، أو المدرب لو النادي مالوش إداري هنا، عشان ينسّق معايا (اختياري)', 'Let the club officer see my number to arrange it, or the coach if the club has no officer here (optional)'),
               on: _sharePhone, onChanged: (v) => setState(() => _sharePhone = v)),
         ],
         ActionButton(guardian ? t('أيوه، موافق على التمرينة', 'Yes, ${i.playerName} is going') : t('أيوه، النادي بيأكدها', 'Yes, the club confirms'), () async {

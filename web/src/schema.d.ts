@@ -2022,7 +2022,7 @@ export interface components {
              * @description The revision being answered
              */
             revision: number;
-            /** @description Let the club's officer see the guardian's phone */
+            /** @description Let the club's officer, or the coach while the club has none, see the guardian's phone. The page must say both */
             share_phone?: boolean;
         };
         GuardianQuestion: {
@@ -2104,7 +2104,7 @@ export interface components {
              * @enum {string}
              */
             ended_by?: "guardian" | "coach" | "officer" | "reviewer" | "system";
-            /** @description Only for the club's officer, after a yes that agreed to share it */
+            /** @description Only for the club's officer, or for the coach while the club has none, after a yes that agreed to share it */
             guardian_phone: string | null;
             /** Format: uuid */
             id: string;

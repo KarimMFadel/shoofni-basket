@@ -440,7 +440,7 @@ export function PlayerPage() {
           </ul>
         </Box>
       )}
-      <PhotoBox of={p} first={mayAdd ? undefined : `${here}/consent/${show}`} older={older} />
+      <PhotoBox of={p} first={mayAdd && !(older && !mine) ? undefined : `${here}/consent/${show}`} older={older} />
       <Box
         title={t('الفيديو', 'Video')}
         end={<span className="quiet">{t(`${minutes(limit - left)} من ${minutes(limit)}`, `${minutes(limit - left)} of ${minutes(limit)}`)}</span>}

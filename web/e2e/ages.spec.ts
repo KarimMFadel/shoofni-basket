@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { answer, coach2, comeBack, forgetCodes, guardian1, guardian2, look, officer, reviewerIn, signIn, sql } from './helpers';
+import { answer, coach2, comeBack, forgetCodes, guardian1, guardian2, look, officer, reviewerIn, signIn, sql, acceptTerms } from './helpers';
 
 // Players of 18 and over, who answer for themselves, and the birthday between the two. Egypt has no 019 numbers.
 test.beforeEach(forgetCodes);
@@ -233,7 +233,7 @@ test('a photo is made smaller, waits for the reviewer and then shows, and clubs 
     pen.fillRect(0, 0, 3000, 2000);
     return c.toDataURL('image/png').split(',')[1]!;
   });
-  await link(adult, 'كارتي').first().click();
+  await adult.goto('/players'); // A whole new page, so that the one before it can't take the file.
   await expect(adult.getByRole('heading', { name: 'الصورة' })).toBeVisible();
   await expect(adult).toHaveURL(/players\/[\w-]+$/);
   const choose = adult.locator('input[type=file]');
@@ -337,6 +337,21 @@ test('a coach can doubt the age from the card that everyone opens, and being shu
   const me = (await (await coaching.request.get('/v1/me')).json()) as { id: string };
   await checking.goto(`/people/${me.id}`);
   await expect(checking.getByText('بس ده مدرب')).toBeVisible();
+});
+
+test('a coach who has not accepted new terms can still call off a tryout', async () => {
+  const [one] = (await (await coaching.request.get('/v1/invitations')).json()) as { id: string; state: string; over: boolean }[];
+  sql(`UPDATE invitations SET state = 'accepted' WHERE id = '${one!.id}'`);
+  sql(`DELETE FROM terms_accepted WHERE user_id = (SELECT coach_id FROM invitations WHERE id = '${one!.id}')`);
+  await coaching.goto('/needs');
+  await expect(coaching.getByRole('heading', { name: 'اقرا الشروط ووافق عشان تكمّل' })).toBeVisible();
+  const off = coaching.getByRole('button', { name: /^الغي دعوة/ }),
+    before = await off.count();
+  expect(before).toBeGreaterThan(0);
+  await off.first().click();
+  await answer(coaching, 'الغي الدعوة', 'سفر مفاجئ');
+  await expect(off).toHaveCount(before - 1);
+  await acceptTerms(coaching, '/needs');
 });
 
 test('new terms come before the rest, and the ways out stay open', async ({ browser }) => {

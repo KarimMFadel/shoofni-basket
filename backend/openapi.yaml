@@ -1075,7 +1075,7 @@ components:
           format: int32
           type: integer
         share_phone:
-          description: Let the club's officer see the guardian's phone
+          description: Let the club's officer, or the coach while the club has none, see the guardian's phone. The page must say both
           type: boolean
       required:
         - revision
@@ -1237,7 +1237,7 @@ components:
             - system
           type: string
         guardian_phone:
-          description: Only for the club's officer, after a yes that agreed to share it
+          description: Only for the club's officer, or for the coach while the club has none, after a yes that agreed to share it
           type:
             - string
             - "null"
