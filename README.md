@@ -209,5 +209,10 @@ Before real families:
 - A daily ceiling and an alarm for paid messages.
 - The sign-up form doesn't show which age passes.
 
-Before a store release: terms accepted before the first upload, a privacy policy, a published contact and a
-web page for deletion.
+The privacy policy, the terms and a public page for deleting an account are on the website (`/privacy`, `/terms`,
+`/delete-account`) and linked from the app. All three are drafts. Before they count:
+- `web/src/operator.ts` needs who runs the site, the contact, the hosting and messaging companies, how long backups are kept and the
+  start date. The pages mark each gap, and call themselves drafts until there is a start date.
+- A lawyer reviews them, and writes the limits of responsibility, the law and court, and what happens at 18.
+
+Before a store release: the terms accepted, and recorded, before the first upload.

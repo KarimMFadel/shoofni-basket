@@ -78,6 +78,7 @@ class _SignInState extends State<SignIn> {
             Text(t('حسابات المدربين والإداريين بالدعوة بس دلوقتي.', 'Accounts for coaches and club officers are by invitation only for now.'),
                 textAlign: TextAlign.center, style: context.text.bodySmall),
           ],
+          const LegalLinks(),
         ]),
       );
 

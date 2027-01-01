@@ -93,4 +93,6 @@
   WhatsApp's browser) and `player-account.tsx`. The link's secret stays after `#` and goes only to the API. On the
   player's own phone the server signs no guardian in (`signed_in: false`). What happened stays in the address as `?done=`.
   The kept answer holds the version of the text that was ticked; a new text needs a new yes. A player's account that isn't open sees only `/waiting`.
+- `legal.tsx` says what is kept, who sees it, for how long and what stays after deletion. Whoever changes one of these in
+  the code changes the page too, in both languages. Gaps are filled only with what Karim settled, in `operator.ts`.
 - Times are shown and typed in Cairo time, wherever the device is (`src/format.ts`).

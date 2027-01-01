@@ -43,6 +43,16 @@ class AccountScreen extends StatelessWidget {
               title: me.isPlayer ? t('بلاغاتي', 'My reports') : t('بلاغاتي والحظر', 'My reports and blocks'),
               end: Icon(Icons.chevron_right, color: context.look.quiet),
               onTap: () => context.open<void>(const MyReportsScreen())),
+          LineRow(
+              icon: Icons.lock_outline,
+              title: t('سياسة الخصوصية', 'Privacy policy'),
+              end: Icon(Icons.open_in_new, color: context.look.quiet),
+              onTap: () => openSitePage(context, '/privacy')),
+          LineRow(
+              icon: Icons.description_outlined,
+              title: t('شروط الاستخدام', 'Terms of use'),
+              end: Icon(Icons.open_in_new, color: context.look.quiet),
+              onTap: () => openSitePage(context, '/terms')),
         ]),
         Box(children: [Pick(label: t('شكل التطبيق', 'Look'), options: modes, value: mode.value.name, onChanged: (v) => mode.choose(v!)),
           Pick(

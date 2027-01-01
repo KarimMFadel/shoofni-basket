@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { api, ApiError, Offline, type GuardianQuestion, type Relation } from '../api';
 import { answerLasts, eraseDraft, keepDraft, readDraft } from '../drafts';
 import { shortDate, years } from '../format';
@@ -301,6 +301,12 @@ function Answer({ token, q, again, done }: { token: string; q: GuardianQuestion;
           </Box>
           <Box title={t('الموافقة', 'What you agree to')}>
             <p className="lines">{t(q.text.body, q.text.body_en)}</p>
+            <p className="quiet">
+              {t('التفاصيل في ', 'The details are in the ')}
+              <Link to="/privacy">{t('سياسة الخصوصية', 'privacy policy')}</Link>
+              {t(' و', ' and the ')}
+              <Link to="/terms">{t('شروط الاستخدام', 'terms of use')}</Link>.
+            </p>
           </Box>
         </>
       )}

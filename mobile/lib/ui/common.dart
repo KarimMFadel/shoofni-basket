@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -371,6 +372,32 @@ class Pick extends StatelessWidget {
 
 Future<void> call(BuildContext context, String phone) async {
   if (!await launchUrl(Uri(scheme: 'tel', path: phone)) && context.mounted) context.say(t('اتصل على ${digits(phone)}', 'Call ${digits(phone)}'));
+}
+
+/// A page of the website, in the app's language. The privacy policy, the terms and the public page for
+/// deleting an account are only there, so that an installed app never shows an old text.
+Uri sitePage(String base, String path) => Uri.parse(base).replace(path: path, queryParameters: {'lang': t('ar', 'en')});
+
+Future<void> openSitePage(BuildContext context, String path) async {
+  if (apiUrl.isEmpty) return context.say(t('الصفحة دي على الموقع، والنسخة دي للتجربة من غير موقع.', 'This page is on the website, and this trial version has none.'));
+  var opened = false;
+  try {
+    opened = await launchUrl(sitePage(apiUrl, path), mode: LaunchMode.externalApplication);
+  } on PlatformException {
+    // Said below.
+  }
+  if (!opened && context.mounted) context.say(t('ما قدرناش نفتح الصفحة.', "We couldn't open the page."));
+}
+
+/// On every screen that asks for somebody's details before they have an account.
+class LegalLinks extends StatelessWidget {
+  const LegalLinks({super.key});
+
+  @override
+  Widget build(BuildContext context) => Wrap(alignment: WrapAlignment.center, children: [
+        TextButton(onPressed: () => openSitePage(context, '/privacy'), child: Text(t('سياسة الخصوصية', 'Privacy policy'))),
+        TextButton(onPressed: () => openSitePage(context, '/terms'), child: Text(t('شروط الاستخدام', 'Terms of use'))),
+      ]);
 }
 
 /// Phone numbers read from left to right inside Arabic text.

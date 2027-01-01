@@ -8,7 +8,7 @@ import heroLight from '../art/hero-light.svg';
 import { dark } from '../mode';
 import { siteName } from '../name';
 import { Icon, type IconName } from '../ui/icon';
-import { Brand, Open, sectionsOf, useSession } from '../ui/page';
+import { Brand, LegalLinks, Open, sectionsOf, useSession } from '../ui/page';
 import { Facts, Go, Tag, Way } from '../ui/parts';
 import { RequestClosed } from './signup';
 
@@ -84,6 +84,7 @@ export function Home() {
           <div className="in">
             <Brand />
             <p className="quiet">{t('إحنا لسه في فترة تجربة.', 'We are still in a pilot.')}</p>
+            <LegalLinks />
           </div>
         </footer>
       }

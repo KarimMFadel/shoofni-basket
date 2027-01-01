@@ -13,7 +13,23 @@ function read(key: string) {
   }
 }
 
-export const lang: Lang = read('lang') === 'en' ? 'en' : 'ar';
+/** The app opens our pages in its own language, with ?lang= in the address. It is kept as a visitor's choice would be, and leaves the address. */
+function fromAddress() {
+  if (typeof location === 'undefined') return;
+  const here = new URL(location.href),
+    asked = here.searchParams.get('lang');
+  if (asked !== 'ar' && asked !== 'en') return;
+  here.searchParams.delete('lang');
+  history.replaceState(history.state, '', here);
+  try {
+    localStorage.setItem('lang', asked);
+  } catch {
+    // See read().
+  }
+  return asked;
+}
+
+export const lang: Lang = fromAddress() ?? (read('lang') === 'en' ? 'en' : 'ar');
 
 /** The same words in both languages, side by side, so neither can be forgotten. */
 export const t = <const A, const E>(arabic: A, english: E): A | E => (lang === 'ar' ? arabic : english);

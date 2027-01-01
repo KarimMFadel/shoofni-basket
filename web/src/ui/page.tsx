@@ -45,6 +45,15 @@ function useMain() {
   return main;
 }
 
+/** On every page a visitor sees, so that nobody gives us anything before they can read these. */
+export const LegalLinks = () => (
+  <nav className="legal-links" aria-label={t('الخصوصية والشروط', 'Privacy and terms')}>
+    <Link to="/privacy">{t('سياسة الخصوصية', 'Privacy policy')}</Link>
+    <Link to="/terms">{t('شروط الاستخدام', 'Terms of use')}</Link>
+    <Link to="/delete-account">{t('مسح الحساب', 'Delete an account')}</Link>
+  </nav>
+);
+
 /** A page for visitors, laid out by itself. */
 export function Open({
   title,
@@ -86,7 +95,13 @@ export function Open({
       <main ref={main} tabIndex={-1}>
         {children}
       </main>
-      {foot}
+      {foot ?? (
+        <footer>
+          <div className="in">
+            <LegalLinks />
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

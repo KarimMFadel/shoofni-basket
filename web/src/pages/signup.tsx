@@ -200,6 +200,11 @@ export function SignUp() {
                   error={shown.guardian}
                   {...at('guardian')}
                 />
+                <p className="quiet">
+                  {t('بنحفظ إيه عنك ومين بيشوفه؟ اقرا ', 'What do we keep about you, and who sees it? Read the ')}
+                  <Link to="/privacy">{t('سياسة الخصوصية', 'privacy policy')}</Link>
+                  {t(' مع ولي أمرك.', ' with your guardian.')}
+                </p>
                 <Submit busy={busy} disabled={young}>
                   {t('ابعت لي الكود', 'Send me the code')}
                 </Submit>

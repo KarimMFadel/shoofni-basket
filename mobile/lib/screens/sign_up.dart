@@ -130,6 +130,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       helper: t('أبوك أو أمك أو المسؤول عنك. هنبعت على الرقم ده رابط الموافقة.', 'Your father, mother or whoever is responsible for you. We send the approval link to this number.'),
                       not: () => _phone.text)),
             ]),
+            const LegalLinks(),
           ],
         ),
       );

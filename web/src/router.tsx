@@ -127,6 +127,7 @@ const invitations = () => import('./pages/invitations');
 const reports = () => import('./pages/reports');
 const passkeys = () => import('./pages/passkeys');
 const account = () => import('./pages/account');
+const legal = () => import('./pages/legal');
 const signUp = () => import('./pages/signup');
 
 const page = <M,>(from: () => Promise<M>, name: keyof M) => ({
@@ -153,6 +154,10 @@ export const router = createBrowserRouter([
       { path: 'login', lazy: page(account, 'Login') },
       { path: 'signup', lazy: page(signUp, 'SignUp') },
       { path: 'approve', lazy: page(() => import('./pages/approve'), 'Approve') },
+      // Open to everybody, signed in or not. The stores hold links to these addresses, so they stay as they are.
+      { path: 'privacy', lazy: page(legal, 'Privacy') },
+      { path: 'terms', lazy: page(legal, 'Terms') },
+      { path: 'delete-account', lazy: page(legal, 'DeleteAccount') },
       {
         Component: SignedIn,
         ErrorBoundary: Problem,
