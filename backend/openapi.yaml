@@ -1,5 +1,29 @@
 components:
   schemas:
+    AcceptTermsRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/AcceptTermsRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        language:
+          description: The language it was read in
+          enum:
+            - ar
+            - en
+          type: string
+        version:
+          description: The version that was on the screen
+          format: int32
+          type: integer
+      required:
+        - version
+        - language
+      type: object
     AgreeAgainRequestBody:
       additionalProperties: false
       properties:
@@ -38,6 +62,10 @@ components:
             - ar
             - en
           type: string
+        terms_version:
+          description: "Needed: the version of the terms that was accepted"
+          format: int32
+          type: integer
         version:
           description: The version of the open_own_account text that was read
           format: int32
@@ -102,6 +130,10 @@ components:
           description: From the answer to /guardian-requests/code
           format: uuid
           type: string
+        terms_version:
+          description: "Needed: the version of the terms that the guardian accepted"
+          format: int32
+          type: integer
         token:
           description: "What follows # in the link"
           maxLength: 43
@@ -1679,6 +1711,38 @@ components:
         - title
         - valid_until
       type: object
+    MarketingAnswer:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/MarketingAnswer.json
+          format: uri
+          readOnly: true
+          type: string
+        may_use:
+          description: "Whether the photo, clips and card may be used in marketing now: the live terms and a consent text that names marketing were agreed to, the card is published, and nobody asked for none. Nothing uses them yet"
+          type: boolean
+      required:
+        - may_use
+      type: object
+    MarketingRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/MarketingRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        allowed:
+          description: "false: the family or the adult player asked for no marketing. true: they take that back"
+          type: boolean
+      required:
+        - allowed
+      type: object
     Me:
       additionalProperties: false
       properties:
@@ -1736,6 +1800,9 @@ components:
             - verify
             - done
           type: string
+        terms_needed:
+          description: "Show the live terms and call /terms/accept. Until then almost everything answers terms_needed, except withdrawing, deleting, reporting and signing out. Never for a player under 18: their guardian accepts"
+          type: boolean
         verified:
           description: A reviewer checked this person's identity
           type: boolean
@@ -1747,6 +1814,7 @@ components:
         - verified
         - mandates
         - cards
+        - terms_needed
         - adult_player
       type: object
     Meta:
@@ -1792,11 +1860,16 @@ components:
           description: "Always 0: any age can sign up. Kept for older apps"
           format: int64
           type: integer
+        terms_version:
+          description: Of the live terms. Send it with an acceptance if the page shows that version
+          format: int32
+          type: integer
       required:
         - min_app_version
         - max_clips
         - max_player_seconds
         - max_upload_bytes
+        - terms_version
         - min_signup_age
         - max_signup_age
         - adult_age
@@ -2594,6 +2667,9 @@ components:
             - former_coach
             - match_video
           type: string
+        no_marketing:
+          description: A reviewer recorded that the family, or the adult player, wants no marketing
+          type: boolean
         own_account:
           description: The player signed up themselves, so deleting the card erases that account too
           type: boolean
@@ -2705,6 +2781,7 @@ components:
         - videos
         - photos
         - own_account
+        - no_marketing
         - adult
         - birth_date
         - first_name
@@ -2981,6 +3058,9 @@ components:
             - former_coach
             - match_video
           type: string
+        no_marketing:
+          description: A reviewer recorded that the family, or the adult player, wants no marketing
+          type: boolean
         own_account:
           description: The player signed up themselves, so deleting the card erases that account too
           type: boolean
@@ -3093,6 +3173,7 @@ components:
         - videos
         - photos
         - own_account
+        - no_marketing
         - adult
         - birth_date
         - first_name
@@ -3558,6 +3639,10 @@ components:
           description: From the answer to /signup/code
           format: uuid
           type: string
+        terms_version:
+          description: "Needed from 18 on: the version of the terms that was accepted. Not used under 18, as the guardian accepts"
+          format: int32
+          type: integer
         under_18_before:
           description: A birth date under 18 was typed on this device in the last 90 days. An adult's sign-up then waits for a reviewer
           type: boolean
@@ -3573,6 +3658,33 @@ components:
         - birth_date
         - language
         - client
+      type: object
+    Terms:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Terms.json
+          format: uri
+          readOnly: true
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        text_ar:
+          description: "Plain text. A line that begins with # or ## is a heading, one with - a point"
+          type: string
+        text_en:
+          type: string
+        version:
+          format: int32
+          type: integer
+      required:
+        - version
+        - text_ar
+        - text_en
+        - created_at
       type: object
     Upload:
       additionalProperties: false
@@ -4164,12 +4276,12 @@ paths:
             maximum: 100
             minimum: 0
             type: integer
-        - description: Leaves out players whose height isn't known
+        - description: Players whose height isn't known are still shown
           explode: false
           in: query
           name: min_height_cm
           schema:
-            description: Leaves out players whose height isn't known
+            description: Players whose height isn't known are still shown
             format: int32
             maximum: 240
             minimum: 0
@@ -6245,6 +6357,65 @@ paths:
       summary: Take down a card that is published or back in review, and cancel its invitations. The guardian can fix it and submit again
       tags:
         - review
+  /v1/review/players/{id}/marketing:
+    get:
+      operationId: get-marketing
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketingAnswer"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: May this player's uploads be used in marketing
+      tags:
+        - review
+    put:
+      operationId: set-marketing
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarketingRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Record that the family or the adult player wants no marketing, or takes that back. The card stays as visible as it was
+      tags:
+        - review
   /v1/review/queue:
     get:
       operationId: review-queue
@@ -6534,6 +6705,59 @@ paths:
       summary: "Player: message the guardian again"
       tags:
         - sign-up
+  /v1/terms:
+    get:
+      operationId: get-terms
+      parameters:
+        - description: An older version that somebody accepted. Leave it out for the live one
+          explode: false
+          in: query
+          name: version
+          schema:
+            description: An older version that somebody accepted. Leave it out for the live one
+            format: int32
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Terms"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      summary: The terms of use, in both languages
+      tags:
+        - account
+  /v1/terms/accept:
+    post:
+      operationId: accept-terms
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptTermsRequestBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Error
+      security:
+        - bearer: []
+        - cookie: []
+      summary: Accept the live terms, when /me says terms_needed. Signing up as an adult, agreeing at 18 and approving a player do it themselves
+      tags:
+        - account
   /v1/videos/{id}:
     delete:
       operationId: delete-video

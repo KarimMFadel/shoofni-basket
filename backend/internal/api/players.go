@@ -56,16 +56,17 @@ type PlayerInput struct {
 type Player struct {
 	ID uuid.UUID `json:"id"`
 	PlayerInput
-	Revision   int32      `json:"revision" doc:"Goes up with every edit. The reviewer sends back the one they read"`
-	Status     string     `json:"status" enum:"draft,in_review,published,rejected"`
-	ShownTo    string     `json:"shown_to" enum:"nobody,coaches,everyone" doc:"Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it"`
-	ReviewNote string     `json:"review_note"`
-	Synthetic  bool       `json:"synthetic" doc:"Made-up player. Always true for now"`
-	Consents   []Consent  `json:"consents"`
-	Videos     []Video    `json:"videos"`
-	Photos     []OwnPhoto `json:"photos" doc:"At most one in each state"`
-	OwnAccount bool       `json:"own_account" doc:"The player signed up themselves, so deleting the card erases that account too"`
-	Adult      bool       `json:"adult" doc:"The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do"`
+	Revision    int32      `json:"revision" doc:"Goes up with every edit. The reviewer sends back the one they read"`
+	Status      string     `json:"status" enum:"draft,in_review,published,rejected"`
+	ShownTo     string     `json:"shown_to" enum:"nobody,coaches,everyone" doc:"Who sees the card now. coaches: the yes is to an older text. Ask for the current one, then everyone with an open account sees it"`
+	ReviewNote  string     `json:"review_note"`
+	Synthetic   bool       `json:"synthetic" doc:"Made-up player. Always true for now"`
+	Consents    []Consent  `json:"consents"`
+	Videos      []Video    `json:"videos"`
+	Photos      []OwnPhoto `json:"photos" doc:"At most one in each state"`
+	OwnAccount  bool       `json:"own_account" doc:"The player signed up themselves, so deleting the card erases that account too"`
+	NoMarketing bool       `json:"no_marketing" doc:"A reviewer recorded that the family, or the adult player, wants no marketing"`
+	Adult       bool       `json:"adult" doc:"The player is 18 or older and answers for themselves: what is said of the guardian is theirs to do"`
 }
 
 type Consent struct {
@@ -118,7 +119,7 @@ func (s *Server) playerRoutes() {
 	handle(s, signedIn, "guardian", "create-player", "POST", "/players", "Add a player card", s.createPlayer)
 	handle(s, signedIn, "guardian", "get-player", "GET", "/players/{id}", "One of my players", s.getPlayer)
 	handle(s, signedIn, "guardian", "change-player", "PUT", "/players/{id}", "Change a card. A published card goes back to review. The birth date belongs to the guardian, and for an adult to a reviewer", s.changePlayer)
-	handle(s, signedIn, "guardian", "delete-player", "DELETE", "/players/{id}", "Erase a player, their videos and invitations. Also the player's own account, if own_account", s.deletePlayer)
+	handle(s, evenClosed, "guardian", "delete-player", "DELETE", "/players/{id}", "Erase a player, their videos and invitations. Also the player's own account, if own_account", s.deletePlayer)
 	handle(s, signedIn, "guardian", "submit-player", "POST", "/players/{id}/submit", "Send the card to the reviewer. Needs the consent to show it: show_profile, or show_own_profile from an adult", s.submitPlayer)
 	handle(s, public, "guardian", "list-consent-texts", "GET", "/consent-texts", "The current consent texts. open_own_account and show_own_profile are for adult players", s.listConsentTexts)
 	handle(s, signedIn, "guardian", "grant-consent", "POST", "/players/{id}/consents", "Agree to one text", s.grantConsent)
@@ -360,7 +361,7 @@ func (s *Server) showPlayer(ctx context.Context, p db.Player) (*Out[Player], err
 		ID: p.ID, PlayerInput: PlayerInput{PlayerCard: showCard(p), BirthDate: p.BirthDate.Format(dateLayout)},
 		Revision: p.Revision, Status: p.Status, ShownTo: shown, ReviewNote: p.ReviewNote, Synthetic: p.Synthetic,
 		Consents: each(consents, showConsent),
-		Videos:   each(videos, showVideo), Photos: photos, OwnAccount: p.PlayerUserID != nil, Adult: isAdult(p),
+		Videos:   each(videos, showVideo), Photos: photos, OwnAccount: p.PlayerUserID != nil, NoMarketing: p.NoMarketing, Adult: isAdult(p),
 	}), nil
 }
 

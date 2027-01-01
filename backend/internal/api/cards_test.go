@@ -153,7 +153,7 @@ func TestWhoSeesCards(t *testing.T) {
 	allow(reviewer, r.device, true)
 	w.born(r.device, bornToday(18))
 	nothing(r.device, "account_closed")
-	r.do("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 200, nil)
+	r.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
 	r.seesCard(card, video, false)
 	// And an adult's yes doesn't last when they turn out to be a child.
 	allow(reviewer, r.device, true)
@@ -188,7 +188,7 @@ func TestACardGoesAtOnce(t *testing.T) {
 	}
 	coach.do("GET", "/videos/"+video+"/link", nil, 200, nil)
 	coach.do("GET", "/cards/"+card, nil, 200, nil)
-	g.do("POST", "/players/"+card+"/consents", obj{"kind": "show_profile", "version": 3, "language": "ar"}, 200, nil)
+	g.do("POST", "/players/"+card+"/consents", obj{"kind": "show_profile", "version": 4, "language": "ar"}, 200, nil)
 	viewer.seesCard(card, video, true)
 	if shown(p.device) != "everyone" {
 		t.Fatal(shown(p.device))
@@ -303,7 +303,7 @@ func TestSearchingCards(t *testing.T) {
 	count("?position=center", 4)
 	count("?position=center&min_age=18", 1)
 	count("?max_age=14", 2)
-	count("?min_height_cm=190", 4) // without the one whose height isn't known
+	count("?min_height_cm=190", 5) // with the one whose height isn't known, as in a need
 	count("?category=girls", 0)
 	count("?governorate="+url.QueryEscape("إسكندرية"), 6)
 	count("?name="+url.QueryEscape("ادم"), 1) // typed without the hamza

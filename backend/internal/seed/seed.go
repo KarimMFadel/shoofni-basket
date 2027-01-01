@@ -65,6 +65,10 @@ func Run(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 			fmt.Fprintln(w, "already seeded")
 			return nil
 		}
+		terms, err := q.LiveTerms(ctx)
+		if err != nil {
+			return err
+		}
 		people := map[string]uuid.UUID{}
 		for _, p := range []struct {
 			phone, name        string
@@ -79,6 +83,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 		} {
 			u, err := q.InsertUser(ctx, db.InsertUserParams{Phone: p.phone, Name: p.name, IsReviewer: p.reviewer, Verified: p.verified})
 			if err != nil {
+				return err
+			}
+			if err := q.AcceptTerms(ctx, db.AcceptTermsParams{UserID: u.ID, Version: terms, Language: "ar"}); err != nil {
 				return err
 			}
 			people[p.phone] = u.ID
@@ -109,6 +116,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 		for _, a := range adults {
 			u, err := q.InsertUser(ctx, db.InsertUserParams{Phone: a.phone, Name: a.name})
 			if err != nil {
+				return err
+			}
+			if err := q.AcceptTerms(ctx, db.AcceptTermsParams{UserID: u.ID, Version: terms, Language: "ar"}); err != nil {
 				return err
 			}
 			if err := q.InsertPlayerAccount(ctx, db.InsertPlayerAccountParams{ID: u.ID}); err != nil {
@@ -148,7 +158,7 @@ func (p profile) publish(ctx context.Context, q *db.Queries, guardian uuid.UUID,
 	if err != nil {
 		return err
 	}
-	if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: consent, Version: 3, Language: "ar", GrantedBy: guardian}); err != nil {
+	if _, err := q.GrantConsent(ctx, db.GrantConsentParams{PlayerID: row.ID, Kind: consent, Version: 4, Language: "ar", GrantedBy: guardian}); err != nil {
 		return err
 	}
 	_, err = q.SetPlayerStatus(ctx, db.SetPlayerStatusParams{ID: row.ID, Status: "published", FromStatus: []string{"draft"}})

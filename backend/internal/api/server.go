@@ -34,6 +34,7 @@ type Config struct {
 	SignUpsPerAddress int // the same for codes to sign up and to approve
 	Guardian          guardian.Rules
 	AdultsNeedCheck   bool     // an adult who is no verified coach or officer sees cards after a reviewer's yes
+	TermsNeeded       bool     // off only while the website has no page for it
 	CardsPerDay       int      // other families' cards that one account may open
 	BehindProxy       bool     // read the visitor's address from X-Forwarded-For
 	WebDir            string   // the built website; empty serves only the API
@@ -89,6 +90,7 @@ func New(cfg Config, pool *pgxpool.Pool, store *storage.S3, jobs *jobs.Client, s
 		}
 	})
 	s.authRoutes()
+	s.termsRoutes()
 	s.signUpRoutes()
 	s.playerRoutes()
 	s.videoRoutes()
@@ -148,7 +150,7 @@ type access int
 const (
 	public     access = iota + 1
 	anyAccount        // also a player whose account isn't open
-	evenClosed        // also an adult player whose own yes ran out and who still answers for a child
+	evenClosed        // ways out: also before accepting new terms, and for an adult player whose own yes ran out and who still answers for a child
 	signedIn
 	reviewer          // an account marked as reviewer that passed the second step
 	reviewerFirstStep // the same account before it, to set up and use passkeys
@@ -252,6 +254,9 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		return
 	case who != anyAccount && session.Account == "closed" && !(who == evenClosed && s.answersForOthers(ctx.Context(), me.ID)):
 		s.deny(ctx, errClosed)
+		return
+	case who == signedIn && s.cfg.TermsNeeded && session.TermsWanted:
+		s.deny(ctx, errTermsNeeded)
 		return
 	case who == reviewer && !session.SecondStep:
 		s.deny(ctx, errSecondStep)

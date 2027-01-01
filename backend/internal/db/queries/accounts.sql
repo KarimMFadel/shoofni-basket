@@ -33,7 +33,7 @@ UPDATE login_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL
 INSERT INTO sessions (token_hash, user_id, client, expires_at) VALUES ($1, $2, $3, $4);
 
 -- name: SessionUser :one
-SELECT sqlc.embed(u), (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT sqlc.embed(u), (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account, terms_wanted(u.id)::bool AS terms_wanted FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL;
 
 -- name: DeleteSession :exec

@@ -99,6 +99,8 @@ With `SHOTS=folder` it also saves pictures of the screens.
   read on every request, so taking one away counts at once, on every device.
 - Nobody waits for the club: an invitation goes straight to the family, and a child only reads it.
   Changing the time or place voids the yes and asks again. A yes names the revision it answers.
+- A family also gets a message on the phone about a new invitation, a changed place or time, and a cancellation. It holds a
+  link and no name, place or time. Like every message it is only written to the log until there is a provider.
 - The reviewers get a notice of every invitation, change, answer and cancellation, and read the
   details in `GET /review/invitations`. Nobody checks a place before the family reads it, so the
   pages must tell them to call the club on its official phone.
@@ -121,6 +123,10 @@ With `SHOTS=folder` it also saves pictures of the screens.
   and they can still withdraw and erase for the child.
 - A phone that gave a birth date under 18 is remembered for `KEEP_DECLINED_DAYS`, also with an error and after the account
   is erased. Signing up as an adult with it waits for a reviewer.
+- Adult players, guardians, coaches and officers accept the terms (`terms`, one row for each version) before anything
+  else works, and again when there is a new version. A player under 18 accepts nothing. What is left open meanwhile are the ways
+  out: withdrawing, deleting, reporting and signing out.
+- `may_use_in_marketing` is the one answer to whether a player's uploads may be used to market the site. Nothing uses them yet.
 - A card that a guardian made is erased `KEEP_ENDED_DAYS` after the 18th birthday.
 - The birth date: the guardian may correct it, up to 17. Otherwise only a reviewer, with a note that other reviewers read.
 - An adult's sign-up waits for a reviewer if the same phone gave a birth date under 18 in the last 90 days (a keyed hash),
@@ -200,6 +206,7 @@ With `SHOTS=folder` it also saves pictures of the screens.
 | `LINK_KEY` | only in development | A secret of 32 characters or more. Makes the guardians' links. After a new one the links that are out stop working, and players share new ones |
 | `PHONE_KEY` | only in development | Another such secret, for the marks that stand for phones. Never change it: every no and every limit would be forgotten |
 | `KEEP_LINKS_DAYS` | 365 | How long to remember who opened a card and who was given a link to a clip. A placeholder: Karim and the lawyer decide |
+| `TERMS_NEEDED` | yes | `no` lets people in who haven't accepted the terms. Only for development, until the website asks for them |
 | `ADULTS_NEED_CHECK` | yes | `no` lets every adult with an account see the cards without a reviewer. Waiting for Karim |
 | `CARDS_PER_DAY` | 200 | Other families' cards that one account may open in a day. A proposal |
 | `WORK_DIR` | a folder in the system's temporary one | Clips are prepared here. Leftovers are removed at start |
@@ -252,9 +259,10 @@ The privacy policy, the terms and a public page for deleting an account are on t
 - The policy promises to ask for consent again if a change touches what somebody agreed to. The code does this only for who sees the card
   (`consent_texts.everyone`). Any other change of a consent text needs its own rule for the old yeses.
 - The terms let the site use photos, videos and card details in marketing, as Karim asked, and say that we haven't begun.
-  The permission is part of the terms for everyone, without a separate tick (Karim). Before it does: terms accepted at sign-up, by the guardian under 18, new consent texts that name marketing (today's say that only people with an account
-  see the card), a way to find and take down what was used when a yes is withdrawn, and a lawyer's answer for players under 18.
+  The permission is part of the terms for everyone, without a separate tick (Karim). The server keeps both yeses and a reviewer can
+  record a "no marketing" for one player. Before it starts: the website's pages for the terms, a list of what was used where, so that
+  a withdrawal can be followed, and a lawyer's answer for players under 18.
 - A server started with other times than the defaults above breaks what the policy says: change `operator.ts` too.
 - A lawyer reviews them, and writes the limits of responsibility, and the law and court.
 
-Before a store release: the terms accepted, and recorded, before the first upload.
+Before a store release: the app asks for the terms, as the server needs.

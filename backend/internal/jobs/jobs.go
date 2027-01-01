@@ -74,6 +74,8 @@ func New(d Deps) (*Client, error) {
 	river.AddWorker(workers, &eraseFiles{Deps: d})
 	river.AddWorker(workers, &cleanUp{Deps: d})
 	river.AddWorker(workers, &messageGuardian{Deps: d})
+	river.AddWorker(workers, &textFamilies{Deps: d})
+	river.AddWorker(workers, &textFamily{Deps: d})
 	return river.NewClient(riverpgxv5.New(d.Pool), &river.Config{
 		Logger:       d.Log,
 		ErrorHandler: errorLog{d.Log},
@@ -90,6 +92,8 @@ func New(d Deps) (*Client, error) {
 			river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
 				func() (river.JobArgs, *river.InsertOpts) { return CleanUp{}, nil },
 				&river.PeriodicJobOpts{RunOnStart: true}),
+			river.NewPeriodicJob(river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) { return TextFamilies{}, nil }, nil),
 		},
 	})
 }

@@ -385,7 +385,7 @@ func (q *Queries) ListClubs(ctx context.Context) ([]Club, error) {
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT id, user_id, kind, player_id, invitation_id, read_at, created_at, need_id FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 100
+SELECT id, user_id, kind, player_id, invitation_id, read_at, created_at, need_id, text_queued_at FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 100
 `
 
 func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]Notification, error) {
@@ -406,6 +406,7 @@ func (q *Queries) ListNotifications(ctx context.Context, userID uuid.UUID) ([]No
 			&i.ReadAt,
 			&i.CreatedAt,
 			&i.NeedID,
+			&i.TextQueuedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -645,14 +646,15 @@ func (q *Queries) RevokeUserMandates(ctx context.Context, userID uuid.UUID) erro
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, u.by_link, u.may_see_cards, (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.phone, u.name, u.is_reviewer, u.verified_at, u.suspended_at, u.erased_at, u.created_at, u.language, u.by_link, u.may_see_cards, (s.passkey_at IS NOT NULL)::bool AS second_step, account_state(u.id)::text AS account, terms_wanted(u.id)::bool AS terms_wanted FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.suspended_at IS NULL AND u.erased_at IS NULL
 `
 
 type SessionUserRow struct {
-	User       User
-	SecondStep bool
-	Account    string
+	User        User
+	SecondStep  bool
+	Account     string
+	TermsWanted bool
 }
 
 func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (SessionUserRow, error) {
@@ -672,6 +674,7 @@ func (q *Queries) SessionUser(ctx context.Context, tokenHash []byte) (SessionUse
 		&i.User.MaySeeCards,
 		&i.SecondStep,
 		&i.Account,
+		&i.TermsWanted,
 	)
 	return i, err
 }

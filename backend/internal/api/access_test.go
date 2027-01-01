@@ -27,8 +27,8 @@ func TestEveryOperationChecksWhoIsAsking(t *testing.T) {
 		t.Fatal(err)
 	}
 	public := map[string]bool{"get-meta": true, "request-code": true, "login": true, "signup-code": true, "signup": true,
-		"open-guardian-request": true, "decline-guardian-request": true, "guardian-code": true, "approve-guardian-request": true, "list-consent-texts": true}
-	waitingMay := map[string]bool{"get-me": true, "logout": true, "set-language": true, "delete-me": true,
+		"open-guardian-request": true, "decline-guardian-request": true, "guardian-code": true, "approve-guardian-request": true, "list-consent-texts": true, "get-terms": true}
+	waitingMay := map[string]bool{"get-me": true, "logout": true, "set-language": true, "delete-me": true, "accept-terms": true,
 		"get-my-signup": true, "correct-guardian-phone": true, "agree-myself": true, "resend-to-guardian": true, "create-report": true, "list-my-reports": true}
 	waiting, held, closed := w.signUp(1, stranger1), w.signUp(2, stranger2), w.signUp(3, stranger3)
 	held.approve(nil)
@@ -78,7 +78,7 @@ func TestStrangersSeeNothing(t *testing.T) {
 		d.refused("PUT", at, card(), 404, "not_found")
 		d.refused("DELETE", at, nil, 404, "not_found")
 		d.refused("POST", at+"/submit", nil, 404, "not_found")
-		d.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 3}, 404, "not_found")
+		d.refused("POST", at+"/consents", obj{"kind": "show_profile", "version": 4}, 404, "not_found")
 		d.refused("DELETE", at+"/consents/show_profile", nil, 404, "not_found")
 		d.refused("POST", at+"/videos", obj{"size_bytes": 10, "duration_ms": 1000, "setting": "match"}, 404, "not_found")
 	}

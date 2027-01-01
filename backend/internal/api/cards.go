@@ -67,7 +67,7 @@ type SearchRequest struct {
 	Position    string `query:"position" enum:"point_guard,shooting_guard,small_forward,power_forward,center" doc:"As the first or the second position"`
 	MinAge      int32  `query:"min_age" minimum:"0" maximum:"100"`
 	MaxAge      int32  `query:"max_age" minimum:"0" maximum:"100" default:"100"`
-	MinHeightCm int32  `query:"min_height_cm" minimum:"0" maximum:"240" doc:"Leaves out players whose height isn't known"`
+	MinHeightCm int32  `query:"min_height_cm" minimum:"0" maximum:"240" doc:"Players whose height isn't known are still shown"`
 	Governorate string `query:"governorate" maxLength:"40"`
 	Hand        string `query:"dominant_hand" enum:"right,left,both"`
 	Name        string `query:"name" maxLength:"40" doc:"Part of the first name"`

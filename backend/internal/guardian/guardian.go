@@ -123,3 +123,16 @@ func Text(kind, language, name, url string) string {
 	}
 	return fmt.Sprintf(ar, name, url)
 }
+
+// InvitationText is the message about an invitation, by the kind of its notification.
+func InvitationText(kind, language, url string) string {
+	words := map[string][2]string{
+		"invitation_received":  {"فيه دعوة تمرين جديدة مستنية ردك. التفاصيل هنا: ", "There is a new tryout invitation waiting for your answer. The details are here: "},
+		"invitation_changed":   {"ميعاد أو مكان تمرينة اتغيّر، ومحتاجين ردك تاني. التفاصيل هنا: ", "The time or place of a tryout changed, and we need your answer again. The details are here: "},
+		"invitation_cancelled": {"دعوة تمرين اتلغت، والميعاد مش قايم. التفاصيل هنا: ", "A tryout was cancelled, so please don't go. The details are here: "},
+	}[kind]
+	if language == "en" {
+		return words[1] + url
+	}
+	return words[0] + url
+}

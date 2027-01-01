@@ -253,7 +253,7 @@ func (q *Queries) SavePhotoViews(ctx context.Context, arg SavePhotoViewsParams) 
 }
 
 const searchCards = `-- name: SearchCards :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, p.no_marketing, (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
     (SELECT coalesce(sum(v.duration_ms), 0) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips_ms,
     is_family($1, p.guardian_id, p.player_user_id)::bool AS mine
 FROM players p
@@ -262,7 +262,7 @@ WHERE p.status = 'published'
   AND ($3::text = '' OR p.category = $3)
   AND ($4::text = '' OR $4 IN (p.position, p.second_position))
   AND age_today(p.birth_date) BETWEEN $5::int AND $6::int
-  AND ($7::int = 0 OR p.height_cm >= $7)
+  AND ($7::int = 0 OR p.height_cm IS NULL OR p.height_cm >= $7)
   AND ($8::text = '' OR p.governorate = $8)
   AND ($9::text = '' OR p.dominant_hand = $9)
   AND ($10::text = '' OR strpos(plain_name(p.first_name), plain_name($10)) > 0)
@@ -292,7 +292,7 @@ type SearchCardsRow struct {
 	Mine    bool
 }
 
-// The plain conditions spare the rule most players. A height that isn't known is no answer to a lowest height.
+// The plain conditions spare the rule most players. A height that isn't known stays in, as in a coach's need.
 func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]SearchCardsRow, error) {
 	rows, err := q.db.Query(ctx, searchCards,
 		arg.Viewer,
@@ -347,6 +347,7 @@ func (q *Queries) SearchCards(ctx context.Context, arg SearchCardsParams) ([]Sea
 			&i.Player.Told18,
 			&i.Player.WeightKg,
 			&i.Player.Clubs,
+			&i.Player.NoMarketing,
 			&i.Clips,
 			&i.ClipsMs,
 			&i.Mine,

@@ -236,7 +236,7 @@ func TestWithdrawalMeetsAnAnswer(t *testing.T) {
 	g, coach := w.signIn(seed.Guardian2), w.signIn(seed.Coach)
 	player, need := g.firstCenter(), coach.need("center", nil)
 	for n := range 60 {
-		g.do("POST", "/players/"+player+"/consents", obj{"kind": "show_profile", "version": 3}, 200, nil)
+		g.do("POST", "/players/"+player+"/consents", obj{"kind": "show_profile", "version": 4}, 200, nil)
 		w.sql("UPDATE players SET status = 'published' WHERE id = $1", player)
 		var i invitation
 		coach.do("POST", "/invitations", with(with(trial("الصالة"), "need_id", need), "player_id", player), 200, &i)

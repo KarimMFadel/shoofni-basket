@@ -35,6 +35,7 @@ type SignUpRequest struct {
 		BirthDate     string    `json:"birth_date" format:"date"`
 		GuardianPhone string    `json:"guardian_phone,omitempty" pattern:"^\\+201[0-9]{9}$" doc:"Needed under 18, by the date in Egypt: guardian_phone_needed without it. Not used from 18 on"`
 		Version       int32     `json:"version,omitempty" doc:"Needed from 18 on: the version of the open_own_account text that the player read and agreed to"`
+		TermsVersion  int32     `json:"terms_version,omitempty" doc:"Needed from 18 on: the version of the terms that was accepted. Not used under 18, as the guardian accepts"`
 		Under18Before bool      `json:"under_18_before,omitempty" doc:"A birth date under 18 was typed on this device in the last 90 days. An adult's sign-up then waits for a reviewer"`
 		Language      string    `json:"language" enum:"ar,en" doc:"Of the screen, and of the text that was read. The guardian's message uses it too"`
 		Client        string    `json:"client" enum:"app,web" doc:"As in login"`
@@ -66,8 +67,9 @@ type MySignUp struct {
 
 type AgreeMyselfRequest struct {
 	Body struct {
-		Version  int32  `json:"version" doc:"The version of the open_own_account text that was read"`
-		Language string `json:"language" enum:"ar,en"`
+		Version      int32  `json:"version" doc:"The version of the open_own_account text that was read"`
+		TermsVersion int32  `json:"terms_version,omitempty" doc:"Needed: the version of the terms that was accepted"`
+		Language     string `json:"language" enum:"ar,en"`
 	}
 }
 
@@ -93,13 +95,14 @@ type DeclineRequest struct {
 type ApproveRequest struct {
 	Body struct {
 		LinkBody
-		Code      string    `json:"code" pattern:"^[0-9]{6}$"`
-		RequestID uuid.UUID `json:"request_id" doc:"From the answer to /guardian-requests/code"`
-		Name      string    `json:"name" minLength:"1" maxLength:"80" doc:"The guardian's. Not used if the phone already has an account"`
-		Relation  string    `json:"relation" enum:"father,mother,other"`
-		Version   int32     `json:"version" doc:"The version of the open_account text that was read and agreed to"`
-		Language  string    `json:"language" enum:"ar,en" doc:"The language of that text on the screen"`
-		Client    string    `json:"client" enum:"app,web" doc:"As in login: approving also signs the guardian in"`
+		Code         string    `json:"code" pattern:"^[0-9]{6}$"`
+		RequestID    uuid.UUID `json:"request_id" doc:"From the answer to /guardian-requests/code"`
+		Name         string    `json:"name" minLength:"1" maxLength:"80" doc:"The guardian's. Not used if the phone already has an account"`
+		Relation     string    `json:"relation" enum:"father,mother,other"`
+		Version      int32     `json:"version" doc:"The version of the open_account text that was read and agreed to"`
+		TermsVersion int32     `json:"terms_version,omitempty" doc:"Needed: the version of the terms that the guardian accepted"`
+		Language     string    `json:"language" enum:"ar,en" doc:"The language of that text on the screen"`
+		Client       string    `json:"client" enum:"app,web" doc:"As in login: approving also signs the guardian in"`
 	}
 }
 
@@ -338,6 +341,9 @@ func (s *Server) signUp(ctx context.Context, _ db.User, in *SignUpRequest) (*Log
 			return err
 		}
 		if adult {
+			if err := s.acceptTerms(ctx, q, me.ID, b.TermsVersion, b.Language); err != nil {
+				return err
+			}
 			from, _ := ctx.Value(cameFromKey{}).(cameFrom)
 			if err := s.openAdult(ctx, q, me, b.Under18Before || from.minor, b.Version, b.Language); err != nil {
 				return err
@@ -444,6 +450,9 @@ func (s *Server) agreeMyself(ctx context.Context, me db.User, in *AgreeMyselfReq
 			if err := becomeAdult(ctx, s.erasing(tx, q), a, held); err != nil {
 				return err
 			}
+		}
+		if err := s.acceptTerms(ctx, q, me.ID, in.Body.TermsVersion, in.Body.Language); err != nil {
+			return err
 		}
 		if err := q.WithdrawOpenAccount(ctx, me.ID); err != nil { // the new yes replaces it
 			return err
@@ -770,6 +779,9 @@ func (s *Server) approve(ctx context.Context, _ db.User, in *ApproveRequest) (*A
 			return err
 		}
 		if _, err := q.LockUser(ctx, me.ID); err != nil {
+			return err
+		}
+		if err := s.acceptTerms(ctx, q, me.ID, b.TermsVersion, b.Language); err != nil {
 			return err
 		}
 		held, err := s.holdReasons(ctx, q, me, r.PlayerPhone)

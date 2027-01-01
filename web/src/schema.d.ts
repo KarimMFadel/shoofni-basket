@@ -1141,6 +1141,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/review/players/{id}/marketing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** May this player's uploads be used in marketing */
+        get: operations["get-marketing"];
+        /** Record that the family or the adult player wants no marketing, or takes that back. The card stays as visible as it was */
+        put: operations["set-marketing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/review/queue": {
         parameters: {
             query?: never;
@@ -1312,6 +1330,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The terms of use, in both languages */
+        get: operations["get-terms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/terms/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept the live terms, when /me says terms_needed. Signing up as an adult, agreeing at 18 and approving a player do it themselves */
+        post: operations["accept-terms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/videos/{id}": {
         parameters: {
             query?: never;
@@ -1384,6 +1436,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptTermsRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AcceptTermsRequestBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The language it was read in
+             * @enum {string}
+             */
+            language: "ar" | "en";
+            /**
+             * Format: int32
+             * @description The version that was on the screen
+             */
+            version: number;
+        };
         AgreeAgainRequestBody: {
             /**
              * Format: uri
@@ -1408,6 +1478,11 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             language: "ar" | "en";
+            /**
+             * Format: int32
+             * @description Needed: the version of the terms that was accepted
+             */
+            terms_version?: number;
             /**
              * Format: int32
              * @description The version of the open_own_account text that was read
@@ -1451,6 +1526,11 @@ export interface components {
              * @description From the answer to /guardian-requests/code
              */
             request_id: string;
+            /**
+             * Format: int32
+             * @description Needed: the version of the terms that the guardian accepted
+             */
+            terms_version?: number;
             /** @description What follows # in the link */
             token: string;
             /**
@@ -2235,6 +2315,26 @@ export interface components {
             /** Format: date-time */
             valid_until: string;
         };
+        MarketingAnswer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MarketingAnswer.json
+             */
+            readonly $schema?: string;
+            /** @description Whether the photo, clips and card may be used in marketing now: the live terms and a consent text that names marketing were agreed to, the card is published, and nobody asked for none. Nothing uses them yet */
+            may_use: boolean;
+        };
+        MarketingRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MarketingRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description false: the family or the adult player asked for no marketing. true: they take that back */
+            allowed: boolean;
+        };
         Me: {
             /**
              * Format: uri
@@ -2271,6 +2371,8 @@ export interface components {
              * @enum {string}
              */
             reviewer_step?: "enrol" | "verify" | "done";
+            /** @description Show the live terms and call /terms/accept. Until then almost everything answers terms_needed, except withdrawing, deleting, reporting and signing out. Never for a player under 18: their guardian accepts */
+            terms_needed: boolean;
             /** @description A reviewer checked this person's identity */
             verified: boolean;
         };
@@ -2317,6 +2419,11 @@ export interface components {
              * @description Always 0: any age can sign up. Kept for older apps
              */
             min_signup_age: number;
+            /**
+             * Format: int32
+             * @description Of the live terms. Send it with an acceptance if the page shows that version
+             */
+            terms_version: number;
         };
         Moment: {
             /** Format: int32 */
@@ -2721,6 +2828,8 @@ export interface components {
             improving?: string;
             /** @enum {string} */
             information_source: "player" | "former_coach" | "match_video";
+            /** @description A reviewer recorded that the family, or the adult player, wants no marketing */
+            no_marketing: boolean;
             /** @description The player signed up themselves, so deleting the card erases that account too */
             own_account: boolean;
             /** @description At most one in each state */
@@ -2876,6 +2985,8 @@ export interface components {
             improving?: string;
             /** @enum {string} */
             information_source: "player" | "former_coach" | "match_video";
+            /** @description A reviewer recorded that the family, or the adult player, wants no marketing */
+            no_marketing: boolean;
             /** @description The player signed up themselves, so deleting the card erases that account too */
             own_account: boolean;
             /** @description At most one in each state */
@@ -3166,6 +3277,11 @@ export interface components {
              * @description From the answer to /signup/code
              */
             request_id: string;
+            /**
+             * Format: int32
+             * @description Needed from 18 on: the version of the terms that was accepted. Not used under 18, as the guardian accepts
+             */
+            terms_version?: number;
             /** @description A birth date under 18 was typed on this device in the last 90 days. An adult's sign-up then waits for a reviewer */
             under_18_before?: boolean;
             /**
@@ -3173,6 +3289,21 @@ export interface components {
              * @description Needed from 18 on: the version of the open_own_account text that the player read and agreed to
              */
             version?: number;
+        };
+        Terms: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Terms.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Plain text. A line that begins with # or ## is a heading, one with - a point */
+            text_ar: string;
+            text_en: string;
+            /** Format: int32 */
+            version: number;
         };
         Upload: {
             /**
@@ -3551,7 +3682,7 @@ export interface operations {
                 position?: "point_guard" | "shooting_guard" | "small_forward" | "power_forward" | "center";
                 min_age?: number;
                 max_age?: number;
-                /** @description Leaves out players whose height isn't known */
+                /** @description Players whose height isn't known are still shown */
                 min_height_cm?: number;
                 governorate?: string;
                 dominant_hand?: "right" | "left" | "both";
@@ -5825,6 +5956,70 @@ export interface operations {
             };
         };
     };
+    "get-marketing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketingAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "set-marketing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketingRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "review-queue": {
         parameters: {
             query?: never;
@@ -6157,6 +6352,69 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MySignUp"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-terms": {
+        parameters: {
+            query?: {
+                /** @description An older version that somebody accepted. Leave it out for the live one */
+                version?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Terms"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "accept-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptTermsRequestBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

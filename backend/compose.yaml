@@ -19,6 +19,7 @@ services:
     command: sh -c "scouting migrate && scouting seed && exec scouting serve"
     environment:
       APP_ENV: dev
+      TERMS_NEEDED: "no" # until the website asks for them
       DATABASE_URL: postgres://scouting:dev@db:5432/scouting
       S3_ENDPOINT: http://s3:8333
       S3_PUBLIC_ENDPOINT: http://localhost:8333

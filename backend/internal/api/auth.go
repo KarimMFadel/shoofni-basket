@@ -25,6 +25,7 @@ type Meta struct {
 	MaxClips         int    `json:"max_clips"`
 	MaxPlayerSeconds int    `json:"max_player_seconds" doc:"All clips of one player together"`
 	MaxUploadBytes   int64  `json:"max_upload_bytes"`
+	TermsVersion     int32  `json:"terms_version" doc:"Of the live terms. Send it with an acceptance if the page shows that version"`
 	MinSignUpAge     int    `json:"min_signup_age" doc:"Always 0: any age can sign up. Kept for older apps"`
 	MaxSignUpAge     int    `json:"max_signup_age" doc:"Always 100: a birth date of longer ago is a typing mistake"`
 	AdultAge         int    `json:"adult_age" doc:"From this age on a player signs up without a guardian"`
@@ -73,6 +74,7 @@ type Me struct {
 	Mandates      []Mandate `json:"mandates" doc:"The clubs this person may act for now"`
 	PlayerAccount string    `json:"player_account,omitempty" enum:"waiting,held,open,closed" doc:"Only for a player who signed up. Until it is open, only /signup works. Left out for an adult player whose account is open: they may do all a guardian may, for their own card"`
 	Cards         string    `json:"cards" enum:"open,needs_check,shut" doc:"Whether I see other families' cards. needs_check: an adult waits for a reviewer. My own are always there"`
+	TermsNeeded   bool      `json:"terms_needed" doc:"Show the live terms and call /terms/accept. Until then almost everything answers terms_needed, except withdrawing, deleting, reporting and signing out. Never for a player under 18: their guardian accepts"`
 	AdultPlayer   bool      `json:"adult_player" doc:"A player of 18 or older with an account of their own, and no guardian"`
 }
 
@@ -158,8 +160,9 @@ var (
 
 func (s *Server) authRoutes() {
 	handle(s, public, "account", "get-meta", "GET", "/meta", "Limits and versions the clients need",
-		func(context.Context, db.User, *Empty) (*Out[Meta], error) {
-			return out(Meta{s.cfg.MinAppVersion, s.cfg.MaxClips, s.cfg.MaxPlayerSeconds, s.cfg.MaxUploadBytes, 0, oldest, guardian.Adult, 0, oldest}), nil
+		func(ctx context.Context, _ db.User, _ *Empty) (*Out[Meta], error) {
+			terms, err := s.q.LiveTerms(ctx)
+			return out(Meta{s.cfg.MinAppVersion, s.cfg.MaxClips, s.cfg.MaxPlayerSeconds, s.cfg.MaxUploadBytes, terms, 0, oldest, guardian.Adult, 0, oldest}), err
 		})
 	handle(s, public, "account", "request-code", "POST", "/auth/code", "Send a login code", s.requestCode)
 	handle(s, public, "account", "login", "POST", "/auth/login", "Sign in with a code", s.login)
@@ -451,6 +454,11 @@ func (s *Server) showMe(ctx context.Context, u db.User) (Me, error) {
 	}
 	if m.Cards, err = s.q.CardsAccess(ctx, db.CardsAccessParams{Viewer: u.ID, AdultsNeedCheck: s.cfg.AdultsNeedCheck}); err != nil {
 		return Me{}, err
+	}
+	if s.cfg.TermsNeeded {
+		if m.TermsNeeded, err = s.q.TermsWanted(ctx, u.ID); err != nil {
+			return Me{}, err
+		}
 	}
 	if u.IsReviewer {
 		if m.ReviewerStep, err = s.reviewerStep(ctx, u); err != nil {

@@ -208,7 +208,7 @@ func Test18TomorrowIsNoWayIn(t *testing.T) {
 		}
 		w.sql("UPDATE guardian_requests SET expires_at = now()") // the guardian's days are over, not the player's
 		w.cleanUp()
-		p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 200, nil)
+		p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
 		if s, want := p.signup().State, map[bool]string{false: "open", true: "held"}[before]; s != want {
 			t.Errorf("said 15 before %v: %s", before, s)
 		}
@@ -258,7 +258,7 @@ func TestAReportNamesWhoAnsweredThen(t *testing.T) {
 	i, _, _ := confirmedFor(coach, w.signIn(seed.Officer), id)
 	g.do("POST", "/invitations/"+i.ID+"/guardian-decision", obj{"revision": 1, "accept": false}, 200, nil)
 	w.born(p.device, bornToday(18))
-	p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 200, nil)
+	p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
 	coach.do("POST", "/reports", obj{"about": "guardian", "invitation_id": i.ID, "reason": "behaviour"}, 200, nil)
 	if w.count("SELECT count(*) FROM reports WHERE about_id = $1", g.me().ID) != 1 {
 		t.Fatal("the player of 18 was reported")
@@ -269,7 +269,7 @@ func TestBecomingAnAdultEndsTheRequest(t *testing.T) {
 	w := newWorld(t)
 	p := w.signUp(1, stranger2)
 	w.born(p.device, bornToday(18))
-	p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar"}, 200, nil)
+	p.do("POST", "/signup/agree", obj{"version": 2, "language": "ar", "terms_version": 1}, 200, nil)
 	if w.count("SELECT count(*) FROM guardian_requests") != 0 {
 		t.Fatal("the request would erase the account later")
 	}

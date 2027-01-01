@@ -53,6 +53,8 @@ func run(ctx context.Context, log *slog.Logger, command string) error {
 		CodesPerAddress: number("CODES_PER_ADDRESS", 60), BehindProxy: os.Getenv("BEHIND_PROXY") == "yes",
 		// Karim was told that any adult can sign up, and hasn't decided. "no" lets every adult see the cards at once.
 		AdultsNeedCheck: env("ADULTS_NEED_CHECK", "yes") != "no", CardsPerDay: number("CARDS_PER_DAY", 200),
+		// "no" only until the website asks for them.
+		TermsNeeded:       env("TERMS_NEEDED", "yes") != "no",
 		SignUpsPerAddress: number("SIGNUPS_PER_ADDRESS", 20),
 		// Proposals, not Karim's decisions.
 		Guardian: guardian.Rules{

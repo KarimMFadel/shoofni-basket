@@ -190,3 +190,22 @@ FROM needs n JOIN users u ON u.id = n.coach_id JOIN clubs c ON c.id = n.club_id
 LEFT JOIN responses r ON r.need_id = n.id
 WHERE n.id IN (SELECT latest.id FROM needs latest ORDER BY latest.id DESC LIMIT 100)
 GROUP BY n.id, u.name, c.name ORDER BY n.id DESC;
+
+-- name: InvitationTextsDue :many
+-- News for whoever answers for the player, unless they already read it on the site. The latest for each invitation.
+WITH due AS (
+    UPDATE notifications n SET text_queued_at = now() FROM invitations i JOIN players p ON p.id = i.player_id
+    WHERE n.invitation_id = i.id AND n.user_id = p.guardian_id AND n.text_queued_at IS NULL AND n.read_at IS NULL
+      AND n.kind IN ('invitation_received', 'invitation_changed', 'invitation_cancelled') AND n.created_at > now() - interval '1 day'
+    RETURNING n.id, n.user_id, i.id AS invitation_id, n.kind)
+SELECT DISTINCT ON (d.user_id, d.invitation_id) d.user_id, d.invitation_id, d.kind FROM due d
+WHERE (SELECT count(*) FROM notifications o WHERE o.user_id = d.user_id AND o.text_queued_at > now() - interval '1 day') < @most::int
+ORDER BY d.user_id, d.invitation_id, d.id DESC;
+
+-- name: InvitationText :one
+-- If it is still true. One that ended because the family withdrew needs no message to them.
+SELECT g.phone::text AS phone, coalesce(g.language, 'ar')::text AS language
+FROM invitations i JOIN players p ON p.id = i.player_id JOIN users g ON g.id = p.guardian_id
+WHERE i.id = @invitation_id AND g.id = @user_id AND g.phone IS NOT NULL AND g.suspended_at IS NULL AND i.shown_to_guardian AND i.starts_at > now()
+  AND CASE WHEN @kind::text = 'invitation_cancelled' THEN i.state = 'cancelled' AND i.ended_by <> 'guardian' AND family_agrees(p.id, i.coach_id, i.club_id)
+      ELSE i.state = 'awaiting_guardian' END;

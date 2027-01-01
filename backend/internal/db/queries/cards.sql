@@ -20,7 +20,7 @@ WHERE u.id = @id;
 UPDATE users SET may_see_cards = NULL WHERE id = $1 AND may_see_cards;
 
 -- name: SearchCards :many
--- The plain conditions spare the rule most players. A height that isn't known is no answer to a lowest height.
+-- The plain conditions spare the rule most players. A height that isn't known stays in, as in a coach's need.
 SELECT sqlc.embed(p), (SELECT count(*) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips,
     (SELECT coalesce(sum(v.duration_ms), 0) FROM videos v WHERE v.player_id = p.id AND v.status = 'approved')::int AS clips_ms,
     is_family(@viewer, p.guardian_id, p.player_user_id)::bool AS mine
@@ -30,7 +30,7 @@ WHERE p.status = 'published'
   AND (@category::text = '' OR p.category = @category)
   AND (@position::text = '' OR @position IN (p.position, p.second_position))
   AND age_today(p.birth_date) BETWEEN @min_age::int AND @max_age::int
-  AND (@min_height_cm::int = 0 OR p.height_cm >= @min_height_cm)
+  AND (@min_height_cm::int = 0 OR p.height_cm IS NULL OR p.height_cm >= @min_height_cm)
   AND (@governorate::text = '' OR p.governorate = @governorate)
   AND (@hand::text = '' OR p.dominant_hand = @hand)
   AND (@name::text = '' OR strpos(plain_name(p.first_name), plain_name(@name)) > 0)

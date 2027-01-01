@@ -65,6 +65,7 @@ type ConsentText struct {
 	ValidDays int32
 	BodyEn    string
 	Everyone  bool
+	Marketing bool
 }
 
 type GuardianRequest struct {
@@ -158,6 +159,7 @@ type Notification struct {
 	ReadAt       *time.Time
 	CreatedAt    time.Time
 	NeedID       *uuid.UUID
+	TextQueuedAt *time.Time
 }
 
 type Passkey struct {
@@ -231,6 +233,7 @@ type Player struct {
 	Told18           *time.Time
 	WeightKg         *int32
 	Clubs            []byte
+	NoMarketing      bool
 }
 
 type PlayerAccount struct {
@@ -292,6 +295,20 @@ type Session struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	PasskeyAt *time.Time
+}
+
+type Term struct {
+	Version   int32
+	TextAr    string
+	TextEn    string
+	CreatedAt time.Time
+}
+
+type TermsAccepted struct {
+	UserID     uuid.UUID
+	Version    int32
+	Language   string
+	AcceptedAt time.Time
 }
 
 type User struct {

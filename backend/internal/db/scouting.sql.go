@@ -366,6 +366,71 @@ func (q *Queries) InvitationProblem(ctx context.Context, id uuid.UUID) (string, 
 	return column_1, err
 }
 
+const invitationText = `-- name: InvitationText :one
+SELECT g.phone::text AS phone, coalesce(g.language, 'ar')::text AS language
+FROM invitations i JOIN players p ON p.id = i.player_id JOIN users g ON g.id = p.guardian_id
+WHERE i.id = $1 AND g.id = $2 AND g.phone IS NOT NULL AND g.suspended_at IS NULL AND i.shown_to_guardian AND i.starts_at > now()
+  AND CASE WHEN $3::text = 'invitation_cancelled' THEN i.state = 'cancelled' AND i.ended_by <> 'guardian' AND family_agrees(p.id, i.coach_id, i.club_id)
+      ELSE i.state = 'awaiting_guardian' END
+`
+
+type InvitationTextParams struct {
+	InvitationID uuid.UUID
+	UserID       uuid.UUID
+	Kind         string
+}
+
+type InvitationTextRow struct {
+	Phone    string
+	Language string
+}
+
+// If it is still true. One that ended because the family withdrew needs no message to them.
+func (q *Queries) InvitationText(ctx context.Context, arg InvitationTextParams) (InvitationTextRow, error) {
+	row := q.db.QueryRow(ctx, invitationText, arg.InvitationID, arg.UserID, arg.Kind)
+	var i InvitationTextRow
+	err := row.Scan(&i.Phone, &i.Language)
+	return i, err
+}
+
+const invitationTextsDue = `-- name: InvitationTextsDue :many
+WITH due AS (
+    UPDATE notifications n SET text_queued_at = now() FROM invitations i JOIN players p ON p.id = i.player_id
+    WHERE n.invitation_id = i.id AND n.user_id = p.guardian_id AND n.text_queued_at IS NULL AND n.read_at IS NULL
+      AND n.kind IN ('invitation_received', 'invitation_changed', 'invitation_cancelled') AND n.created_at > now() - interval '1 day'
+    RETURNING n.id, n.user_id, i.id AS invitation_id, n.kind)
+SELECT DISTINCT ON (d.user_id, d.invitation_id) d.user_id, d.invitation_id, d.kind FROM due d
+WHERE (SELECT count(*) FROM notifications o WHERE o.user_id = d.user_id AND o.text_queued_at > now() - interval '1 day') < $1::int
+ORDER BY d.user_id, d.invitation_id, d.id DESC
+`
+
+type InvitationTextsDueRow struct {
+	UserID       uuid.UUID
+	InvitationID uuid.UUID
+	Kind         string
+}
+
+// News for whoever answers for the player, unless they already read it on the site. The latest for each invitation.
+func (q *Queries) InvitationTextsDue(ctx context.Context, most int32) ([]InvitationTextsDueRow, error) {
+	rows, err := q.db.Query(ctx, invitationTextsDue, most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InvitationTextsDueRow{}
+	for rows.Next() {
+		var i InvitationTextsDueRow
+		if err := rows.Scan(&i.UserID, &i.InvitationID, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const invitationsFor = `-- name: InvitationsFor :many
 SELECT i.id, i.need_id, i.player_id, i.coach_id, i.club_id, i.state, i.revision, i.starts_at, i.venue, i.handover, i.cost_note, i.club_decided_by, i.club_decided_at, i.shown_to_guardian, i.guardian_decided_at, i.share_phone, i.end_reason, i.created_at, i.updated_at, i.ended_by, i.over_at, i.deciders, (is_family($1, p.guardian_id, p.player_user_id) OR family_agrees(p.id, i.coach_id, i.club_id)
         AND (p.status = 'published' OR i.over_at IS NULL AND i.state IN ('awaiting_club', 'awaiting_guardian', 'accepted')))::bool AS shows_player,
@@ -879,7 +944,7 @@ func (q *Queries) NeedsOfCoach(ctx context.Context, coachID uuid.UUID) ([]Need, 
 }
 
 const playersForNeed = `-- name: PlayersForNeed :many
-SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, r.decision, r.note AS response_note, r.updated_at AS responded_at,
+SELECT p.id, p.guardian_id, p.synthetic, p.first_name, p.birth_date, p.category, p.position, p.second_position, p.height_cm, p.height_measured_on, p.dominant_hand, p.experience, p.registration, p.governorate, p.travel, p.training_days, p.strengths, p.improving, p.stats, p.source, p.status, p.review_note, p.created_at, p.updated_at, p.revision, p.player_user_id, p.guardian_called_at, p.told_soon_18, p.told_18, p.weight_kg, p.clubs, p.no_marketing, r.decision, r.note AS response_note, r.updated_at AS responded_at,
     EXISTS (SELECT 1 FROM consents c WHERE c.player_id = p.id AND c.kind = 'ask_previous_club'
             AND c.withdrawn_at IS NULL AND c.expires_at > now()) AS may_ask_previous_club,
     viewer_sees_player(n.coach_id, p.id, $1)::bool AS current_yes -- an older one covers neither the photo nor the clubs
@@ -946,6 +1011,7 @@ func (q *Queries) PlayersForNeed(ctx context.Context, arg PlayersForNeedParams) 
 			&i.Player.Told18,
 			&i.Player.WeightKg,
 			&i.Player.Clubs,
+			&i.Player.NoMarketing,
 			&i.Decision,
 			&i.ResponseNote,
 			&i.RespondedAt,
