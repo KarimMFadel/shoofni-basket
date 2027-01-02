@@ -19,7 +19,7 @@ import { revalidate, run, type Phone } from './run';
 import './shell.css';
 
 /** Changes when what is kept changes its shape, so an old visit starts again. */
-const version = '4';
+const version = '5';
 
 interface Kept {
   version: string;
@@ -62,7 +62,7 @@ function save() {
 
 /** Everybody the visitor can be from the start. */
 const people: Record<string, { user?: string; name: () => string; text: () => string; home: () => string }> = {
-  visitor: { name: () => t('زائر', 'Visitor'), text: () => t('لسه من غير حساب. يقدر يفتح حساب لاعب جديد', 'No account yet. Can open a new player account'), home: () => '/' },
+  visitor: { name: () => t('زائر', 'Visitor'), text: () => t('لسه من غير حساب. يقدر يفتح حساب لاعب أو مدرب', 'No account yet. Can open an account as a player or a coach'), home: () => '/' },
   player: { user: seeded.player, name: () => t('مريم، لاعبة ١٤ سنة', 'Mariam, a player of 14'), text: () => t('كارتها وفيديوهاتها، والدعوة اللي جات لها', 'Her card and videos, and the invitation she got'), home: () => '/players' },
   guardian: { user: seeded.guardian, name: () => t('ولي أمر مريم', "Mariam's guardian"), text: () => t('بيوافق على الكارت، وبيرد على الدعوات', 'Agrees to the card and answers invitations'), home: () => '/players' },
   adult: { user: seeded.adult, name: () => t('سيف، لاعب ٢١ سنة', 'Seif, a player of 21'), text: () => t('بيقرر لنفسه من غير ولي أمر', 'Decides alone, without a guardian'), home: () => '/players' },
@@ -78,6 +78,7 @@ function nameOf(key: string) {
   const u = backend.user(key.slice(2));
   if (!u) return t('زائر', 'Visitor');
   if (u.player || u.adult) return t(`${u.name}، حساب لاعب جديد`, `${named(u.name)}, a new player account`);
+  if (u.coach || u.due) return t(`${u.name}، حساب مدرب جديد`, `${named(u.name)}, a new coach account`);
   const child = backend.data.players.find((p) => p.owner === u.id)?.first_name ?? backend.data.users.find((x) => x.player?.guardian === u.id)?.name;
   return child ? t(`ولي أمر ${child}`, `${named(child)}'s guardian`) : t('ولي أمر', 'Guardian');
 }
@@ -88,6 +89,7 @@ const keyOf = (user: string) => Object.keys(people).find((k) => people[k]!.user 
 /** Whoever signs in on a phone owns it from then on, and the next newcomer gets another. */
 function changed() {
   const here = phones[now];
+  if (message?.kind === 'coach_opened' && !backend.user(message.to.user)) message = undefined;
   if (here?.user && backend.user(here.user) && keyOf(here.user) !== now) {
     delete phones[now];
     now = here.key = keyOf(here.user);
@@ -158,6 +160,12 @@ const tour: { who: string; path: () => string; title: () => string; text: () => 
     text: () => t('اللاعبة شايفة كارتها، وتقدر تضيف صورة وفيديو وتعدّل بياناتها.', 'The player sees her card, and can add a photo and videos and edit her details.'),
   },
   {
+    who: 'visitor',
+    path: () => '/join/coach',
+    title: () => t('مدرب بيفتح حساب', 'A coach opens an account'),
+    text: () => t('اكتب اسم ونادي ورقم من خيالك. بعد الكود، الحساب بيستنى المراجع: هنا ٥ ثواني بس.', 'Make up a name, a club and a number. After the code the account waits for the reviewer, which takes 5 seconds here.'),
+  },
+  {
     who: 'coach',
     path: () => '/cards',
     title: () => t('المدرب بيدوّر', 'The coach searches'),
@@ -167,7 +175,7 @@ const tour: { who: string; path: () => string; title: () => string; text: () => 
     who: 'coach',
     path: () => '/cards/p-seif',
     title: () => t('صفحة اللاعب', "A player's page"),
-    text: () => t('الفيديو والسيرة الذاتية والمهارات. دوس «ادعيه لتمرينة» وابعت دعوة.', 'The video, the CV and the skills. Press "Invite to a tryout" and send an invitation.'),
+    text: () => t('الفيديو والسيرة الذاتية والمهارات. دوس «مهتم»، أو «ادعيه لتمرينة» وابعت دعوة.', 'The video, the CV and the skills. Press "Interested", or "Invite to a tryout" and send an invitation.'),
   },
   {
     who: 'guardian',
@@ -186,7 +194,7 @@ function go(n: number) {
 
 // --- Messages
 
-const inWords: Record<Message['kind'], (name: string, adult?: boolean) => [title: string, text: string, press?: string]> = {
+const inWords: Record<Message['kind'], (name: string, adult?: boolean, m?: Message) => [title: string, text: string, press?: string]> = {
   guardian_asked: (n) => [t('رسالة واتساب لولي الأمر (تمثيل)', 'A WhatsApp message to the guardian (pretend)'), t(`مطلوب موافقتك على حساب ${n}. هنا مفيش رسالة اتبعتت لحد.`, `${n} needs your approval for an account. Nothing was sent to anybody.`), t('افتحها كولي الأمر', 'Open it as the guardian')],
   account_opened: (n) => [t('حساب اللاعب اتفتح', "The player's account is open"), t(`دلوقتي دور كارت ${n}.`, `${n} can make a card now.`), t('كمّل كلاعب', 'Go on as the player')],
   card_to_decide: (n) => [t('إشعار لولي الأمر', 'The guardian is notified'), t(`كارت ${n} جاهز، ومحتاج موافقتك قبل ما يظهر.`, `${n} made a card. It needs your yes before it shows.`), t('شوفه كولي الأمر', 'See it as the guardian')],
@@ -198,6 +206,8 @@ const inWords: Record<Message['kind'], (name: string, adult?: boolean) => [title
   accepted: (n) => [t('الموافقة وصلت للمدرب', 'The coach knows it is a yes'), t(`تمرينة ${n} اتأكدت.`, `${n}'s tryout is confirmed.`), t('شوفها كمدرب', 'See it as the coach')],
   declined: (n) => [t('الاعتذار وصل للمدرب', 'The coach knows it is a no'), t(`دعوة ${n} اتقفلت.`, `${n}'s invitation is closed.`), t('شوفها كمدرب', 'See it as the coach')],
   cancelled: (n) => [t('الإلغاء وصل للطرف التاني', 'The other side knows it is cancelled'), t(`دعوة ${n} اتلغت.`, `${n}'s invitation is cancelled.`), t('شوفها من عنده', 'See it from their side')],
+  coach_opened: (n) => [t('المراجع وافق على حساب المدرب', "The reviewer approved the coach's account"), t(`${n} يقدر يشوف اللاعيبة ويدعيهم دلوقتي. هنا ده بيحصل لوحده، وفي الموقع حد بيتأكد من النادي.`, `${n} can see the players and invite them now. Here this happens by itself. On the site a person checks with the club.`), t('كمّل كمدرب', 'Go on as the coach')],
+  interested: (n, adult, m) => [t('الإشعار وصل', 'They were notified'), adult ? t(`${n} ${m?.girl ? 'وصلها' : 'وصله'} إن المدرب مهتم.`, `${n} knows that the coach is interested.`) : m?.both ? t(`${n} تحت ١٨، فالإشعار وصل لولي الأمر كمان.`, `${n} is under 18, so the guardian is notified too.`) : t(`${n} تحت ١٨، فالإشعار وصل لولي الأمر.`, `${n} is under 18, so the guardian is notified.`), adult ? t('شوفه من عند اللاعب', 'See it as the player') : t('شوفه كولي الأمر', 'See it as the guardian')],
   refused: (n) => [t('ولي الأمر رفض', 'The guardian declined'), t(`حساب ${n} ما اتفتحش، والبيانات اتمسحت.`, `${n}'s account did not open, and the details are erased.`)],
 };
 function arrived(m: Message) {
@@ -246,7 +256,7 @@ function draw() {
   bar.classList.toggle('touring', !!at && !message);
   bar.setAttribute('aria-label', t('النموذج', 'The prototype'));
   Object.assign(bar, { lang: t('ar-EG', 'en'), dir: t('rtl', 'ltr') });
-  const words = message && inWords[message.kind](named(message.name), message.adult);
+  const words = message && inWords[message.kind](named(message.name), message.adult, message);
   bar.replaceChildren(
     el(
       'div',
@@ -293,8 +303,8 @@ function draw() {
 
 /** Where somebody could type a real person's details, or not know how to go on. */
 function hintFor(path: string) {
-  if (/^\/(signup|approve|players\/new)/.test(path)) return t('اكتب بيانات من خيالك، مش بيانات حد حقيقي.', "Make the details up. Don't write a real person's.");
-  if (path.startsWith('/login')) return t('عايز تشوف الموقع كمدرب أو لاعب أو ولي أمر؟ دوس «غيّر» فوق واختار.', 'To see the site as a coach, a player or a guardian, press "Change" above and choose.');
+  if (/^\/(signup|join|approve|players\/new)/.test(path)) return t('اكتب بيانات من خيالك، مش بيانات حد حقيقي.', "Make the details up. Don't write a real person's.");
+  if (path.startsWith('/login')) return t('عايز تشوف الموقع كمدرب أو لاعب جاهز؟ دوس «غيّر» فوق واختار.', 'To see the site as a coach or a player who is already there, press "Change" above and choose.');
   return '';
 }
 
