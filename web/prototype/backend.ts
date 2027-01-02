@@ -29,6 +29,11 @@ interface User {
   name: string;
   phone: string;
   coach?: boolean;
+  /** A coach's club and role, in their own words. */
+  club?: string;
+  title?: string;
+  /** When the reviewer gets to a new coach, who sees no player until then. */
+  due?: number;
   /** Under 18, with an account of their own. */
   player?: Account;
   /** A player of 18 or over, who signed up with this date of birth. */
@@ -62,6 +67,8 @@ interface Kept extends Omit<Player, 'adult' | 'shown_to' | 'social_shown' | 'pho
 interface Sent {
   id: string;
   coach: string;
+  /** As they were, because the coach may erase the account. */
+  from: { coach: string; club: string };
   need: string;
   player: string;
   details: Details;
@@ -72,6 +79,13 @@ interface Sent {
   ended_by?: Invitation['ended_by'];
   updated_at: string;
 }
+/** What the family reads when a coach presses "interested". `player` is for the guardian. */
+export interface Interest {
+  coach: string;
+  club: string;
+  player?: string;
+  girl: boolean;
+}
 interface Data {
   ids: number;
   users: User[];
@@ -79,19 +93,24 @@ interface Data {
   needs: (Plain<Schemas['Need']> & { coach: string })[];
   responses: Record<string, Schemas['Response']>;
   invitations: Sent[];
-  notices: (Schemas['Notification'] & { to: string })[];
+  notices: (Schemas['Notification'] & { to: string; interest?: Interest })[];
+  /** Coach and player, once each. */
+  interests: string[];
   reports: (Plain<Schemas['MyReport']> & { by: string })[];
-  blocks: (Plain<Schemas['Block']> & { by: string; coach: string })[];
+  blocks: (Plain<Schemas['Block']> & { by: string; coach: string; club: string })[];
 }
 
 /** Something that reaches a person outside the page, such as a WhatsApp message. */
 export interface Message {
   to: { user?: string; token?: string };
-  kind: 'guardian_asked' | 'account_opened' | 'card_to_decide' | 'published' | 'photo' | 'video' | 'invited' | 'changed' | 'accepted' | 'declined' | 'cancelled' | 'refused';
+  kind: 'guardian_asked' | 'account_opened' | 'card_to_decide' | 'published' | 'photo' | 'video' | 'invited' | 'changed' | 'accepted' | 'declined' | 'cancelled' | 'refused' | 'coach_opened' | 'interested';
   name: string;
   path: string;
   /** The player answers for themselves. */
   adult?: boolean;
+  girl?: boolean;
+  /** Under 18 with an account of their own, so two people were notified. */
+  both?: boolean;
 }
 
 class Refused extends Error {
@@ -127,7 +146,7 @@ const secret = () => Array.from(crypto.getRandomValues(new Uint8Array(43)), (b) 
 export const seeded = { coach: 'u-coach', guardian: 'u-guardian', player: 'u-player', adult: 'u-adult', mariam: 'p-mariam', invitation: 'i-first', request: 'u-waiting' };
 
 function start(): Data {
-  const data: Data = { ids: 0, users: [], players: [], needs: [], responses: {}, invitations: [], notices: [], reports: [], blocks: [] };
+  const data: Data = { ids: 0, users: [], players: [], needs: [], responses: {}, invitations: [], notices: [], interests: [], reports: [], blocks: [] };
   const agreed = (kind: string): Schemas['Consent'] => ({
     kind,
     version: texts.find((t) => t.kind === kind)!.version,
@@ -199,6 +218,7 @@ function start(): Data {
   data.invitations.push({
     id: seeded.invitation,
     coach: seeded.coach,
+    from: { coach: 'كابتن طارق', club: club.name },
     need: 'n-first',
     player: seeded.mariam,
     details: { starts_at: inDays(5, 18), venue: 'الصالة المغطاة، بوابة ٢', handover: 'منى، إدارية السلة', cost_note: 'مفيش' },
@@ -320,6 +340,13 @@ export class Backend {
   tick() {
     let changed = false;
     const past = (x: { due?: number }) => !!x.due && x.due <= Date.now();
+    for (const u of this.data.users.filter(past)) {
+      u.due = undefined;
+      u.coach = true;
+      this.notify([u.id], 'cards_opened');
+      this.tell({ to: { user: u.id }, kind: 'coach_opened', name: u.name, path: '/cards' });
+      changed = true;
+    }
     for (const p of this.data.players) {
       const family = [p.owner, p.self];
       const path = `/players/${p.id}`;
@@ -351,19 +378,20 @@ export class Backend {
     return changed;
   }
 
-  private notify(to: (string | undefined)[], kind: string, about: { player?: string; invitation?: string } = {}) {
+  private notify(to: (string | undefined)[], kind: string, about: { player?: string; invitation?: string; interest?: Interest } = {}) {
     for (const user of new Set(to))
       if (user)
-        this.data.notices.unshift({ id: this.id('t'), to: user, kind, created_at: now(), invitation_id: about.invitation ?? null, player_id: about.player ?? null, read: false });
+        this.data.notices.unshift({ id: this.id('t'), to: user, kind, created_at: now(), invitation_id: about.invitation ?? null, player_id: about.player ?? null, read: false, ...(about.interest && { interest: about.interest }) });
   }
+  private clubOf = (coach: string) => this.user(coach)?.club ?? club.name;
 
   // --- What each side may see
 
   private yes = (p: Kept, kind: string) => p.consents.some((c) => c.kind === kind && !c.withdrawn_at && Date.parse(c.expires_at) > Date.now());
   private adult = (p: Kept) => ageOf(p.birth_date) >= adultAge;
   private visible = (p: Kept) => p.status === 'published' && this.yes(p, this.adult(p) ? 'show_own_profile' : 'show_profile');
-  private blocked = (p: Kept, viewer: string) => this.data.blocks.some((b) => b.by === p.owner && (b.coach === viewer || (b.who === 'club' && this.user(viewer)?.coach)));
-  private seen = (p: Kept, viewer: string) => this.mine(p, viewer) || (this.visible(p) && !this.blocked(p, viewer));
+  private blocked = (p: Kept, viewer: string) => this.data.blocks.some((b) => b.by === p.owner && (b.coach === viewer || (b.who === 'club' && !!this.user(viewer)?.coach && b.club === this.clubOf(viewer))));
+  private seen = (p: Kept, viewer: string) => this.mine(p, viewer) || (this.visible(p) && !this.blocked(p, viewer) && !this.user(viewer)?.due);
   private mine = (p: Kept, viewer: string) => p.owner === viewer || p.self === viewer;
 
   private address(kept: string): string {
@@ -446,7 +474,7 @@ export class Backend {
 
   private shown(i: Sent, viewer: string): Invitation {
     const p = this.player(i.player),
-      coach = this.user(i.coach)?.name ?? 'كابتن طارق', // The invitation stays when the coach erases the account.
+      coach = i.from.coach,
       as = i.coach === viewer ? 'coach' : p.owner === viewer ? 'guardian' : p.self === viewer ? 'player' : undefined;
     if (!as) throw notFound();
     const hidden = as === 'coach' && !this.seen(p, viewer);
@@ -455,7 +483,7 @@ export class Backend {
       id: i.id,
       as,
       adult: this.adult(p),
-      club,
+      club: { ...club, name: i.from.club },
       coach_name: coach,
       confirmed_by: null,
       details: i.details,
@@ -477,12 +505,12 @@ export class Backend {
       name: u.name,
       phone: u.phone,
       adult_player: !!u.adult,
-      cards: 'open',
+      cards: u.due ? 'needs_check' : 'open',
       is_reviewer: false,
       verified: !!u.coach,
       terms_needed: false,
       ...(u.player && { player_account: u.player.state }),
-      mandates: u.coach ? [{ id: 'm', club_id: club.id, club_name: club.name, kind: 'coach', title: 'مدرب الناشئين', active: true, valid_until: now(200 * day) }] : [],
+      mandates: u.coach || u.due ? [{ id: 'm', club_id: club.id, club_name: this.clubOf(u.id), kind: 'coach', title: u.title ?? 'مدرب الناشئين', active: !u.due, valid_until: now(200 * day) }] : [],
     };
   }
 
@@ -510,6 +538,17 @@ export class Backend {
     this.data.invitations = this.data.invitations.filter((i) => i.player !== p.id);
     this.data.players = this.data.players.filter((x) => x !== p);
     this.data.notices = this.data.notices.filter((n) => n.player_id !== p.id);
+    this.data.interests = this.data.interests.filter((x) => !x.endsWith(`/${p.id}`));
+  }
+  /** What a coach leaves behind. The invitations stay, closed. */
+  private eraseCoach(u: User) {
+    if (!u.coach) return u;
+    const d = this.data;
+    for (const i of d.invitations.filter((i) => i.coach === u.id && this.live(i))) this.end(i, 'cancelled', 'system', 'no_longer_allowed');
+    for (const n of d.needs.filter((n) => n.coach === u.id)) for (const key of Object.keys(d.responses)) if (key.startsWith(`${n.id}/`)) delete d.responses[key];
+    d.needs = d.needs.filter((n) => n.coach !== u.id);
+    d.interests = d.interests.filter((x) => !x.startsWith(`${u.id}/`));
+    return u;
   }
   private eraseUser(u: User) {
     for (const p of this.data.players.filter((p) => this.mine(p, u.id))) this.erase(p);
@@ -573,7 +612,21 @@ export class Backend {
       const b = body as Schemas['LoginRequestBody'];
       this.check(b.code);
       const u = d.users.find((x) => x.phone === b.phone);
-      if (!u) throw new Refused(401, 'wrong_code'); // As on the real site. The bar says how to be somebody else.
+      // The real site says 'wrong_code' here too. Youssef took that for a fault, so here the page offers a new account.
+      if (!u) throw new Refused(404, 'no_account');
+      session.user = u.id;
+      return { me: this.me(u) } satisfies Schemas['LoginResultBody'];
+    }
+    if (is('POST', 'coach-signup')) {
+      const b = body as { name: string; club: string; title: string; phone: string; code: string };
+      this.check(b.code);
+      const old = d.users.find((x) => x.phone === b.phone);
+      // As with a player: whoever tries it twice writes the same number twice.
+      const alone = old && !old.id.startsWith('u-') && (old.coach || old.due) && !d.players.some((p) => this.mine(p, old.id)) && !d.users.some((x) => x.player?.guardian === old.id);
+      if (alone) this.eraseUser(this.eraseCoach(old));
+      else if (old) throw new Refused(409, 'phone_taken');
+      const u: User = { id: this.id('u'), name: b.name, phone: b.phone, club: b.club, title: b.title, due: Date.now() + review };
+      d.users.push(u);
       session.user = u.id;
       return { me: this.me(u) } satisfies Schemas['LoginResultBody'];
     }
@@ -655,11 +708,7 @@ export class Backend {
     if (is('PUT', 'me/language')) return;
     if (is('POST', 'auth/logout')) return void (session.user = undefined);
     if (is('DELETE', 'me')) {
-      if (me.coach) {
-        for (const i of d.invitations.filter((i) => i.coach === me.id && this.live(i))) this.end(i, 'cancelled', 'system', 'no_longer_allowed');
-        d.needs = d.needs.filter((n) => n.coach !== me.id);
-        d.responses = {};
-      }
+      this.eraseCoach(me);
       this.eraseUser(me);
       return void (session.user = undefined);
     }
@@ -694,7 +743,7 @@ export class Backend {
     }
     if (is('GET', 'blocks')) {
       guardianOnly();
-      return d.blocks.filter((b) => b.by === me.id).map(({ by: _, coach: __, ...b }) => b);
+      return d.blocks.filter((b) => b.by === me.id).map(({ by: _, coach: __, club: ___, ...b }) => b);
     }
     if (is('POST', 'blocks')) {
       guardianOnly();
@@ -847,7 +896,22 @@ export class Backend {
         social: this.visible(p) ? this.social(p) : [],
         ...(wanted && { travel: p.travel, training_days: p.training_days }),
         videos: p.videos.filter((v) => v.status === 'approved').map((v) => ({ id: v.id, duration_ms: v.duration_ms, jersey: v.jersey, moments: v.moments, setting: v.setting as 'match' | 'training' })),
-      } satisfies Plain<Schemas['WholeCard']>;
+        interested: d.interests.includes(`${me.id}/${p.id}`),
+      } satisfies Plain<Schemas['WholeCard']> & { interested: boolean };
+    }
+    if (is('POST', 'cards/*/interest')) {
+      const p = this.player(id),
+        key = `${me.id}/${id}`;
+      if (!me.coach) throw new Refused(403, 'no_mandate');
+      if (!this.seen(p, me.id)) throw notFound();
+      if (d.interests.includes(key)) return;
+      d.interests.push(key);
+      // Under 18 the guardian is told as well, and gets the message.
+      const interest = { coach: me.name, club: this.clubOf(me.id), girl: p.category === 'girls' },
+        adult = this.adult(p);
+      this.notify([p.owner], 'coach_interested', { player: p.id, interest: adult ? interest : { ...interest, player: p.first_name } });
+      this.notify([p.self], 'coach_interested', { player: p.id, interest });
+      return this.tell({ to: { user: p.owner }, kind: 'interested', name: p.first_name, path: '/notices', adult, girl: interest.girl, both: !!p.self });
     }
 
     if (is('GET', 'needs')) return d.needs.filter((n) => n.coach === me.id).map(({ coach: _, ...n }) => n).reverse();
@@ -873,7 +937,7 @@ export class Backend {
       if (!me.coach) throw new Refused(403, 'no_mandate');
       if (!this.seen(p, me.id)) throw notFound();
       if (d.invitations.some((i) => i.coach === me.id && i.player === player_id && this.live(i))) throw new Refused(409, 'already_invited');
-      const i: Sent = { id: this.id('i'), coach: me.id, need: need_id, player: player_id, details, state: 'awaiting_guardian', revision: 1, share: false, end_reason: '', updated_at: now() };
+      const i: Sent = { id: this.id('i'), coach: me.id, from: { coach: me.name, club: this.clubOf(me.id) }, need: need_id, player: player_id, details, state: 'awaiting_guardian', revision: 1, share: false, end_reason: '', updated_at: now() };
       d.invitations.push(i);
       d.responses[`${need_id}/${player_id}`] = { decision: 'trial', updated_at: now() };
       this.news(i, 'invitation_received', 'invited', [p.owner, p.self]);
@@ -932,8 +996,8 @@ export class Backend {
   private block(invitation: string, who: 'coach' | 'club', by: string) {
     const i = this.data.invitations.find((x) => x.id === invitation);
     if (!i || this.player(i.player).owner !== by) throw notFound();
-    const made = { id: this.id('b'), who, name: who === 'club' ? club.name : (this.user(i.coach)?.name ?? 'كابتن طارق'), created_at: now() };
-    this.data.blocks.push({ ...made, by, coach: i.coach });
+    const made = { id: this.id('b'), who, name: who === 'club' ? i.from.club : i.from.coach, created_at: now() };
+    this.data.blocks.push({ ...made, by, coach: i.coach, club: i.from.club });
     for (const x of this.data.invitations.filter((x) => x.coach === i.coach && this.player(x.player).owner === by && this.live(x))) this.end(x, 'cancelled', 'system', 'no_longer_allowed');
     return made satisfies Plain<Schemas['Block']>;
   }

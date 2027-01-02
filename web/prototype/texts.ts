@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { shorter } from './youssef.ts';
 
 const folder = new URL('../../backend/internal/db/migrations/', import.meta.url);
 
@@ -31,7 +32,7 @@ function nameSocial(newest: Map<string, Text>) {
 }
 const say = (s: string) => s.replaceAll("''", "'");
 
-/** The newest text of each consent, read from the migrations, so the prototype never shows an old one. */
+/** The newest text of each consent, read from the migrations, so the prototype never shows an old one. Cut as Youssef asked. */
 export function consentTexts(): Text[] {
   const newest = new Map<string, Text>();
   for (const file of readdirSync(folder).filter((f) => f.endsWith('.sql')).sort()) {
@@ -52,5 +53,5 @@ export function consentTexts(): Text[] {
   });
   for (const kind of ['open_account', 'open_own_account', 'show_profile', 'show_own_profile'])
     if (!newest.has(kind)) throw new Error(`no text for ${kind} in the migrations`);
-  return [...newest.values()];
+  return [...newest.values()].map(shorter);
 }

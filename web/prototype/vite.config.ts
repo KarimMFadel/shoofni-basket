@@ -1,13 +1,14 @@
 /**
  * Builds the prototype: the real website from ../src, with a backend that lives in
  * the page. `npm run prototype` writes it to dist-prototype/, ready to be served from
- * any folder. Nothing in src/ knows about it.
+ * any folder. Nothing in src/ knows about it. youssef.ts holds where it differs from the site on purpose.
  */
 import { copyFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { consentTexts } from './texts.ts';
+import { youssef } from './youssef.ts';
 
 const here = import.meta.dirname,
   out = resolve(here, '../dist-prototype');
@@ -48,7 +49,7 @@ export default defineConfig({
   root: here,
   base: './',
   publicDir: false,
-  plugins: site ? [swap, react(), wrap] : [texts, page],
+  plugins: site ? [swap, youssef, react(), wrap] : [texts, page],
   experimental: { renderBuiltUrl: (file, { hostType }) => (hostType === 'js' ? file : { relative: true }) },
   build: {
     outDir: out,
